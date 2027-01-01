@@ -60,6 +60,7 @@ await app.done(); // also checks that strangers get nothing and that a phone doe
 
 - `click`, `fill` and `choose` take the name a person sees. The exact name wins over one that contains it. `see` and `gone` wait up to eight seconds, and also look inside fields.
 - A step that fails lists what can be pressed and filled in at that moment, and the next one goes on.
+- After a change, run only what it touches: `npm run check -- "part of a step's name"`. Run them all once at the end.
 - `model.requests` holds everything the model was sent: `said`, `results`, `tools`, and `all` as one text. `pause: 100` in the options makes the model slow enough to press Stop, and `say(text, { wait: false })` does not wait.
 - `app.page` is [Playwright](https://playwright.dev/docs/api/class-page)'s, for anything else.
 - Without a browser: `npx playwright install chromium`, once.

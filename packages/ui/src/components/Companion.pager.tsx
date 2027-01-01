@@ -103,9 +103,9 @@ export function CompanionPager({ lines, state, hood = false, peek = false, hues 
       const face = hood ? faceForState(state, moving ? (time / 1000) % 6 : (STATE_BEST[state] ?? 0.5)) : null;
       const lift = hood && peeking.current ? -1 : 0;
 
-      // Cheap O(1) key before allocating any canvas arrays: skips 100% of work when the pager is at rest.
-      const hueTick = multiHue && moving ? Math.floor(time / 180) : 0;
-      const frameKey = `${width}x${height}:${page}:${edge}:${dyeing ? Math.round(filled * 24) : 24}:${hueTick}:${rise}:${lift}:${face ? `${face.x ?? 0},${face.y ?? 0},${face.eyes[0]?.join("|")}` : ""}`;
+      // Everything the picture depends on. At rest it stays the same, and nothing is made or drawn.
+      const drift = multiHue && moving ? time : 0;
+      const frameKey = `${width}x${height}:${page}:${edge}:${filled}:${drift}:${rise}:${lift}:${face ? `${face.x ?? 0},${face.y ?? 0},${face.eyes[0]?.join("|")}` : ""}`;
       if (!force && frameKey === lastKey) return;
       lastKey = frameKey;
 

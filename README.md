@@ -52,8 +52,6 @@ const agent = createAgentServer({
 await serve(agent, { web: "dist" });
 ```
 
-It prints a link with a key in it. Open that link: without the key nobody can use the agent, not even another page on your computer.
-
 The screen, in another:
 
 ```tsx
@@ -61,12 +59,13 @@ import { useAgent, useModels } from "dranz/react";
 import { Composer, AskDock, MessageList, ModelPicker } from "dranz/ui";
 import "./styles.css";
 
-export function App() {
+export default function App() {
   const agent = useAgent();
   return (
     <main className="flex h-dvh flex-col gap-3 bg-background p-4 text-foreground">
       <MessageList className="min-h-0 flex-1" items={agent.messages} announcement={agent.announcement} empty="Ask something." />
       {agent.approvals[0] ? <AskDock request={agent.approvals[0]} onDecide={agent.answer} /> : null}
+      {agent.error ? <p role="alert" className="text-sm text-stop-ink">{agent.error}</p> : null}
       <Composer {...agent.composer} modelSlot={<ModelPicker {...useModels()} />} />
     </main>
   );
@@ -79,6 +78,14 @@ And the colours, in `styles.css`, for Tailwind CSS v4:
 @import "tailwindcss";
 @import "dranz/ui/theme.css";
 ```
+
+Build the page, then start the server:
+
+```bash
+npm run build && node server.ts
+```
+
+Open the link it prints after the word Open. The link carries the key. Without it the page answers nobody.
 
 One provider is enough. To add another, name it in `providers` and it appears in the model list, and a conversation can move to it without losing its goal, decisions or files.
 

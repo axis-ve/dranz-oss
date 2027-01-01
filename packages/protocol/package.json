@@ -1,6 +1,6 @@
 {
   "name": "@dranz-oss/protocol",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "The types and Zod schemas the @dranz-oss packages share: threads, messages, handoffs, permissions, memory, models and prices.",
   "license": "MIT",

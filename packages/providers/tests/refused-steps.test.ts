@@ -48,4 +48,15 @@ describe("markRefusedSteps", () => {
     w.result("2", "Bash", true);
     expect(w.seen).toEqual([["1", undefined], ["2", undefined]]);
   });
+
+  it("finds the step of an ACP agent among several at once, though its question has another name", () => {
+    const w = watch();
+    w.call("1", "edit_file");
+    w.call("2", "run_shell");
+    w.check("edit", true);
+    w.check("execute", false, "person");
+    w.result("1", "edit_file", true);
+    w.result("2", "run_shell", true);
+    expect(w.seen).toEqual([["1", undefined], ["2", "person"]]);
+  });
 });

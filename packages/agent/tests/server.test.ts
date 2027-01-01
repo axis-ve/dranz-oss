@@ -5,7 +5,7 @@ import inspector from "node:inspector";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
@@ -766,6 +766,16 @@ describe("serve", () => {
     process.kill(process.pid, "SIGUSR1");
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(inspector.url()).toBeUndefined();
+  });
+
+  it("says how to go on when the page is not built yet", async () => {
+    const { agent, folder } = start();
+    const said: string[] = [];
+    const log = vi.spyOn(console, "log").mockImplementation((line: string) => void said.push(line));
+    const running = await serve(agent, { port: 0, web: path.join(folder, "dist") }).finally(() => log.mockRestore());
+    cleanups.push(() => running.close());
+    expect(said.at(-1)).toContain("There is no page in");
+    expect(said.at(-1)).toContain("npm run build");
   });
 
   it.skipIf(process.platform === "win32")("leaves no address for another program to take when it listens on all", async () => {

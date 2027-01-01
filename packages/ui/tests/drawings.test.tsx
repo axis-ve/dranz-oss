@@ -58,3 +58,80 @@ it("draws again when the theme or the look changes on any element around it", as
   document.body.classList.remove("dark");
   document.documentElement.classList.remove("dark");
 });
+
+describe("the living ground", () => {
+  const box = (left: number, right: number) => ({ left, right, top: 0, bottom: 20, width: right - left, height: 20, x: left, y: 0, toJSON() {} });
+
+  it("draws in the margins when what holds the text is as wide as the page", async () => {
+    // A page fills the window, and only its text and message box are narrow.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return /^(P|TEXTAREA)$/.test(this.tagName) ? box(400, 600) : box(0, window.innerWidth);
+    });
+    render(<main><div><div data-slot="message-list"><p>Text</p></div><form data-slot="composer"><textarea /></form></div><K.LivingGround mood="busy" /></main>);
+    await waitFor(() => expect(squares).toBeGreaterThan(0));
+  });
+});
+
+describe("the hood", () => {
+  /** What is drawn in each picture, by the time it was drawn at. */
+  let pictures: Array<{ at: number; drawn: string }> = [];
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("Path2D", class {});
+    pictures = [];
+    const pen = {
+      fillStyle: "", globalAlpha: 1, globalCompositeOperation: "",
+      translate() {}, scale() {}, fill() {},
+      getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4).fill(255) }),
+      clearRect: () => void pictures.push({ at: performance.now(), drawn: "" }),
+      // A canvas that gets a new size is empty without being cleared.
+      fillRect(...at: number[]) { if (!pictures.length) this.clearRect(); pictures.at(-1)!.drawn += `${this.fillStyle} ${this.globalAlpha.toFixed(2)} ${at.map((n) => n.toFixed(1))};`; },
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(pen as never);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(200);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  /** Lamps of the eyes in a picture. Shut eyes have fewer. */
+  const eyes = (drawn: string) => drawn.split(";").filter((lamp) => lamp.includes(" 0.28 ")).length;
+
+  it("shows every blink at rest", async () => {
+    render(<K.CompanionPortrait state="ready" />);
+    await wait(60_000);
+    const open = Math.max(...pictures.map((p) => eyes(p.drawn)));
+    const shut = pictures.filter((p, i) => eyes(p.drawn) < open && eyes(pictures[i - 1]?.drawn ?? "") === open);
+    // Three blinks in six seconds. The first or last can be cut off.
+    expect(shut.length).toBeGreaterThanOrEqual(29);
+  });
+
+  it("lets new colours rise smoothly, and finishes them", async () => {
+    const { rerender } = render(<K.CompanionPortrait state="ready" hues={["#112233"]} />);
+    await wait(2_000);
+    pictures = [];
+    rerender(<K.CompanionPortrait state="ready" hues={["#445566"]} />);
+    await wait(900);
+    expect(new Set(pictures.map((p) => p.drawn)).size).toBeGreaterThanOrEqual(16);
+    await wait(200);
+    expect(pictures.at(-1)!.drawn).not.toContain("#112233");
+  });
+
+  it("finishes new colours in the line below it, to the last lamp", async () => {
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(900);
+    const { rerender } = render(<K.CompanionPager lines={["HI"]} state="ready" hues={["#112233"]} />);
+    await wait(2_000);
+    rerender(<K.CompanionPager lines={["HI"]} state="ready" hues={["#445566"]} />);
+    await wait(1_000);
+    expect(pictures.at(-1)!.drawn).not.toContain("#112233");
+  });
+
+  it("draws nothing at rest in the line below it", async () => {
+    render(<K.CompanionPager lines={["HI"]} state="ready" hues={["#112233"]} />);
+    await wait(3_000);
+    pictures = [];
+    await wait(5_000);
+    expect(pictures).toEqual([]);
+  });
+});

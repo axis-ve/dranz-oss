@@ -1,6 +1,6 @@
 {
   "name": "@dranz-oss/ui",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "React 19 + Radix UI design system primitives for multi-provider coding companions (Composer, ModelPicker, AskDock, HandoffRule, DiffView, Companion, ProviderIcon).",
   "license": "MIT",

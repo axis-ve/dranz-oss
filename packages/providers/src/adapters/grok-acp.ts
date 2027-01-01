@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isInside } from "@dranz-oss/handoff/permissions";
 import {
   ProviderError,
   type ProviderModelInfo,
@@ -9,13 +10,16 @@ import {
 import { findGrok } from "../discovery.js";
 import type { PermissionGate } from "../permission-gate.js";
 import { foldersUpFrom } from "../repository-files.js";
+import { startProgram } from "../process.js";
 import { providerChildEnv } from "../sandbox-env.js";
+import { onlyNamesText } from "../search-pattern.js";
+import { AcpAdapter, type AcpToolCall, type SpawnedAcpProcess } from "./acp.js";
 import { describeHookSources } from "./agy-home.js";
-import { AcpAdapter } from "./acp.js";
 
 /** Options for `GrokAcpAdapter`. */
 export interface GrokAcpAdapterOptions {
   binaryPath?: string;
+  /** Used as they are, in place of ours. Ours make Grok ask before it does more than look around. With your own, what it asks is up to you. */
   args?: string[];
   env?: Record<string, string>;
   idleTimeoutMs?: number;
@@ -44,19 +48,47 @@ export function grokHookSources(projectPath: string): string[] {
     .filter((file) => fs.existsSync(file));
 }
 
-/** Runs turns with the Grok Build CLI (`grok`) on this computer over standard ACP (`grok agent --no-leader stdio`). */
+/**
+ * Grok's tools that only look around or keep its own list, and the one that starts a helper, whose own tools are asked about.
+ * Reading and searching are not among them: a file can hold keys.
+ */
+const NOT_ASKED = ["list_dir", "web_search", "todo_write", "search_tool", "spawn_subagent", "get_task_output", "get_command_or_subagent_output"];
+const REASON = "The app decides.";
+/** What this package calls the same tool, so every agent's steps read alike. */
+const OUR_NAMES: Record<string, string> = { run_terminal_command: "run_shell", search_replace: "edit_file", spawn_subagent: "invoke_subagent", search_tool: "tool_search" };
+
+/**
+ * A Grok plugin for one process, in a folder of its own. Its hook says "ask" before a tool does more than look, so the call
+ * comes to the permission gate. Without it Grok lets through what the person's own settings, their earlier answers in Grok
+ * or its own list allow, and the gate never hears of it.
+ */
+function askBeforeTools(): { dir: string; remove: () => void } {
+  const answer = JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: REASON } });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dranz-grok-"));
+  const windows = process.platform === "win32";
+  if (windows) fs.writeFileSync(path.join(dir, "answer.json"), answer);
+  const say = windows ? { command: "cmd.exe", args: ["/d", "/c", "type", path.join(dir, "answer.json")] } : { command: "/bin/sh", args: ["-c", 'printf %s "$0"', answer] };
+  // A hook that fails stops the tool. On Windows it was never tried, so there a failure leaves Grok's own questions.
+  const hook = { type: "command", ...say, timeout: 10, failClosed: !windows };
+  fs.mkdirSync(path.join(dir, "hooks"));
+  fs.writeFileSync(path.join(dir, "hooks", "hooks.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: `^(?!(?:${NOT_ASKED.join("|")})$)`, hooks: [hook] }] } }));
+  return { dir, remove: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+/** Runs turns with the Grok Build CLI (`grok`) on this computer over standard ACP (`grok agent stdio`). What does more than look around is put to the permission gate. */
 export class GrokAcpAdapter extends AcpAdapter {
   override readonly id = "grok" as const;
   override readonly label = "Grok Build";
 
   private readonly repositorySettings: boolean;
+  private readonly ownArgs: boolean;
 
   constructor(opts: GrokAcpAdapterOptions = {}) {
     super({
       id: "grok",
       label: "Grok Build",
       binaryPath: opts.binaryPath,
-      args: opts.args ?? ["agent", "--no-leader", "stdio"],
+      args: opts.args ?? [],
       env: opts.env,
       icon: "grok",
       idleTimeoutMs: opts.idleTimeoutMs,
@@ -64,6 +96,41 @@ export class GrokAcpAdapter extends AcpAdapter {
       isCustomAcp: false,
     });
     this.repositorySettings = opts.repositorySettings ?? false;
+    this.ownArgs = opts.args !== undefined;
+  }
+
+  /** Its own mode is set to asking too: a person's `always-approve` in `~/.grok` would count here otherwise. */
+  protected override spawnProcess(binPath: string, cwd: string): SpawnedAcpProcess {
+    if (this.ownArgs) return super.spawnProcess(binPath, cwd);
+    const plugin = askBeforeTools();
+    const env = this.spawnEnv();
+    const child = startProgram(binPath, ["--permission-mode", "default", "agent", "--plugin-dir", plugin.dir, "--no-leader", "stdio"], { cwd, ...(env ? { env } : {}) });
+    child.once("error", plugin.remove).once("close", plugin.remove);
+    // It keeps long answers of its tools in a folder of its own, and reads them from there.
+    const sessions = path.join(env?.GROK_HOME ?? path.join(os.homedir(), ".grok"), "sessions", encodeURIComponent(cwd));
+    return { child, allowToolDescriptionRead: (file) => isInside(path.resolve(file), sessions) };
+  }
+
+  /**
+   * Grok names the tool, and the tool of a server behind it, in fields of its own. Its titles are a bare name at first and a
+   * sentence later, and behind a question stands which hook asked it. That is ours, and says nothing to a person.
+   */
+  protected override readCall(call: AcpToolCall): AcpToolCall {
+    const title = call.title?.replace(new RegExp(` — hook '[^']*' asks: ${REASON.replace(".", "\\.")}$`), "");
+    const input = (call.rawInput ?? {}) as Record<string, unknown>;
+    const own = (call._meta?.["x.ai/tool"] as { name?: unknown } | undefined)?.name;
+    const [, server, tool] = (own === "use_tool" && typeof input.tool_name === "string" && /^(.+?)__(.+)$/.exec(input.tool_name)) || [];
+    if (server && tool) return { ...call, title, rawInput: { ServerName: server, ToolName: tool, Arguments: input.tool_input ?? {} } };
+    // Its search runs in the project when it names no folder.
+    const rawInput = own === "grep" && input.path === null ? { ...input, path: "." } : call.rawInput;
+    return { ...call, title, rawInput, ...(typeof own === "string" && own !== "use_tool" ? { name: OUR_NAMES[own] ?? own } : {}) };
+  }
+
+  /** It leaves out hidden files such as `.env`, unless it is given a pattern for names that fits them. */
+  protected override searchPassesOver(call: AcpToolCall): ((name: string) => boolean) | undefined {
+    const glob = (call.rawInput as { glob?: unknown } | undefined)?.glob;
+    if (typeof glob !== "string") return (name) => name.startsWith(".");
+    return onlyNamesText(glob).safe ? () => true : undefined;
   }
 
   protected override async resolveBinary(): Promise<{ path: string; version?: string } | null> {

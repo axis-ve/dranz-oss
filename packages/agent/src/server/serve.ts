@@ -73,6 +73,7 @@ export async function serve(agent: AgentServer, options: ServeOptions = {}): Pro
   const link = agent.link(open ?? url);
   if (onReady) onReady(link);
   else console.log(open ? `Open ${link}` : `Agent server ready on ${url}${agent.path}`);
+  if (!onReady && web && !open) console.log(`There is no page in ${web} yet. Build it, for example with "npm run build", and start this again.`);
   if (!onReady && page && !isLoopback(host)) console.log("From another computer, put this computer's name or address in its place.");
   if (!isLoopback(host)) console.warn("Others can read along: this is plain HTTP, and the key goes with every request. Put HTTPS in front of it.");
 

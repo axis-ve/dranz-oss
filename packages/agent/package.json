@@ -1,6 +1,6 @@
 {
   "name": "@dranz-oss/agent",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "The part between an agent and its screen: a small server with streaming, approvals and handoff, and React hooks that feed @dranz-oss/ui.",
   "license": "MIT",

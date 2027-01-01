@@ -20,6 +20,8 @@ function snapStrength(v: number, x: number, y: number): number {
 
 /** How long new colours take to rise from the hem to the crown. */
 const DYE_MS = 900;
+/** One beat. Rising colours move on every beat, a face at work on every second and one at rest on every third, so a blink of 150 ms is never missed. */
+const BEAT_MS = 47;
 
 /** The hood is 32 lamps high. Its hem is 4 wider on each side. */
 const TALL = 32;
@@ -92,10 +94,10 @@ export function CompanionPortrait({
     const { fresh, old, since } = hue.read();
     const dyeing = () => moving && performance.now() - since < DYE_MS;
 
-    // Cache bounding box on resize/scroll instead of forcing synchronous layout reflow on every pointermove pixel.
-    let cachedRect: DOMRect | null = null;
-    const refreshRect = () => {
-      cachedRect = wrap.getBoundingClientRect();
+    // Where the hood is, measured once until something moves it, not on every pixel the pointer moves.
+    let place: DOMRect | null = null;
+    const moved = () => {
+      place = null;
     };
     const look = { x: 0, y: 0 };
     let lookFrame = 0;
@@ -117,9 +119,8 @@ export function CompanionPortrait({
       const now = performance.now();
       const activeDye = dyeing();
       const risen = activeDye ? (now - since) / DYE_MS : 1;
-      // Quantize subtle idle breath to 12 gentle steps per 6s cycle so unchanged frames skip GPU repaints cleanly.
-      const breathBucket = moving ? Math.floor((t / 6) * 12) : 0;
-      const frameKey = `${pw}x${ph}:${fx},${fy}:${face.eyes[0]?.join("|")}:${face.eyes[1]?.join("|")}:${breathBucket}:${activeDye ? Math.round(risen * 24) : 24}`;
+      // The cloth breathes, and several colours drift, seven times a second. Nothing is drawn twice in between.
+      const frameKey = `${pw}x${ph}:${fx},${fy}:${face.eyes[0]?.join("|")}:${face.eyes[1]?.join("|")}:${moving ? Math.floor(t * 7) : 0}:${risen}`;
       if (!force && frameKey === lastFrameKey) return;
       lastFrameKey = frameKey;
 
@@ -142,7 +143,6 @@ export function CompanionPortrait({
       const startX = Math.floor((cols - TALL) / 2);
       // He stands on the bottom edge, so the cloth never ends in mid-air.
       const startY = Math.max(1, rows - TALL);
-      const breathTime = (breathBucket / 12) * 6;
 
       for (let ry = 0; ry < rows; ry++) {
         for (let rx = -spare; rx < cols + spare; rx++) {
@@ -152,7 +152,7 @@ export function CompanionPortrait({
           let strength = 0;
           if (alpha > 0.15) {
             // One slow breath every six seconds rises through the cloth, which is darker toward the hem.
-            const breath = moving ? 0.07 * Math.sin((breathTime / 6) * Math.PI * 2 + my * 0.16) : 0;
+            const breath = moving ? 0.07 * Math.sin((t / 6) * Math.PI * 2 + my * 0.16) : 0;
             strength = snapStrength(alpha * Math.min(1, 1.3 - 0.8 * (my / TALL) + breath), mx, my);
           }
           ctx.globalAlpha = UNLIT;
@@ -199,9 +199,8 @@ export function CompanionPortrait({
     };
 
     const follow = (event: PointerEvent) => {
-      if (!cachedRect) refreshRect();
-      const box = cachedRect;
-      if (!box || box.width === 0 || box.height === 0) return;
+      const box = (place ??= wrap.getBoundingClientRect());
+      if (box.width === 0 || box.height === 0) return;
       const dx = event.clientX - (box.left + box.width / 2);
       const dy = event.clientY - (box.top + box.height / 2);
       const far = Math.hypot(dx, dy);
@@ -219,26 +218,24 @@ export function CompanionPortrait({
     };
     if (moving && watch && state === "ready") {
       window.addEventListener("pointermove", follow, { passive: true });
-      window.addEventListener("resize", refreshRect, { passive: true });
+      window.addEventListener("resize", moved, { passive: true });
+      window.addEventListener("scroll", moved, { passive: true, capture: true });
     }
 
     const best = STATE_BEST[state] ?? 0.5;
     draw(best, true);
 
-    // Idle state only needs gentle breath/blink ticks (220ms); active work or hue washes tick crisply at 110ms.
     let beat = 0;
-    const baseTickMs = state === "ready" ? 110 : 110;
+    const every = state === "ready" ? 3 : 2;
     const stopLoop = watchLampLoop(
       wrap,
       () => {
-        cachedRect = null;
+        moved();
         draw(moving ? (performance.now() / 1000) % 6 : best, true);
       },
-      moving ? baseTickMs : undefined,
+      moving ? BEAT_MS : undefined,
       () => {
-        beat++;
-        if (state === "ready" && !dyeing() && beat % 2 !== 0) return;
-        draw((performance.now() / 1000) % 6);
+        if (++beat % every === 0 || dyeing()) draw((performance.now() / 1000) % 6);
       },
     );
 
@@ -246,7 +243,8 @@ export function CompanionPortrait({
       stopLoop();
       if (lookFrame) cancelAnimationFrame(lookFrame);
       window.removeEventListener("pointermove", follow);
-      window.removeEventListener("resize", refreshRect);
+      window.removeEventListener("resize", moved);
+      window.removeEventListener("scroll", moved, { capture: true });
     };
   }, [state, tone, cols, live, watch, hue.dye]);
 

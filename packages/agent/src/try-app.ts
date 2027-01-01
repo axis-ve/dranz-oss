@@ -164,7 +164,10 @@ export async function tryApp({ env, server = "server.ts", timeout = 8_000, ...op
   };
 
   let passed = 0;
-  let failed = 0;
+  let skipped = 0;
+  const broken: string[] = [];
+  /** `npm run check -- "a yes writes" "a no"` runs only the steps with one of these in their name. */
+  const only = process.argv.slice(2).map((words) => words.trim().toLowerCase()).filter(Boolean);
   const app: TriedApp = {
     model,
     page,
@@ -200,12 +203,13 @@ export async function tryApp({ env, server = "server.ts", timeout = 8_000, ...op
       if (wait) await settled();
     },
     async step(what, run) {
+      if (only.length && !only.some((words) => what.toLowerCase().includes(words))) return void skipped++;
       try {
         await run();
         passed++;
         console.log(`ok   ${what}`);
       } catch (err) {
-        failed++;
+        broken.push(what);
         const text: string = await page.locator("body").innerText().catch(() => "");
         const there: string = await page.evaluate(whatIsThere).catch(() => "");
         console.log(`FAIL ${what}\n     ${String(err).split("\n").slice(0, 3).join("\n     ")}\n     ${there}\n     The page ends with: ${text.replace(/\s+/g, " ").slice(-300)}`);
@@ -244,12 +248,17 @@ export async function tryApp({ env, server = "server.ts", timeout = 8_000, ...op
         if (needs > has) throw new Error(`The page needs ${needs} pixels and has ${has}.`);
       });
       await page.screenshot({ path: path.join(pictures, "phone.png") });
-      console.log(`${failed ? `${failed} FAILED, ` : ""}${passed} of ${passed + failed} steps passed. Pictures: node_modules/.cache/desktop.png and phone.png`);
-      if (!failed) console.log("Everything you wrote down works, and so do the start, the link, its key and the phone. There is nothing left to check: do not start the app again.");
+      const ran = passed + broken.length;
+      console.log(`${broken.length ? `${broken.length} FAILED, ` : ""}${passed} of ${ran} steps passed. Pictures: node_modules/.cache/desktop.png and phone.png`);
+      if (only.length && ran === 0) console.log(`No step has ${only.map((words) => `"${words}"`).join(" or ")} in its name.`);
+      const again = broken.map((what) => ` '${what.replaceAll("'", "'\\''")}'`).join("");
+      if (broken.length) console.log(`After a change, run only what failed: npm run check --${again}\nIf a step needs the ones before it, run them all: npm run check`);
+      else if (only.length) console.log(`${skipped} steps did not run. When you are finished, run all of them once: npm run check`);
+      else console.log("Everything you wrote down works, and so do the start, the link, its key and the phone. There is nothing left to check: do not start the app again.");
       await browser.close();
       await stop();
       await model.close();
-      if (failed) process.exitCode = 1;
+      if (broken.length || (only.length && ran === 0)) process.exitCode = 1;
     },
   };
   return app;

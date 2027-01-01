@@ -13,6 +13,23 @@ const PKG = JSON.parse(fs.readFileSync(path.join(PKG_DIR, "package.json"), "utf8
   peerDependenciesMeta: Record<string, { optional?: boolean }>;
 };
 
+describe("the README, which is the page on npm", () => {
+  for (const file of [path.join(PKG_DIR, "README.md"), path.join(PKG_DIR, "../../README.md")]) {
+    const text = fs.readFileSync(file, "utf8");
+    const page = /```tsx\n([\s\S]*?)```/.exec(text)?.[1] ?? "";
+
+    it(`${path.relative(path.join(PKG_DIR, "../.."), file)} has a page that a new Vite app can use as it is`, () => {
+      expect(page).toContain("export default function App()");
+      expect(page).toContain("agent.error");
+      expect(text).toContain("npm run build && node server.ts");
+    });
+
+    it(`${path.relative(path.join(PKG_DIR, "../.."), file)} names what the terminal and Claude Code need`, () => {
+      for (const name of ["@xterm/xterm", "@xterm/addon-fit", "@anthropic-ai/claude-agent-sdk"]) expect(text).toContain(name);
+    });
+  }
+});
+
 describe("dranz unified package", () => {
   it("exposes all documented subpaths with existing built files", () => {
     const required = [

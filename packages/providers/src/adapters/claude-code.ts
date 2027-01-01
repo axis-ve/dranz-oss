@@ -2,11 +2,12 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import type {
   CanUseTool, EffortLevel, HookCallback, McpServerConfig, Options, PreToolUseHookInput, Query, SDKAssistantMessageError,
   SDKMessage, SDKStartupFailureReason, SDKUserMessage, SpawnOptions, SpawnedProcess,
 } from "@anthropic-ai/claude-agent-sdk";
-import { effectiveMode, findSensitivePath, globCanMatchSensitive, globToRegExp, loadRepoPolicy, sensitiveFilesIn } from "@dranz-oss/handoff/permissions";
+import { effectiveMode, loadRepoPolicy, sensitiveFilesIn } from "@dranz-oss/handoff/permissions";
 import { safeGitSync } from "@dranz-oss/handoff/git";
 import {
   assertProviderAllowed, ProviderError, type ArtifactRef, type DranzPolicyFile, type PlanUsageWindow, type ProviderAdapter, type ProviderCapabilities, type ProviderErrorCode,
@@ -24,6 +25,7 @@ import { runProgram, startProgram, terminateProcessGroup } from "../process.js";
 import { composePrompt, scrubTurnRequestForCloud } from "../prompt.js";
 import { providerChildEnv } from "../sandbox-env.js";
 import { watchSettings } from "../sandbox-tools.js";
+import { expandNestedBraces, onlyNamesText } from "../search-pattern.js";
 import { claudeCloudSignIn, claudeCommandsWithout } from "../sign-in-env.js";
 import { TtlCache } from "../ttl-cache.js";
 import { buildClaudeSandboxSettings, checkWallAvailability, wallRulesFromPolicy, wrapMcpSpecsWithWall } from "../wall.js";
@@ -34,9 +36,30 @@ import { claudeRepositoryRules } from "./claude-repository.js";
 type ClaudeSdk = typeof import("@anthropic-ai/claude-agent-sdk");
 let sdk: Promise<ClaudeSdk> | undefined;
 
+/**
+ * A strict package manager hides what the app installed from this package, so the SDK is then looked for beside the
+ * file the app was started with. Never in the working directory: that can be a project nobody has looked at yet.
+ */
+async function importSdk(): Promise<ClaudeSdk> {
+  try {
+    return await import("@anthropic-ai/claude-agent-sdk");
+  } catch (missing) {
+    if ((missing as NodeJS.ErrnoException).code !== "ERR_MODULE_NOT_FOUND" || !path.isAbsolute(process.argv[1] ?? "")) throw missing;
+    // Not imported at the top: an app that packs its server into one file often has this name there already.
+    const { createRequire } = await import("node:module");
+    let file: string;
+    try {
+      file = createRequire(process.argv[1]!).resolve("@anthropic-ai/claude-agent-sdk");
+    } catch {
+      throw missing;
+    }
+    return (await import(pathToFileURL(file).href)) as ClaudeSdk;
+  }
+}
+
 /** The SDK is large, so an app installs it only when it uses Claude, and it is read when Claude first is. */
 function loadSdk(): Promise<ClaudeSdk> {
-  return (sdk ??= import("@anthropic-ai/claude-agent-sdk").catch((cause: unknown) => {
+  return (sdk ??= importSdk().catch((cause: unknown) => {
     sdk = undefined;
     throw new ProviderError("Claude needs one more package. Run: npm install @anthropic-ai/claude-agent-sdk", { code: "binary_missing", provider: "claude", cause });
   }));
@@ -85,11 +108,12 @@ const PERSON_ONLY_REASONS = new Set(["safetyCheck", "rule", "sandboxOverride", "
 /** Claude's tools that execute their `command` in a shell. Others may carry a `command` field for other purposes. */
 const SHELL_TOOLS = new Set(["Bash", "PowerShell", "Monitor"]);
 
-const AUTH_ASSISTANT_ERRORS = new Set<SDKAssistantMessageError>([
+// Checked against the SDK's own names here. Outside they are plain text, so an app without the SDK can read the types.
+const AUTH_ASSISTANT_ERRORS: ReadonlySet<string> = new Set<SDKAssistantMessageError>([
   "authentication_failed", "oauth_org_not_allowed", "account_on_hold", "verification_required", "cloud_credential_error",
 ]);
-const RATE_ASSISTANT_ERRORS = new Set<SDKAssistantMessageError>(["rate_limit", "overloaded"]);
-const AUTH_STARTUP_REASONS = new Set<SDKStartupFailureReason>([
+const RATE_ASSISTANT_ERRORS: ReadonlySet<string> = new Set<SDKAssistantMessageError>(["rate_limit", "overloaded"]);
+const AUTH_STARTUP_REASONS: ReadonlySet<string> = new Set<SDKStartupFailureReason>([
   "gateway_signin_required", "gateway_access_denied", "org_signin_ended",
   "org_verify_failed", "org_pin_api_key_conflict", "org_pin_mismatch",
 ]);
@@ -142,27 +166,6 @@ function keysInSearch(root: string): string | undefined {
   return found.find((file) => !ignored.has(file));
 }
 
-/** Iteratively expands nested brace groups `{a,{b,c}}` (bounded) and reports if unexpanded braces remain. */
-function expandNestedBraces(pattern: string): { variants: string[]; overflow: boolean } {
-  let current = [pattern];
-  for (let round = 0; round < 6; round++) {
-    let changed = false;
-    const next: string[] = [];
-    for (const item of current) {
-      const m = /\{([^{}]+)\}/.exec(item);
-      if (!m) { next.push(item); continue; }
-      changed = true;
-      for (const choice of m[1]!.split(",")) {
-        next.push(item.slice(0, m.index) + choice + item.slice(m.index + m[0].length));
-        if (next.length > 64) return { variants: next, overflow: true };
-      }
-    }
-    current = next;
-    if (!changed) break;
-  }
-  return { variants: current, overflow: current.some((v) => v.includes("{")) };
-}
-
 function toGatedAction(projectPath: string, toolName: string, input: Record<string, unknown>, ask: AskMeta = {}): GatedAction {
   const text = (key: string) => (typeof input[key] === "string" && input[key] ? (input[key] as string) : undefined);
   const command = SHELL_TOOLS.has(toolName) ? text("command") : undefined;
@@ -195,16 +198,10 @@ function toGatedAction(projectPath: string, toolName: string, input: Record<stri
     } else {
       const typeArg = text("type");
       const globArg = text("glob");
-      const SAFE_GLOB_EXT = /\.(?:ts|tsx|js|jsx|mjs|cjs|py|rs|go|java|kt|swift|rb|php|c|cpp|h|hpp|css|scss|html|md|mdx|svg|txt)$/i;
       const checkSafeGlob = (raw: string, allowDoubleStar: boolean): boolean => {
-        const { variants, overflow } = expandNestedBraces(raw);
-        if (overflow) { complexGlob = true; return false; }
-        return variants.every((v) =>
-          (allowDoubleStar || !v.includes("**")) &&
-          SAFE_GLOB_EXT.test(v) &&
-          !findSensitivePath(`/${v}`) &&
-          !globCanMatchSensitive(globToRegExp(v)),
-        );
+        const { safe, overflow } = onlyNamesText(raw);
+        if (overflow) complexGlob = true;
+        return safe && (allowDoubleStar || !raw.includes("**"));
       };
       const filters: boolean[] = [];
       if (typeArg) filters.push(SAFE_SEARCH_TYPES.test(typeArg));
@@ -267,8 +264,8 @@ const ASSISTANT_ERROR_MAP: Partial<Record<SDKAssistantMessageError, { code: Prov
 
 /** Classifies Claude SDK failures strictly from structured SDK error codes and HTTP status, never message substrings like "auth". */
 export function classifyClaudeError(info: {
-  assistantError?: SDKAssistantMessageError;
-  startupFailureReason?: SDKStartupFailureReason;
+  assistantError?: string;
+  startupFailureReason?: string;
   apiErrorStatus?: number | null;
   errors?: string[];
   hadSessionId?: boolean;
@@ -278,7 +275,7 @@ export function classifyClaudeError(info: {
   if (info.assistantError) {
     if (AUTH_ASSISTANT_ERRORS.has(info.assistantError)) return { code: "auth_failed", retryable: false };
     if (RATE_ASSISTANT_ERRORS.has(info.assistantError)) return { code: "rate_limited", retryable: true };
-    return ASSISTANT_ERROR_MAP[info.assistantError] ?? { code: "provider_error", retryable: false };
+    return ASSISTANT_ERROR_MAP[info.assistantError as SDKAssistantMessageError] ?? { code: "provider_error", retryable: false };
   }
   if (info.apiErrorStatus === 401 || info.apiErrorStatus === 403) return { code: "auth_failed", retryable: false };
   if (info.apiErrorStatus === 429) return { code: "rate_limited", retryable: true };

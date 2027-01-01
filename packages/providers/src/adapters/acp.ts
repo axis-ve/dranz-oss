@@ -15,6 +15,7 @@ import {
 import { cliProbeStatus, createCliTurnHarness } from "../cli-turn.js";
 import { allowedImageRoots, pathInProject, readableImages, readImageFileSafe } from "../copy-paths.js";
 import { ASSUMED_CONTEXT_TOKENS, LiveModelList } from "../model-list.js";
+import { NAME_OF_KIND } from "../step-names.js";
 import { clipToolOutput, runTitle, type GatedAction, type PermissionGate } from "../permission-gate.js";
 import { imageFromBase64, PictureFolder } from "../images.js";
 import { startProgram, terminateProcessGroup } from "../process.js";
@@ -150,7 +151,7 @@ export async function readAcpModels(
 }
 
 /** `name` is an optional agent addition giving the tool's machine name where `title` is prose. */
-type AcpToolCall = Pick<acp.ToolCallUpdate, "toolCallId" | "title" | "kind" | "locations" | "rawInput" | "content"> & { name?: string | null };
+export type AcpToolCall = Pick<acp.ToolCallUpdate, "toolCallId" | "title" | "kind" | "locations" | "rawInput" | "content" | "_meta"> & { name?: string | null };
 
 /** Normalised step representation used for UI callbacks and permission evaluation. */
 export interface AcpStep {
@@ -160,7 +161,6 @@ export interface AcpStep {
 
 /** The names this package's own tools have, so every agent's steps read the same. */
 const TOOL_NAMES: Record<string, string> = { run_command: "run_shell", update_steps: "update_plan" };
-const NAME_OF_KIND: Record<string, string> = { read: "read_file", edit: "edit_file", delete: "delete_file", move: "move_file", execute: "run_shell", search: "search_files", fetch: "web_fetch" };
 const INPUT_NAMES: Record<string, string> = { Path: "path", Content: "content", Target: "old_string", Replacement: "new_string", CommandLine: "command", Query: "query", Url: "url" };
 /** How long to wait, and a caption. Neither says what the step does. */
 const NOT_TELLING = new Set(["WaitMsBeforeAsync", "toolSummary"]);
@@ -208,6 +208,7 @@ function toGatedAction(
   agentLabel: string,
   policyRoot?: string,
   policyApprovals?: PolicyApprovalCheck,
+  passesOver?: (name: string) => boolean,
 ): GatedAction {
   const step = readStep(call);
   const input = (call.rawInput ?? {}) as Record<string, unknown>;
@@ -265,6 +266,7 @@ function toGatedAction(
         try {
           for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
             if (--budget.left < 0) return true;
+            if (passesOver?.(e.name)) continue;
             if (e.name === ".git" || e.name === "node_modules") continue;
             if (findSensitivePath(`/${e.name}`)) return true;
             if (e.isDirectory() && !e.isSymbolicLink() && hasSens(path.join(dir, e.name), depth + 1, budget)) return true;
@@ -422,6 +424,10 @@ export class AcpAdapter implements ProviderAdapter {
 
   protected async beforeTurn(_req: ProviderTurnRequest, _gate: PermissionGate): Promise<void> {}
   protected mapShownStep(step: AcpStep): AcpStep { return step; }
+  /** A tool call in the words of ACP. An agent that says more about it, in fields of its own, is read here. */
+  protected readCall(call: AcpToolCall): AcpToolCall { return call; }
+  /** Which file names a search never looks into. Left out, it looks into all. */
+  protected searchPassesOver(_call: AcpToolCall): ((name: string) => boolean) | undefined { return undefined; }
   protected getGateLimits(): string[] { return this.configuredGateLimits; }
   protected missingBinaryReason(): string {
     return this.configuredCommand ? `${this.label} (${path.basename(this.configuredCommand)}) not found` : `${this.label} command is not configured`;
@@ -553,7 +559,7 @@ export class AcpAdapter implements ProviderAdapter {
     // Updates only carry what changed, so keep the rest of each call.
     const toolCalls = new Map<string, AcpToolCall>();
     const mergeToolCall = (call: AcpToolCall): AcpToolCall => {
-      const merged = { ...toolCalls.get(call.toolCallId), ...Object.fromEntries(Object.entries(call).filter(([, v]) => v != null)) } as AcpToolCall;
+      const merged = this.readCall({ ...toolCalls.get(call.toolCallId), ...Object.fromEntries(Object.entries(call).filter(([, v]) => v != null)) } as AcpToolCall);
       toolCalls.set(call.toolCallId, merged);
       return merged;
     };
@@ -602,7 +608,7 @@ export class AcpAdapter implements ProviderAdapter {
         })
         .onRequest(acp.CLIENT_METHODS.session_request_permission, async ({ params }) => {
           const call = mergeToolCall(params.toolCall);
-          const action = toGatedAction(call, req.projectPath, this.label, req.policyRoot, req.policyApprovals);
+          const action = toGatedAction(call, req.projectPath, this.label, req.policyRoot, req.policyApprovals, this.searchPassesOver(call));
           const paths = action.targetPaths ?? [];
           const readsItsOwn = call.kind === "read" && paths.length > 0 && Boolean(spawned.allowToolDescriptionRead) && paths.every((file) => spawned.allowToolDescriptionRead!(file));
           const { allowed } = readsItsOwn ? { allowed: true } : await gate.authorize(action);

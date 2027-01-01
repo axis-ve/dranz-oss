@@ -196,7 +196,7 @@ The colours are CSS variables with the names shadcn/ui uses. Set them after the 
 
 ### Two looks
 
-Lit is the default: square corners, clear lines, motion in steps. Classic has gentle corners, quieter lines and a warmer ground. Every component wears both, by day and by night. Put `data-look` on `<html>`, or on any element:
+Lit is the default: square corners, clear lines, lamps that move in steps. Classic has gentle corners, quieter lines and a warmer ground. Every component wears both, by day and by night. Put `data-look` on `<html>`, or on any element:
 
 ```html
 <html data-theme="paper" data-look="classic">

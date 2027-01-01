@@ -1,6 +1,6 @@
 {
   "name": "@dranz-oss/providers",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Run Claude Code, Codex, Antigravity, Grok Build, Ollama, LM Studio, Venice or any OpenAI-compatible model behind one interface.",
   "license": "MIT",
@@ -117,13 +117,5 @@
     "@anthropic-ai/claude-agent-sdk": "^0.3.358",
     "@types/cross-spawn": "^6.0.6"
   },
-  "sideEffects": false,
-  "peerDependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.3.358"
-  },
-  "peerDependenciesMeta": {
-    "@anthropic-ai/claude-agent-sdk": {
-      "optional": true
-    }
-  }
+  "sideEffects": false
 }

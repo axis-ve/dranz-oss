@@ -1,4 +1,8 @@
 import type { ActionCheck, ProviderTurnCallbacks, RefusedBy } from "@dranz-oss/protocol";
+import { NAME_OF_KIND } from "./step-names.js";
+
+/** An ACP agent asks about "execute", and its step is called "run_shell". */
+const sameName = (name: string): string => (NAME_OF_KIND[name.toLowerCase()] ?? name).toLowerCase();
 
 /**
  * Tells a step that was refused from one that failed. An agent reports both as an error, but the gate
@@ -10,7 +14,7 @@ export function markRefusedSteps(callbacks: ProviderTurnCallbacks): ProviderTurn
   const refused: Array<{ toolName: string; by: RefusedBy }> = [];
   const refusalOf = (name: string, id: string): RefusedBy | undefined => {
     const alone = under.size === 0 || (under.size === 1 && under.has(id));
-    const at = refused.findIndex((r) => r.toolName.toLowerCase() === name.toLowerCase());
+    const at = refused.findIndex((r) => sameName(r.toolName) === sameName(name));
     const found = at >= 0 ? at : alone ? 0 : -1;
     return refused.splice(found, found < 0 ? 0 : 1)[0]?.by;
   };

@@ -45,12 +45,13 @@ A page, in `src/App.tsx`:
 import { useAgent, useModels } from "dranz/react";
 import { AskDock, Composer, MessageList, ModelPicker } from "dranz/ui";
 
-export function App() {
+export default function App() {
   const agent = useAgent();
   return (
     <main className="flex h-dvh flex-col gap-3 bg-background p-4 text-foreground">
       <MessageList className="min-h-0 flex-1" items={agent.messages} announcement={agent.announcement} empty="Ask something." />
       {agent.approvals[0] ? <AskDock request={agent.approvals[0]} onDecide={agent.answer} /> : null}
+      {agent.error ? <p role="alert" className="text-sm text-stop-ink">{agent.error}</p> : null}
       <Composer {...agent.composer} modelSlot={<ModelPicker {...useModels()} />} />
     </main>
   );
@@ -64,7 +65,18 @@ And one line in your stylesheet, with Tailwind CSS v4:
 @import "dranz/ui/theme.css";
 ```
 
-With Claude Code, use `providers: ["claude-code"]` and also run `npm install @anthropic-ai/claude-agent-sdk`.
+Build the page, then start the server:
+
+```bash
+npm run build && node server.ts
+```
+
+Open the link it prints after the word Open. The link carries the key. Without it the page answers nobody.
+
+Two parts need one more package:
+
+- Claude Code: `npm install @anthropic-ai/claude-agent-sdk`, and `providers: ["claude-code"]`.
+- The terminal, `dranz/ui/terminal`: `npm install @xterm/xterm @xterm/addon-fit`.
 
 ## More
 

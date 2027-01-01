@@ -67,7 +67,7 @@ describe("create", () => {
 
     const packs = path.join(folder, "packs");
     fs.mkdirSync(packs);
-    const tarball = path.join(packs, "dranz-0.2.0.tgz");
+    const tarball = path.join(packs, "dranz-0.2.1.tgz");
     fs.writeFileSync(tarball, "");
     create({ directory: path.join(folder, "b"), template: "chat", packages: packs, git: false });
     expect(JSON.parse(read("b", "package.json")).dependencies.dranz).toBe(`file:${tarball}`);

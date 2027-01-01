@@ -15,8 +15,8 @@ export interface LivingGroundProps extends Omit<ComponentProps<"canvas">, "child
 
 /** Chrome that sits beside the reading column and stays clear by its own box. */
 const DEFAULT_QUIET = "header, aside, nav, [role='dialog']";
-/** Measure the reading column container(s) rather than every leaf node inside a long conversation. */
-const CONTENT = "main > *, main [data-slot=composer], main [data-slot=message-list]";
+/** Anything a person reads or presses inside the page. Its full column stays clear. What holds these is often as wide as the page and would leave no margin. */
+const CONTENT = "main :is(h1, h2, h3, h4, p, li, pre, img, input, textarea, button, canvas)";
 const PITCH = 16;
 const CELL = 4;
 const SHORE = 48;
@@ -59,7 +59,8 @@ export function LivingGround({ mood = "calm", pulseKey, quietSelector = DEFAULT_
     let right = -Infinity;
     for (const el of document.querySelectorAll(CONTENT)) {
       const r = el.getBoundingClientRect();
-      if (r.width === 0) continue;
+      // This canvas fills the page, and is no content wherever an app puts it.
+      if (r.width === 0 || el === canvas) continue;
       left = Math.min(left, r.left);
       right = Math.max(right, r.right);
     }
