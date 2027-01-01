@@ -141,8 +141,8 @@ export function revokeGrantRow(db: DatabaseSync, id: string, opts: { by?: string
 export function listRevokedGrantRows(db: DatabaseSync, filter: { projectId?: string; threadId?: string; limit?: number } = {}): RevokedGrantRecord[] {
   const { projectId = null, threadId = null, limit = 200 } = filter;
   const rows = db
-    .prepare("SELECT * FROM revoked_grants WHERE (?1 IS NULL OR project_id = ?1) AND (?2 IS NULL OR thread_id = ?2) ORDER BY seq DESC LIMIT ?3")
-    .all(projectId, threadId, limit);
+    .prepare("SELECT * FROM revoked_grants WHERE (:projectId IS NULL OR project_id = :projectId) AND (:threadId IS NULL OR thread_id = :threadId) ORDER BY seq DESC LIMIT :limit")
+    .all({ projectId, threadId, limit });
   return rows.map((r) => ({
     ...(JSON.parse(String(r.grant_json)) as GrantRecord),
     revokedAt: String(r.revoked_at),

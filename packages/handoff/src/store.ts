@@ -199,7 +199,7 @@ export class DranzStore {
   }
 
   listThreads(projectId?: string): ThreadRecord[] {
-    return (this.db.prepare(`SELECT ${THREAD_COLS} FROM threads WHERE (?1 IS NULL OR project_id = ?1) ORDER BY updated_at DESC`).all(projectId || null) as Row[]).map(mapThread);
+    return (this.db.prepare(`SELECT ${THREAD_COLS} FROM threads WHERE (:project IS NULL OR project_id = :project) ORDER BY updated_at DESC`).all({ project: projectId || null }) as Row[]).map(mapThread);
   }
 
   updateThread(

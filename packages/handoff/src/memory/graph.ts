@@ -65,8 +65,8 @@ export function addMemoryEdge(db: DatabaseSync, input: AddMemoryEdgeInput): Memo
 export function listMemoryEdges(db: DatabaseSync, filter: ListMemoryEdgesFilter = {}): MemoryEdge[] {
   const limit = Math.min(1000, Math.max(1, filter.limit ?? 200));
   const rows = db
-    .prepare(`SELECT ${EDGE_COLS} FROM memory_edges WHERE (?1 IS NULL OR from_id = ?1 OR to_id = ?1) AND (?2 IS NULL OR relation = ?2) ORDER BY seq DESC LIMIT ?3`)
-    .all(filter.memoryId || null, filter.relation || null, limit) as Record<string, unknown>[];
+    .prepare(`SELECT ${EDGE_COLS} FROM memory_edges WHERE (:memory IS NULL OR from_id = :memory OR to_id = :memory) AND (:relation IS NULL OR relation = :relation) ORDER BY seq DESC LIMIT :limit`)
+    .all({ memory: filter.memoryId || null, relation: filter.relation || null, limit }) as Record<string, unknown>[];
   return rows.map(toEdge);
 }
 

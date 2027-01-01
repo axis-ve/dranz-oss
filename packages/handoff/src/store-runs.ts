@@ -38,8 +38,8 @@ export function deleteRunRow(db: DatabaseSync, id: string): boolean {
 
 export function listRunRows(db: DatabaseSync, filter?: { threadId?: string; result?: RunResult }): RunRecord[] {
   return (db
-    .prepare(`SELECT ${RUN_COLS} FROM runs WHERE (?1 IS NULL OR thread_id = ?1) AND (?2 IS NULL OR result = ?2) ORDER BY rowid ASC`)
-    .all(filter?.threadId || null, filter?.result || null) as Record<string, unknown>[]).map(mapRunRow);
+    .prepare(`SELECT ${RUN_COLS} FROM runs WHERE (:thread IS NULL OR thread_id = :thread) AND (:result IS NULL OR result = :result) ORDER BY rowid ASC`)
+    .all({ thread: filter?.threadId || null, result: filter?.result || null }) as Record<string, unknown>[]).map(mapRunRow);
 }
 
 /** Crash recovery: marks still-running runs and tool steps as `interrupted` and logs `turn_interrupted`. */
@@ -99,7 +99,7 @@ function median(values: number[]): number | undefined {
 }
 
 export function queryReportCard(db: DatabaseSync, filter?: { projectId?: string }): ReportCard {
-  const rows = db.prepare("SELECT provider, model, kind, result, reason, started_at, duration_ms, undone_at FROM runs WHERE ?1 IS NULL OR project_id = ?1").all(filter?.projectId ?? null);
+  const rows = db.prepare("SELECT provider, model, kind, result, reason, started_at, duration_ms, undone_at FROM runs WHERE :project IS NULL OR project_id = :project").all({ project: filter?.projectId ?? null });
   const found = new Map<string, ModelReport & { times: number[] }>();
 
   for (const row of rows) {
