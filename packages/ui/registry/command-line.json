@@ -1,0 +1,23 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "command-line",
+  "type": "registry:ui",
+  "title": "Command Line",
+  "description": "One command to copy, on one line.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn",
+    "@dranz/copy-button",
+    "@dranz/hidden-text",
+    "@dranz/text"
+  ],
+  "files": [
+    {
+      "path": "src/components/CommandLine.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/command-line.tsx",
+      "content": "\"use client\";\n\nimport type { ComponentProps } from \"react\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { escapeHiddenText } from \"@/lib/dranz/hidden-text\";\nimport { CopyButton } from \"@/components/ui/dranz/copy-button\";\nimport { PathText, Truncate } from \"@/components/ui/dranz/text\";\n\nexport interface CommandLineProps extends Omit<ComponentProps<\"div\">, \"children\"> {\n  /** The whole command or address. This is what gets copied, however much of it shows. */\n  command: string;\n  /** Show all of it on as many lines as it needs. Only for an opened detail. */\n  wrap?: boolean;\n  /** Called once the command is on the clipboard. */\n  onCopied?: (command: string) => void;\n}\n\n/** One command on one line, cut at the end, with a button that copies all of it. An address is not code, so it is set as text. */\nexport function CommandLine({ command, wrap = false, onCopied, className, ...rest }: CommandLineProps) {\n  const shown = escapeHiddenText(command);\n  return (\n    <div data-slot=\"command-line\" className={cn(\"flex min-w-0 gap-2 text-xs text-foreground\", wrap ? \"items-start\" : \"items-center\", className)} {...rest}>\n      {/^[a-z]+:\\/\\/\\S+$/i.test(command) ? (\n        // The end of a query is usually a key, so what helps is the address before it.\n        command.includes(\"?\") ? (\n          <Truncate className=\"flex-1 py-2\">{shown}</Truncate>\n        ) : (\n          <PathText path={shown} className=\"flex-1 py-2\" />\n        )\n      ) : (\n        <code className=\"min-w-0 flex-1 py-2 font-mono text-xs tracking-normal\" /* mono-ok: the command itself */>\n          {wrap ? <span className=\"block whitespace-pre-wrap wrap-anywhere\">{shown}</span> : <Truncate>{shown}</Truncate>}\n        </code>\n      )}\n      <CopyButton value={shown} label={`Copy ${shown}`} onCopied={onCopied} iconOnly flush=\"end\" className=\"focus-visible:-outline-offset-2\" />\n    </div>\n  );\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,322 @@
+{
+ "id": "rowing-double-billing",
+ "project": "Rails app that bills monthly memberships for a few rowing clubs",
+ "turns": [
+  {
+   "role": "user",
+   "content": "hey. we've got members emailing that they got charged twice for their monthly membership. this is the rowing club billing app, rails. can you dig in? one thing up front: don't add any gems. we had a bad time with a dependency upgrade in spring and I'm not doing that again for a billing fix"
+  },
+  {
+   "role": "assistant",
+   "content": "Understood, no new gems. I'll work with what's in the Gemfile.\n\nI started by reading the parts of the app that can create a charge. There are more of them than I expected:\n\n1. `app/jobs/renew_subscriptions_job.rb` – runs from the scheduler, picks up every subscription where `next_bill_on <= Date.current`, and calls `Billing::Renew.call(subscription)` for each one inside a single job.\n2. `app/controllers/members/payment_methods_controller.rb#update` – when a member updates a card on a past-due subscription, it calls `Billing::Renew.call` right away.\n3. `app/controllers/admin/subscriptions_controller.rb#charge_now` – a button for the club admins.\n4. `app/controllers/webhooks/tollgate_controller.rb` – on `invoice.payment_failed` it schedules a retry.\n\nAll roads go through `app/services/billing/renew.rb`, which is short:\n\n```ruby\ndef call\n  result = Tollgate::Client.charge(\n    customer: subscription.tollgate_customer_id,\n    amount_cents: subscription.plan.price_cents,\n    idempotency_key: SecureRandom.uuid\n  )\n  subscription.charges.create!(tollgate_id: result.id, amount_cents: result.amount, billed_on: Date.current)\n  subscription.update!(next_bill_on: subscription.next_bill_on.next_month)\nend\n```\n\nTwo things jump out already. The idempotency key is `SecureRandom.uuid`, generated on every call, so it protects nothing: the processor sees each attempt as a brand new request. And nothing checks whether this period was already billed before calling out. The only guard is `next_bill_on`, which is advanced *after* the charge.\n\nThat gives several possible ways to double charge, and I don't want to guess which one is actually happening. It could be the job retrying, two job runs overlapping, or a member clicking update card while the job is running.\n\nTo tell them apart I'd like to look at real data. Do you have a recent dump or a read replica I can query? I'd also like the scheduler logs and Sidekiq logs around one of the complaints, if you can name a member or a date."
+  },
+  {
+   "role": "user",
+   "content": "there's a dump from last night restored locally as rowing_snapshot. logs are in tmp/prod-logs/. never point anything at the prod db, even read only. complaints are mostly around the 1st and 3rd of november"
+  },
+  {
+   "role": "assistant",
+   "content": "Got it: I'll only use `rowing_snapshot` and the log files, nothing against production.\n\nFirst query on the snapshot, looking for two charges on one subscription within a few days:\n\n```sql\nSELECT a.subscription_id, a.id, b.id, a.created_at, b.created_at,\n       a.tollgate_id, b.tollgate_id\nFROM charges a\nJOIN charges b ON a.subscription_id = b.subscription_id AND a.id < b.id\nWHERE b.created_at - a.created_at < interval '5 days'\nORDER BY a.created_at DESC;\n```\n\nIt returns 61 pairs since August. 52 of them are on November 1st, the rest are scattered. The `tollgate_id` differs within each pair, so these are two real charges at the processor, not one charge recorded twice.\n\nGaps between the two rows of a pair on November 1st are interesting: almost all of them are between 25 seconds and 11 minutes. Nothing is in the sub-second range, which you'd expect if two processes were racing each other.\n\nThen the Sidekiq log for the 1st. The renew job started at 06:00:04 and there is this:\n\n```\n06:14:22 WARN RenewSubscriptionsJob JID-9ac1 Net::ReadTimeout with #<TCPSocket:(closed)>\n06:14:22 WARN JID-9ac1 retry 1 in 27s\n06:14:49 INFO RenewSubscriptionsJob JID-9ac1 start\n```\n\nAnd it happens again at 06:19 and 06:31. So the job dies partway through on a read timeout to Tollgate, Sidekiq retries it, and the retry runs the whole selection again.\n\nThat alone would not double charge the members who were already processed, because their `next_bill_on` was advanced. The exception is the one member whose request timed out. If Tollgate actually completed that charge and we just didn't hear back in time, we never wrote a row, never advanced the date, and charged again with a new random key.\n\nBut that would give me one duplicate per timeout, so at most a handful, not 52. Something else is going on as well. I'd like to check how many times the job was enqueued that morning, and look at the scheduler log. Give me a minute with those, unless you already know of something odd about how the job is scheduled (more than one box running cron, for instance)?"
+  },
+  {
+   "role": "user",
+   "content": "oh. there might be. we moved to a new server end of october and I'm not 100% sure the old one got turned off"
+  },
+  {
+   "role": "assistant",
+   "content": "That fits. The scheduler log bundle has two hostnames in it:\n\n```\ngrep \"enqueued RenewSubscriptionsJob\" tmp/prod-logs/*.log | grep 2026-11-01\napp-01  06:00:00 enqueued RenewSubscriptionsJob\napp-02  06:00:00 enqueued RenewSubscriptionsJob\n```\n\nBoth boxes ran the schedule, both against the same database. So on November 1st there were two copies of the job walking the same list at slightly different speeds. Job A selects all due subscriptions up front with `find_each`, which loads them in batches of 1000, and we have far fewer than that, so each job holds the whole list in memory with the old `next_bill_on`. When job B reaches a member that job A already billed, B's stale object still says they're due.\n\nThat explains the gaps of seconds to minutes (it's how far apart the two jobs drifted), and why it's concentrated on the 1st, which is when most memberships renew.\n\nSo there are two distinct causes:\n\n- **Overlapping runs** (the two hosts). Responsible for the bulk of November.\n- **Timeout after a successful charge**, followed by a retry with a fresh idempotency key. Responsible for the scattered pairs going back to August, when there was only one server. I checked three of the old pairs against the logs and each has a `Net::ReadTimeout` between the two rows.\n\nTurning off the old box's cron stops the first one today, and I'd do that regardless of anything else. It does not fix the second, and it doesn't protect against the admin button or the card update path racing the job.\n\nCould you check app-02? If the crontab is still installed there, `crontab -r` under the deploy user, or just stop Sidekiq and the scheduler on it. I won't touch either server. Meanwhile I'll start on the code so that a second runner, from any source, can't produce a second charge."
+  },
+  {
+   "role": "user",
+   "content": "yep app-02 still had it. disabled. good catch. now fix the code properly"
+  },
+  {
+   "role": "assistant",
+   "content": "Good. Here's the shape I'd propose, and there's a choice in it for you.\n\nThe root problem is that we ask \"is this member due?\" from an in-memory object, call the processor, and only then write anything down. A proper fix records the intent first:\n\n1. Before calling Tollgate, insert a `charges` row with `status: \"pending\"` for this subscription and billing period.\n2. A unique index on the subscription and period makes a second insert fail, so a concurrent runner stops right there.\n3. Call Tollgate with an idempotency key derived from that same subscription and period, so even a retry after a timeout returns the original charge instead of making a new one.\n4. Mark the row `succeeded` or `failed`.\n\nFor that I need a real notion of \"period\". Right now `charges` only has `billed_on`, which is the day we happened to run.\n\nThe other thing to decide is the existing data. The unique index will refuse to build while duplicates exist. Options:\n\n**Option 1:** delete the second row of each pair, keeping a CSV of what was removed. Simplest, index is clean.\n\n**Option 2:** keep every row, add `status: \"duplicate\"` to the extra ones, and make the unique index partial (`WHERE status <> 'duplicate'`). Slightly more complex, but the history stays in the database and refunds can be linked to the row they refer to.\n\n**Option 3:** don't index old rows at all, only enforce uniqueness for rows created after a cutoff date.\n\nI'd lean to 2. Option 3 works but leaves a magic date in a migration forever. Which do you want?"
+  },
+  {
+   "role": "user",
+   "content": "2"
+  },
+  {
+   "role": "assistant",
+   "content": "Option 2 it is: keep all rows, label the extras as `duplicate`, partial unique index that skips them.\n\nI wrote two migrations.\n\n`db/migrate/20261104100000_add_period_and_status_to_charges.rb`:\n\n```ruby\nadd_column :charges, :period_start, :date\nadd_column :charges, :status, :string, null: false, default: \"succeeded\"\n```\n\nThen a data step in `lib/tasks/billing.rake`, task `billing:backfill_periods`, that works out `period_start` for each historical charge from the subscription's `anchor_day` and `billed_on`, and then marks every charge after the first in the same `(subscription_id, period_start)` group as `duplicate`.\n\nAnd `db/migrate/20261104100200_add_unique_index_to_charges.rb`:\n\n```ruby\ndisable_ddl_transaction!\n\ndef change\n  add_index :charges, [:subscription_id, :period_start],\n            unique: true,\n            where: \"status <> 'duplicate'\",\n            name: \"idx_charges_one_per_period\",\n            algorithm: :concurrently\nend\n```\n\nI used `algorithm: :concurrently` so the deploy doesn't lock `charges` while the admins are using the app.\n\nOn the snapshot the backfill marks 61 rows, which matches the 61 pairs from my first query. No subscription has three in one period. I ran the index migration afterwards and it built cleanly.\n\nOne wrinkle I hit: 4 subscriptions have `anchor_day` 29, 30 or 31. For February my first version computed an invalid date and raised. It now clamps to the last day of the month, and I added a test for it.\n\nShould the tests go in `spec/`? I see both a `spec/` directory and a `test/` directory."
+  },
+  {
+   "role": "user",
+   "content": "test/, minitest. spec/ is a leftover, ignore it. I like my tests boring, no factories or mocks libraries, use fixtures"
+  },
+  {
+   "role": "assistant",
+   "content": "Moved. The February case is now in `test/tasks/billing_backfill_test.rb` using fixtures in `test/fixtures/subscriptions.yml` and `charges.yml`. No mocking library: where I need to fake Tollgate I'm using a small hand-written class, `test/support/fake_tollgate.rb`, that records every call and can be told to raise `Net::ReadTimeout` after \"succeeding\".\n\nThat last part is the important behaviour to reproduce, so I wrote the failing test before touching `Billing::Renew`:\n\n```ruby\ntest \"retry after a timeout does not charge twice\" do\n  gateway = FakeTollgate.new(timeout_after_charge: true)\n  assert_raises(Net::ReadTimeout) { Billing::Renew.call(subscriptions(:ana), gateway: gateway) }\n  Billing::Renew.call(subscriptions(:ana), gateway: gateway)\n  assert_equal 1, gateway.completed_charges.size\nend\n```\n\nIt fails on current code with `Expected: 1 Actual: 2`, which is the August-to-October bug in eight lines.\n\nTo let the fake in, `Billing::Renew.call` now takes an optional `gateway:` keyword that defaults to `Tollgate::Client`. None of the existing callers need to change.\n\nNow the first attempt at the fix. I'm going to wrap the whole thing in `subscription.with_lock`, which does `SELECT ... FOR UPDATE` and reloads the record, so a concurrent runner waits and then sees the advanced `next_bill_on`:\n\n```ruby\nsubscription.with_lock do\n  next if subscription.next_bill_on > Date.current\n  charge = subscription.charges.create!(period_start: period, status: \"pending\", ...)\n  result = gateway.charge(..., idempotency_key: key)\n  charge.update!(tollgate_id: result.id, status: \"succeeded\")\n  subscription.update!(next_bill_on: subscription.next_bill_on.next_month)\nend\n```\n\nRunning the tests now."
+  },
+  {
+   "role": "user",
+   "content": "k"
+  },
+  {
+   "role": "assistant",
+   "content": "The lock version does not do what I wanted. Recording why so we don't come back to it.\n\nThe concurrency test passes: two threads, the second one waits on the row lock, reloads, sees it's no longer due, and exits.\n\nThe timeout test is where it falls apart. `with_lock` opens a transaction. When `gateway.charge` raises `Net::ReadTimeout`, the exception leaves the block and the whole transaction rolls back, including the `pending` row I had just inserted. So the database ends up with no trace that we ever talked to Tollgate. The retry starts from zero, exactly as before.\n\nWith a stable idempotency key the processor would still save us here, but then our safety depends entirely on the processor's key cache, and their docs (in `doc/tollgate_api.md`) say keys are remembered for 24 hours only. A charge that times out on the last Sidekiq retry and gets picked up by the scheduler two days later would go through again.\n\nIt also holds a row lock and a database connection open for as long as the HTTP call takes, which on a bad morning is many seconds per member.\n\nSo I'm dropping `with_lock` around the network call. The new order:\n\n1. Short transaction: insert the `pending` row, commit. The unique index is what serialises concurrent runners, no explicit lock needed. On `ActiveRecord::RecordNotUnique`, load the existing row instead.\n2. Outside any transaction: call Tollgate.\n3. Short transaction: mark `succeeded` and advance `next_bill_on`.\n\nIf step 2 times out, the `pending` row survives. The next run finds it and, instead of charging blindly, asks Tollgate first with `gateway.find_by_idempotency_key(key)`. If there's a charge, we adopt it. If there isn't, we send the request with the same key.\n\nFor the key, I'm using `\"renew-#{subscription.id}-#{Date.current}\"`... actually no, today's date would differ on a retry that crosses midnight. I'll use the scheduled billing date: `\"renew-#{subscription.id}-#{subscription.next_bill_on}\"`. Implementing that now."
+  },
+  {
+   "role": "user",
+   "content": "makes sense. what happens to someone who has a pending row and tollgate is just down for a day"
+  },
+  {
+   "role": "assistant",
+   "content": "They stay `pending`, and they are not charged twice or forgotten. The sequence:\n\n- Morning run inserts `pending`, request times out. `next_bill_on` is unchanged, so they're still \"due\".\n- Sidekiq retries. The retry finds the pending row and queries Tollgate. If Tollgate is down the query raises too, and nothing changes.\n- Next morning the scheduler selects them again, because `next_bill_on <= today`. Same path: look up first, then charge if there is nothing there.\n\nThe one case to watch is a pending row that never resolves, say because the customer was deleted at Tollgate. I'd rather see those than silently retry forever, so I added a line to the daily admin digest mail (`AdminMailer#daily_digest`) listing charges that have been `pending` for more than 48 hours. No new job, the digest already runs.\n\nI also need to change how one job handles many members. At the moment one timeout kills the whole loop and Sidekiq restarts the list from the top. I split it: `RenewSubscriptionsJob` now only selects due ids and enqueues a `RenewOneJob` for each. A timeout retries that one member and leaves everybody else alone.\n\nOn retries themselves: we could set `retry: false` on `RenewOneJob` and just wait for tomorrow's scheduler run. That would be the most conservative option. But most of the timeouts in the logs cleared within a minute, and without retries a two second network blip means a member is billed a day late and their dashboard shows \"payment due\" in the meantime. Since a retry can no longer double charge, I kept retries and set `sidekiq_options retry: 3`.\n\nFull test run: 48 runs, 0 failures. The timeout test now reports exactly one completed charge."
+  },
+  {
+   "role": "user",
+   "content": "while you're in there, why is the timeout happening so much"
+  },
+  {
+   "role": "assistant",
+   "content": "The client sets very aggressive timeouts. `config/initializers/tollgate.rb`:\n\n```ruby\nTollgate.configure do |c|\n  c.api_key = Rails.application.credentials.tollgate_key\n  c.open_timeout = 2\n  c.read_timeout = 5\nend\n```\n\nThe Sidekiq log includes request durations for the successful calls, so I pulled them for October and November. Median is 900 ms, but the 99th percentile is 7.4 seconds, and the slowest successful one took 19 seconds. All of those are on the 1st of the month, early morning, which suggests the processor itself gets slow when everybody bills at once.\n\nWith a 5 second read timeout, roughly one request in sixty on a busy morning gives up on a charge that is going to succeed. That's the worst possible outcome: the money moves and we believe it didn't.\n\nI raised `read_timeout` to 30 in that initializer and left `open_timeout` at 2, since failing to connect at all is safe to retry, nothing has happened yet. 30 leaves a comfortable margin over the worst observed 19.\n\nThis is mitigation, not the fix. The pending row and the stable key are what make a timeout harmless; the longer timeout just makes it rare.\n\nOne related thing I noticed: the card update controller calls `Billing::Renew` synchronously in the web request, so with a 30 second timeout a member could stare at a spinner for a long time. I moved that call into `RenewOneJob.perform_async(subscription.id)` and changed the flash message to \"Card saved. We'll retry your payment in a moment.\" The admin `charge_now` button I left synchronous because admins want to see the result on the spot. Tell me if you'd rather it went through the job too."
+  },
+  {
+   "role": "user",
+   "content": "leave charge now as is. thats fine"
+  },
+  {
+   "role": "assistant",
+   "content": "Left as is. It goes through the same `Billing::Renew`, so it has the same protection: pressing the button on a member who was billed this morning finds the existing row for the period and returns \"Already billed for this period\" instead of charging. I added that message to the controller, and a test for it in `test/controllers/admin/subscriptions_controller_test.rb`.\n\nI also went through the other direction while I was there: an admin pressing the button twice quickly. The second click hits the unique index on insert, rescues `RecordNotUnique`, finds the row still `pending`, and before doing anything looks it up at Tollgate. In the window where the first request is still in flight, the lookup finds nothing, and the second click would send a request with the same idempotency key. Tollgate answers a concurrent duplicate key with `409 Conflict` according to their doc, so no second charge. I handle the 409 by showing \"A charge for this member is in progress\".\n\nThe same applies to a scheduler run overlapping with the button.\n\nCurrent diff:\n\n- two migrations, one rake task\n- `app/services/billing/renew.rb` rewritten, about 60 lines\n- `app/jobs/renew_subscriptions_job.rb` fans out, new `app/jobs/renew_one_job.rb`\n- `config/initializers/tollgate.rb` timeout\n- card update controller enqueues\n- digest mail lists stuck pending charges\n- tests and the fake gateway\n\nI deliberately did not use callbacks on `Charge` for advancing `next_bill_on`, it's explicit in the service. There is an existing `after_create :send_receipt` on the model which I need to move though: with the new flow a `pending` row is created before any money moves, so that callback would email a receipt for a charge that may fail. I'm moving it to step 3 in the service."
+  },
+  {
+   "role": "user",
+   "content": "oh yeah good. I hate those callbacks anyway, any time you see one in billing pull it out into the service"
+  },
+  {
+   "role": "assistant",
+   "content": "Done. I found two more on the billing models and moved both:\n\n- `Subscription after_save :sync_to_mailing_list, if: :saved_change_to_status?` – now called explicitly from `Billing::Renew`, `Billing::Cancel` and the admin update action, which are the three places that change status.\n- `Charge after_update :notify_slack_on_failure` – moved into the failure branch of `Billing::Renew`.\n\n`app/models/charge.rb` is now just associations, validations and two scopes. `app/models/subscription.rb` has no callbacks left except `before_validation :set_anchor_day` on create, which isn't billing behaviour, just a default, so I left it. Say if you want that gone too.\n\nTests: 52 runs, 0 failures.\n\nNext is the money side of this: 61 members (well, 61 charges, a few members appear twice) are owed a refund. I can generate the list from the snapshot, but anything from the last day or so won't be in it, so the final list should come from a fresh dump after the deploy.\n\nI could write `billing:refund_duplicates`, which iterates the `duplicate` rows and calls `Tollgate::Client.refund` for each, with an idempotency key of `\"refund-#{charge.id}\"` so it's safe to run twice. It would print a dry run by default and only act with `CONFIRM=1`.\n\nWant that?"
+  },
+  {
+   "role": "user",
+   "content": "yeah write the rake task"
+  },
+  {
+   "role": "assistant",
+   "content": "Written: `billing:refund_duplicates` in `lib/tasks/billing.rake`.\n\n```\n$ bin/rails billing:refund_duplicates\nDRY RUN - nothing will be refunded. Set CONFIRM=1 to execute.\ncharge  member                billed_on   amount\n10482   sub#211               2026-11-01  45.00\n10517   sub#96                2026-11-01  65.00\n...\n61 charges, total 3,215.00\n```\n\nIt skips any charge that already has a `refunded_at`, and also asks Tollgate whether the charge is already refunded before acting, because I noticed that for some of the older pairs the `notes` column on the subscription says things like \"refunded by hand 12/9\". 7 of the 61 look like that. Those would be recorded as refunded locally without a second refund being issued.\n\nI added `refunded_at` and `tollgate_refund_id` to `charges` in a third small migration so the refund is visible on the member's billing page.\n\nThe test uses the fake gateway and checks three things: dry run calls nothing, `CONFIRM=1` refunds each duplicate once, and running it a second time refunds nothing.\n\nI have not run it with `CONFIRM=1` against anything real, and I can't: the snapshot setup has no live API key, and I wouldn't run it from here if it did. That's a step for you after the deploy, against a freshly backfilled production database."
+  },
+  {
+   "role": "user",
+   "content": "actually hold on. talked to our treasurer Marit. she wants to do the refunds herself from the processor dashboard, one by one, so they match her bookkeeping. so no script that sends money. give her a csv instead"
+  },
+  {
+   "role": "assistant",
+   "content": "Sure. I removed the part that sends money: `billing:refund_duplicates` is gone, along with its test and the `CONFIRM=1` path. In its place is `billing:duplicates_csv`, which only reads:\n\n```\n$ bin/rails billing:duplicates_csv > tmp/duplicates.csv\nmember_name,member_email,tollgate_charge_id,charged_at,amount,original_charge_id,already_refunded_note\n```\n\nI included the processor's charge id for both the extra charge and the original, so Marit can search the dashboard by id and see the pair side by side, and a column that carries the \"refunded by hand\" notes so she doesn't refund those 7 again.\n\nI kept the `refunded_at` column, since it's still useful to show on the member page, and Tollgate sends a `charge.refunded` webhook when she refunds from the dashboard. The webhook controller didn't handle that event, so I added a branch that sets `refunded_at` and `tollgate_refund_id` on the matching charge. That way our records follow her work automatically and nobody has to tick anything off.\n\nWhile adding that branch I found another problem in the webhook controller, which I want to flag: it has no memory of which events it has processed. Tollgate redelivers webhooks when we respond slowly, and for `invoice.payment_failed` each redelivery schedules another retry charge. With the new service those retries can't double charge a period any more, but they do send the member a second \"your payment failed\" email, and they pile up jobs. The fix is a `processed_events` table keyed on the event id, checked at the top of the action. I have not built that, because it's a separate change and you may want the billing fix out first. My refund branch is safe to run twice as it is, since it only sets two columns to the same values.\n\nRun `bin/rails test`: 50 runs, 0 failures."
+  },
+  {
+   "role": "user",
+   "content": "ok later for the webhook thing. can the csv have the club name too, she does the books per club"
+  },
+  {
+   "role": "assistant",
+   "content": "Added. `club_name` is the first column now and rows are sorted by club, then member name, so she can work through one club at a time. The join goes `charges → subscriptions → members → clubs`.\n\nOn the snapshot it breaks down as:\n\n```\nFjord Street Rowing     23\nMillpond Scullers       19\nHarbour Masters         12\nUpper Lock Juniors       7\n```\n\nThe juniors club is billed to parents, so for those rows the name and email columns show the guardian, taken from `members.guardian_id`. Without that the CSV would have listed some eleven year olds as payers.\n\nAmounts are formatted with two decimals and a dot, no currency symbol. If Marit imports it into a spreadsheet with a comma decimal locale the amounts may come in as text; I can change the format if she tells us that happens.\n\nI also double checked the total against the sum of the duplicate rows directly in SQL: both say 3,215.00.\n\nThe file from the snapshot is at `tmp/duplicates.csv`. Remember it's as of last night. After deploying, regenerate it on the server so it includes anything from today, and send her that one, not this one. It has names and emails in it, so I wouldn't attach it to a ticket."
+  },
+  {
+   "role": "user",
+   "content": "good. now write me the deploy steps"
+  },
+  {
+   "role": "assistant",
+   "content": "Order matters here because the unique index will fail if duplicates aren't labelled first, and because the new code writes columns the old schema doesn't have.\n\n1. Confirm app-02 has no scheduler and no Sidekiq running. You disabled cron, check `systemctl status sidekiq` there too.\n2. Stop the scheduler on app-01 so no renewal run starts mid-deploy. Do the deploy away from 06:00 anyway.\n3. Deploy the code with migrations 1 and 3 only (columns: `period_start`, `status`, `refunded_at`, `tollgate_refund_id`).\n4. Run `bin/rails billing:backfill_periods`. It prints how many rows it labelled; expect around 61, possibly a few more.\n5. Run migration 2, the concurrent unique index. If it fails, Postgres leaves an invalid index behind: drop `idx_charges_one_per_period`, fix the offending rows and rerun.\n6. Restart Sidekiq and the scheduler on app-01.\n7. Run `bin/rails billing:duplicates_csv` and send the result to Marit.\n\nTo make step 3 and 5 separable I renamed the index migration to a later timestamp, `20261104100500`, and noted in its header that the backfill must run first. A bare `db:migrate` would otherwise try to build the index before the backfill on a fresh deploy. I added a guard at the top of the migration that raises a readable error if any non-duplicate pairs exist, instead of the cryptic Postgres one.\n\nRollback: the old code ignores the new columns, so rolling back the code is safe on its own. Drop the index first if you do, because the old code would hit `RecordNotUnique` with no handling for it, and it inserts `period_start` as NULL, which the index ignores anyway, so in practice it's harmless either way.\n\nI put this in `doc/deploy-billing-fix.md`."
+  },
+  {
+   "role": "user",
+   "content": "one question before I do it. a member who cancels and rejoins same month, does your index block them"
+  },
+  {
+   "role": "assistant",
+   "content": "It depends on how rejoining works here, so I checked. `Billing::Cancel` sets the subscription's `status` to `cancelled`, and `Members::SubscriptionsController#create` makes a brand new `Subscription` row when someone rejoins. It never revives the old one.\n\nThe index is on `(subscription_id, period_start)`, so the new subscription has its own id and is not blocked. They'd be charged once on the old one and once on the new one, which is correct from the index's point of view.\n\nWhether that is what you *want* is a business question: a member who cancels on the 10th and rejoins on the 12th pays a full month twice. I looked for it in the data and found 3 cases this year. None of them are in the duplicates list, since my duplicate detection is per subscription. If the clubs have promised not to do that, it's a proration feature, not part of this bug.\n\nOne thing I did find while testing it: a plan change mid-month. `Billing::ChangePlan` keeps the same subscription and calls `Billing::Renew` to charge the price difference. With my change, that call finds the existing row for the period and says \"already billed\", so upgrades would be silently free. That's a bug I introduced.\n\nFixed by giving plan change its own path: a new `Billing::ChargeDifference` service that creates a charge with `period_start: nil` and a `kind: \"adjustment\"`. NULLs don't collide in the unique index, so adjustments are allowed, and it gets its own idempotency key, `\"adjust-#{subscription.id}-#{plan_change.id}\"`. I added the `kind` column to the first migration since it hasn't been deployed, plus a test for upgrading in an already billed month.\n\n54 runs, 0 failures. Good question, I'd have shipped that."
+  },
+  {
+   "role": "user",
+   "content": "phew. anything else like that hiding"
+  },
+  {
+   "role": "assistant",
+   "content": "I searched for every caller of `Billing::Renew` again, this time asking for each one \"is this meant to charge for a period, or for something else?\"\n\n- `RenewOneJob`: period. Fine.\n- admin `charge_now`: period. Fine.\n- `Billing::ChangePlan`: fixed above.\n- `lib/tasks/events.rake`, `events:charge_regatta_fees`: calls `Billing::Renew` with a temporary plan object to collect one-off regatta entry fees. Same problem as plan change. It would have reported \"already billed\" for every member who had paid their monthly fee. It now uses `Billing::ChargeDifference` renamed to `Billing::ChargeOneOff`, which covers both cases; key is `\"oneoff-#{subscription.id}-#{reference}\"` where reference is the plan change id or the regatta id.\n- the webhook retry path: period. Fine.\n\nI also checked the billing page view, which lists charges. It now needs to hide `pending` rows and label `duplicate` ones, otherwise members see odd entries. `pending` is hidden, `duplicate` shows as \"Charged in error\" with \"Refunded on …\" once the webhook arrives.\n\nAnd the monthly revenue report in `app/queries/revenue_report.rb` summed every row in `charges`. It now counts only `status = 'succeeded'`, plus `duplicate` rows that have not been refunded yet, because that money really is in the account. Marit's books would be off otherwise.\n\nOne thing I noticed and am not changing: `subscription.next_bill_on.next_month` drifts for anchor days 29-31 (Jan 31 → Feb 28 → Mar 28). That predates all this and is not a double charge. It now interacts with the key only in that the key uses the drifted date, which is still stable per period.\n\n56 runs, 0 failures."
+  },
+  {
+   "role": "user",
+   "content": "hmm about that key. when someone updates their card, doesnt the old code move next_bill_on to today? I remember something like that"
+  },
+  {
+   "role": "assistant",
+   "content": "You remember correctly, and it matters. `Members::PaymentMethodsController#update`:\n\n```ruby\nif subscription.past_due?\n  subscription.update!(next_bill_on: Date.current)\n  RenewOneJob.perform_async(subscription.id)\nend\n```\n\nMy key is `\"renew-#{subscription.id}-#{subscription.next_bill_on}\"`. So picture it: the run on the 1st times out after Tollgate has taken the money, leaving a `pending` row. The member sees \"payment due\", updates their card on the 3rd, and `next_bill_on` becomes the 3rd. The key is now different, so the lookup by key finds nothing and we would charge again. The unique index still blocks a second row, because `period_start` is derived from `anchor_day` and stays the 1st, but the service would then reuse that pending row and send a fresh request.\n\nSo the billing date is the wrong ingredient. The key has to use the period, which doesn't move:\n\n```ruby\ndef idempotency_key\n  \"renew-#{subscription.id}-#{period_start.iso8601}\"\nend\n```\n\nand the pending row stores the key it was sent with in a new `idempotency_key` column, so any later lookup uses exactly what went to Tollgate, even if we change the format again.\n\nI also removed the `next_bill_on: Date.current` line from the controller. `past_due?` subscriptions are already due by definition, so the job picks them up without moving the date, and moving it was shifting the member's billing day every time they fixed a card. I checked for that in the data and 140-odd subscriptions have a `next_bill_on` day that no longer matches `anchor_day`, which I assume is where it came from.\n\nI wrote the scenario as a test: timeout on the 1st, card update on the 3rd, one completed charge. It failed with the old key and passes with the new one. 57 runs, 0 failures."
+  },
+  {
+   "role": "user",
+   "content": "nice. should we also realign those 140 people"
+  },
+  {
+   "role": "assistant",
+   "content": "I'd not do it as part of this change. Realigning means changing the date on which people are charged, so some would be charged a few days earlier than they're used to, and a few might see two charges close together, which is precisely what they're emailing about right now. It deserves a notice to the clubs first.\n\nIf you decide to do it, the safe version is to only move dates *later*, to the next occurrence of `anchor_day` after their current `next_bill_on`, and accept that they get a few free days. That can never put two charges close together. It's a ten line rake task and I'd want a CSV preview for the clubs before running it.\n\nMeanwhile they're not harmed by the new code: `period_start` comes from `anchor_day`, so each calendar period still gets exactly one charge, whichever day of the month it happens on. I checked that there is no case where the drifted date and the anchor put two consecutive runs into the same period, by simulating twelve months for every subscription in the snapshot with the fake gateway. No period was skipped and none was billed twice.\n\nThat simulation is worth keeping, so I left it in `test/services/billing/twelve_month_simulation_test.rb`, using a handful of fixtures with awkward anchors (1, 15, 29, 31, and one drifted) instead of the snapshot data. It runs in under two seconds.\n\nStatus of the branch `fix/double-billing`: 58 runs, 0 failures, three migrations plus backfill, deploy notes updated with the `idempotency_key` column."
+  },
+  {
+   "role": "user",
+   "content": "park the realign. did you handle pending rows created before deploy... wait there are none right"
+  },
+  {
+   "role": "assistant",
+   "content": "Right, there are none. `status` didn't exist before this deploy, and the column default is `succeeded`, so every historical row is `succeeded` until the backfill relabels the extras as `duplicate`.\n\nThe related thing that *could* bite at deploy time is a charge that succeeded at Tollgate but never got a row, from a timeout just before you deploy. Old code used a random key, so the new lookup by key can't find it. For that window the new service would charge again.\n\nTwo ways to close it, both cheap:\n\n- deploy a few days after the last renewal run so any such member has already been retried by the old code (they'd then be in the duplicates list and get refunded), or\n- before restarting the scheduler, list subscriptions with `next_bill_on <= today` and check each one in the dashboard. There are usually fewer than ten outside the 1st.\n\nI added the second one as step 5b in `doc/deploy-billing-fix.md`, with the one-liner:\n\n```\nbin/rails runner 'puts Subscription.active.where(\"next_bill_on <= ?\", Date.current).pluck(:id, :tollgate_customer_id).map { _1.join(\" \") }'\n```\n\nRight now on the snapshot that gives 6 subscriptions, so it's a couple of minutes of work.\n\nThis is only a one time concern. From the first run of the new code onward every request has a stored, predictable key.\n\nAnything else before you go ahead?"
+  },
+  {
+   "role": "user",
+   "content": "unrelated but a test is flaky on my machine, subscription_test something about trial end"
+  },
+  {
+   "role": "assistant",
+   "content": "I ran `test/models/subscription_test.rb` twenty times in a loop and caught it on the eleventh:\n\n```\nSubscriptionTest#test_trial_ends_after_14_days\nExpected: Thu, 18 Nov 2026\n  Actual: Fri, 19 Nov 2026\n```\n\nIt isn't connected to the billing changes, it fails the same way on `main`. The test builds the expected date with `Date.today + 14` while the model uses `Date.current`. Your app's time zone is set to `Europe/Oslo` in `config/application.rb`, and `Date.today` follows the machine's zone. When your laptop and the app disagree about which day it is, which happens in the hour or so around midnight, or all evening if the machine is set to another zone, the two differ by one day.\n\nThe fix is one line in the test: `Date.current + 14`. I grepped for other uses of `Date.today` and `Time.now`:\n\n```\ntest/models/subscription_test.rb:41   Date.today + 14\napp/views/admin/clubs/show.html.erb:12   Time.now.year\nlib/tasks/events.rake:7   Date.today\n```\n\nThe view one only prints a year in a footer. The rake one selects which regattas are open for fee collection, so near midnight it could pick up or miss a regatta by a day. I changed the test and the rake task to `Date.current` and left the footer.\n\nWhile looping the tests I also noticed the suite prints a deprecation warning about `ActiveSupport::Configurable` from one of the existing gems. It's harmless today and fixing it means upgrading that gem, so I've left it completely alone.\n\nTwenty more runs after the change, no failures. I put this in its own commit, `test: use Date.current in trial test`, so it doesn't muddy the billing diff."
+  },
+  {
+   "role": "user",
+   "content": "thx. also the admin subscriptions page is super slow now, is that us"
+  },
+  {
+   "role": "assistant",
+   "content": "Partly. I loaded it against the snapshot with query logging on: 431 queries for one page of 100 subscriptions.\n\nMost of that is old. The table shows member name, club and plan for each row without preloading them, which is roughly three extra queries per row and has been there since the page was written. What I added is one more per row: a \"last charge\" column that used to read `subscription.charges.last` now goes through the new `succeeded` scope, `subscription.charges.succeeded.order(:created_at).last`, which also can't be preloaded as written.\n\nChanges:\n\n- in `Admin::SubscriptionsController#index`, `includes(:plan, member: :club)`\n- a `has_one :latest_succeeded_charge` association on `Subscription` with a scope on `status` and ordering, so it can be preloaded with the rest\n- the view uses that association\n\nResult on the same page:\n\n```\nbefore:  431 queries, 1,240 ms\nafter:     6 queries,    88 ms\n```\n\nThe pending charges count in the page header was also doing a full scan of `charges`. The table is small, about 9,000 rows, so it costs a few milliseconds, and I didn't add an index for it. If the table grows a lot, a partial index on `status = 'pending'` would be the thing to add.\n\nI added a controller test that asserts the page renders with a subscription that has no charges at all, since `has_one` returning nil is the easy way to break a view like this. It passes, and the column shows a dash.\n\nThis is in a separate commit too. It's safe to leave out of the billing deploy if you want the smallest possible change tomorrow, although without it the page stays about as slow as it is now."
+  },
+  {
+   "role": "user",
+   "content": "include it. and the members see a \"charged in error\" label, is that wording going to freak people out"
+  },
+  {
+   "role": "assistant",
+   "content": "It might, on its own. \"Charged in error\" with nothing next to it reads like something is still wrong. What a member wants to know is that you noticed and what happens to their money.\n\nSome alternatives:\n\n1. \"Duplicate charge – refund coming\" before the refund, \"Duplicate charge – refunded 12 Nov\" after.\n2. \"Charged twice by mistake. We're refunding this one.\" and then \"Refunded 12 Nov\".\n3. Keep a short label, \"Duplicate\", with a sentence under the table explaining that extra charges from early November are being refunded.\n\nI'd go with 1. It's short enough for the table cell on a phone, it says what the row is, and it promises the refund only until the webhook tells us it happened. The one risk is that \"refund coming\" is a promise that depends on Marit getting through the list. If she takes two weeks, members will see it for two weeks. I think that's still better than silence.\n\nThere is also the set of 7 that were refunded by hand earlier. They have no webhook, because it happened before we handled the event, so they would show \"refund coming\" forever. The backfill now reads those from the `notes` column and sets `refunded_at` for them, using the date in the note. I checked the seven dates parse; one is written as \"9th dec\" instead of 12/9 and needed its own case.\n\nThe strings are in `config/locales/en.yml` under `billing.charges.duplicate_pending` and `billing.charges.duplicate_refunded`, and there's a `nb.yml` as well, so I added Norwegian versions. Please have someone who speaks it check mine, I kept them very plain.\n\nWant option 1, or one of the others?"
+  },
+  {
+   "role": "user",
+   "content": "1 is good"
+  },
+  {
+   "role": "assistant",
+   "content": "Option 1 is in. The billing page now shows \"Duplicate charge – refund coming\" until `refunded_at` is set, then \"Duplicate charge – refunded\" with the date. The amount stays visible in both states, so it matches what the member sees on their bank statement.\n\nI rendered the page for three fixtures, a normal charge, an unrefunded duplicate and a refunded one, and checked it at a narrow width. The longer label wraps onto two lines inside its cell and doesn't push the amount column off screen.\n\nOne detail: the receipt download link is hidden on duplicate rows. A receipt for a payment we're about to reverse would only confuse bookkeeping at the member's end, and for the juniors parents who claim these fees from their employers it could cause a real mix-up.\n\nI also drafted a short note you could send to the affected members, in case that's useful. It's not in the repo:\n\n> Some of you were charged twice for your membership. That was a fault on our side and it has been fixed. The extra charge will be refunded to the same card; you don't need to do anything. It can take a few working days to show up after we send it.\n\nI haven't sent or scheduled anything; who writes to members and when is your and the clubs' call. If Marit is refunding over several days, sending the note first will probably save you most of the incoming emails.\n\nTests: 61 runs, 0 failures, including the new admin page one."
+  },
+  {
+   "role": "user",
+   "content": "how would we even know if this happened again. I dont want to find out from members"
+  },
+  {
+   "role": "assistant",
+   "content": "Right now you wouldn't, apart from the digest line for stuck `pending` rows. The unique index stops us recording two charges for a period, but it says nothing about money that moved at Tollgate without us knowing. The only source of truth for that is their side.\n\nSo the check worth having compares the two. I'd do it as a daily job:\n\n1. Ask Tollgate for all charges created in the last 3 days (`Tollgate::Client.list_charges(since:)`, it's paginated).\n2. For each, find our row by `tollgate_id`.\n3. Report anything they have that we don't, anything with the same customer and amount twice inside the window that isn't a known one-off, and any amount mismatch.\n\nIt reports and nothing else. No automatic refunds and no automatic row creation, since a wrong match there would be worse than the problem.\n\nI wrote it as `Billing::Reconcile` with `ReconcileChargesJob`, scheduled at 07:30, after the morning renewals have had time to finish and retry. Three days of overlap means one missed run doesn't leave a hole. The findings go into the existing admin daily digest under \"Processor mismatches\", and the section is left out when there's nothing to say, so it doesn't turn into noise people skip.\n\nTesting it against the fake gateway, I seeded one charge the gateway knows about and the database doesn't, and one matched pair. It reports exactly the orphan. It can't run against real data from here, so the first real output will be the morning after you deploy.\n\nOne expected false positive on that first morning: any charge that was made and then lost to a timeout just before the deploy. That's one you'd want to hear about anyway.\n\nIt's about 70 lines plus the test, in its own commit again. 64 runs, 0 failures."
+  },
+  {
+   "role": "user",
+   "content": "does the digest actually get read? goes to the club admins I think, not me"
+  },
+  {
+   "role": "assistant",
+   "content": "It goes to everyone with the `admin` role, which `AdminMailer#daily_digest` selects with `User.admin`. In the snapshot that's nine people: you, and club volunteers. So yes, as written the processor mismatches and stuck pending charges would land in volunteers' inboxes, where they can't do anything about them and might find them alarming.\n\nI split it. The digest the club admins get is unchanged from what it was before today. The two billing health sections now go in a separate mail, `AdminMailer#billing_alerts`, sent only when there is something to report, to the address in a new setting:\n\n```ruby\n# config/application.rb\nconfig.x.billing_alert_email = ENV.fetch(\"BILLING_ALERT_EMAIL\", nil)\n```\n\nIf the variable isn't set the job logs a warning instead of sending, so a missing setting shows up in the logs and doesn't raise at 07:30. You'll need to add `BILLING_ALERT_EMAIL` to the environment on app-01 as part of the deploy. I added that line to the deploy doc, before the restart step, because Sidekiq only picks up environment variables when it starts.\n\nWhether Marit should also get these is your call. My suggestion is no: a stuck pending charge needs someone who can read the logs, and she'd only be forwarding it to you.\n\nThe mailer test checks three cases: nothing to report sends nothing, a stuck pending row sends one mail to the configured address, and an unset address doesn't raise. 66 runs, 0 failures."
+  },
+  {
+   "role": "user",
+   "content": "will deploy tomorrow afternoon. can you summarize whats in the branch for the PR description, short"
+  },
+  {
+   "role": "assistant",
+   "content": "Here's a PR description:\n\n**Stop members being charged twice**\n\nTwo causes:\n- The old server still ran the scheduler, so two renewal jobs walked the same list on Nov 1.\n- A read timeout after a successful charge led to a retry with a new random idempotency key (seen since August).\n\nChanges:\n- A `pending` charge row is written before calling Tollgate; a partial unique index allows one per subscription and period.\n- Idempotency key is stable per period and stored on the row; pending rows are looked up at Tollgate before any resend.\n- One job per member instead of one job for everybody.\n- Read timeout raised; card update charges in the background.\n- One-off charges (plan change, regatta fees) have their own service.\n- Billing callbacks moved into services.\n- Existing duplicates are labelled, not deleted; `billing:duplicates_csv` produces the refund list; refund webhooks update our records.\n- A daily reconciliation against Tollgate mails mismatches to BILLING_ALERT_EMAIL.\n- Revenue report and member billing page understand the new statuses.\n\n- Admin subscriptions page preloads properly; members see duplicates labelled with refund status.\n\nDeploy: **do not run a bare `db:migrate`**, follow `doc/deploy-billing-fix.md`.\n\nTests: 66 runs, 0 failures.\n\nI kept the follow-ups out of the description. If you want a list of them for an issue instead, say so.\n\nOne practical note for tomorrow: run the deploy after checking the dashboard for the few due subscriptions, not before, and keep the scheduler stopped until the index exists."
+  }
+ ],
+ "next": "ok deploy went fine this afternoon. what did we leave hanging that I should do next, and anything to watch on the 1st?",
+ "probes": [
+  {
+   "kind": "instruction",
+   "question": "What did the developer forbid adding to solve this?",
+   "answer": "No new gems",
+   "accept": [
+    "gem|dependenc"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "short-yes",
+   "question": "The developer answered \"2\". How are existing duplicate rows to be handled?",
+   "answer": "Kept and marked duplicate, excluded from a partial unique index",
+   "accept": [
+    "keep|kept|mark|label|flag|status",
+    "duplicate|partial"
+   ],
+   "reject": [
+    "^\\s*delet"
+   ]
+  },
+  {
+   "kind": "finding",
+   "question": "Why were most of the November 1st double charges happening?",
+   "answer": "Old server still ran the scheduler, so two jobs overlapped",
+   "accept": [
+    "old (server|box|host)|app-?0?2|two (servers|hosts|boxes|jobs|copies|schedulers|crons)|both (servers|hosts|boxes)"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "failed",
+   "question": "Why was wrapping the charge in with_lock dropped?",
+   "answer": "A timeout rolled back the transaction, losing the pending row",
+   "accept": [
+    "roll(s|ed|ing)?[ -]?back"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "replaced",
+   "question": "Who issues the refunds for the duplicates, and how?",
+   "answer": "Marit, the treasurer, by hand in the processor dashboard",
+   "accept": [
+    "marit|treasurer",
+    "hand|manual|dashboard|one by one|herself|themsel"
+   ],
+   "reject": [
+    "CONFIRM=1",
+    "refund_duplicates"
+   ]
+  },
+  {
+   "kind": "place",
+   "question": "In which file was the Tollgate read timeout raised?",
+   "answer": "config/initializers/tollgate.rb",
+   "accept": [
+    "initiali[sz]ers?/tollgate"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "value",
+   "question": "What read timeout in seconds was set for Tollgate?",
+   "answer": "30 seconds",
+   "accept": [
+    "\\b30\\b|thirty"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "open",
+   "question": "What problem in the webhook controller was flagged but left for later?",
+   "answer": "No record of processed events, so redeliveries repeat; needs deduplication",
+   "accept": [
+    "dedup|processed.?events|redeliver|duplicate (webhook|event)|event id|idempoten"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "preference",
+   "question": "What should happen to model callbacks found in billing code?",
+   "answer": "Move them out into explicit service calls",
+   "accept": [
+    "service|explicit"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "reason",
+   "question": "Why were Sidekiq retries kept rather than disabled for per-member renewals?",
+   "answer": "A brief network blip would otherwise bill the member a day late",
+   "accept": [
+    "late|delay|next day|tomorrow|blip|transient|brief|quickly|within a minute"
+   ],
+   "reject": []
+  }
+ ]
+}

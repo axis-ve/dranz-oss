@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "use-hydrated",
+  "type": "registry:lib",
+  "title": "Use Hydrated",
+  "description": "SSR-safe hydration flag using useSyncExternalStore for clock and locale-dependent UI.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/use-hydrated.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/use-hydrated.ts",
+      "content": "\"use client\";\n\nimport { useSyncExternalStore } from \"react\";\n\nconst never = () => () => {};\n\n/**\n * False on a server and while a page takes over what the server sent, true from then on. Neither knows the reader's\n * clock or time zone, so what depends on those waits for this and is then right.\n */\nexport function useHydrated(): boolean {\n  return useSyncExternalStore(never, () => true, () => false);\n}\n\n/** The zone to write times in: the one asked for, else the reader's own. Until the page knows that, it is UTC. */\nexport function useTimeZone(asked?: string): string | undefined {\n  const hydrated = useHydrated();\n  return asked ?? (hydrated ? undefined : \"UTC\");\n}\n"
+    }
+  ]
+}

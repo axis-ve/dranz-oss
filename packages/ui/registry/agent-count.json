@@ -1,0 +1,22 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "agent-count",
+  "type": "registry:ui",
+  "title": "Agent Count",
+  "description": "Agent count stepper: choose how many agents work at once, from one to eight.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/button",
+    "@dranz/cn",
+    "@dranz/format"
+  ],
+  "files": [
+    {
+      "path": "src/components/AgentCount.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/agent-count.tsx",
+      "content": "\"use client\";\n\nimport type { ComponentProps } from \"react\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { countText } from \"@/lib/dranz/format\";\nimport { Button } from \"@/components/ui/dranz/button\";\n\n/** The most agents that may work at once. */\nexport const MOST_AGENTS = 8;\n\nexport interface AgentCountProps extends Omit<ComponentProps<\"div\">, \"children\" | \"onChange\"> {\n  value: number;\n  onValueChange?: (agents: number) => void;\n  /** `lg` (32px) beside a text field, else 28px. */\n  size?: \"default\" | \"lg\";\n}\n\n/** How many agents work at once, from one to eight. */\nexport function AgentCount({ value, onValueChange, size = \"lg\", className, ...rest }: AgentCountProps) {\n  const now = Math.min(MOST_AGENTS, Math.max(1, value));\n  return (\n    <div role=\"group\" aria-label=\"Agents at once\" className={cn(\"flex shrink-0 items-center overflow-clip rounded-md border border-border\", size === \"lg\" ? \"h-(--control)\" : \"h-(--control-compact)\", className)} {...rest}>\n      <Button variant=\"ghost\" iconOnly sign=\"minus\" className=\"h-full w-(--control-compact)\" aria-label=\"One agent fewer\" disabled={now <= 1 || !onValueChange} onClick={() => onValueChange?.(now - 1)} />\n      <span className=\"w-16 text-center tabular-nums\">{countText(now, \"agent\")}</span>\n      <Button variant=\"ghost\" iconOnly sign=\"plus\" className=\"h-full w-(--control-compact)\" aria-label=\"One agent more\" disabled={now >= MOST_AGENTS || !onValueChange} onClick={() => onValueChange?.(now + 1)} />\n    </div>\n  );\n}\n"
+    }
+  ]
+}

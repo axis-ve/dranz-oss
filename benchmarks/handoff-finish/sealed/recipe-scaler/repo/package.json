@@ -1,0 +1,9 @@
+{
+  "name": "recipe-scaler",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "bin": { "recipes": "bin/recipes.js" },
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=24" }
+}

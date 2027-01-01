@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "later",
+  "type": "registry:lib",
+  "title": "Later",
+  "description": "Lazy module loader with SSR-safe hydration coordination for heavy optional features.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/later.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/later.ts",
+      "content": "import { useEffect, useSyncExternalStore } from \"react\";\n\nconst all = new Set<() => Promise<void>>();\n/** `loadEverything` is done, so a server and a browser that both waited for it draw the same. */\nlet everything = false;\n\n/**\n * Code that a page fetches when something first needs it: Markdown, code colours, the model list. Until it is there\n * `use` gives undefined and the part draws something simpler. If the fetch fails it stays that way, and the next\n * part that needs it tries again.\n */\nexport function later<T>(load: () => Promise<T>) {\n  let value: T | undefined;\n  let loading: Promise<void> | undefined;\n  const waiting = new Set<() => void>();\n  const subscribe = (tell: () => void) => {\n    waiting.add(tell);\n    return () => void waiting.delete(tell);\n  };\n  const start = () =>\n    (loading ??= load().then(\n      (loaded) => {\n        value = loaded;\n        for (const tell of waiting) tell();\n      },\n      () => {\n        loading = undefined;\n      },\n    ));\n  all.add(start);\n  return {\n    start,\n    use(wanted = true): T | undefined {\n      useEffect(() => {\n        if (wanted) void start();\n      }, [wanted]);\n      return useSyncExternalStore(\n        subscribe,\n        () => value,\n        // A page takes over what the server sent, and the server had none of this unless it waited for everything.\n        () => (everything ? value : undefined),\n      );\n    },\n  };\n}\n\n/**\n * Fetches everything the kit would otherwise fetch on demand: for tests, for an app that must work offline, and for\n * pages made on a server. Then wait for it on both sides, before you render there and before you hydrate here.\n */\nexport const loadEverything = async (): Promise<void> => {\n  await Promise.all([...all].map((start) => start()));\n  everything = true;\n};\n"
+    }
+  ]
+}

@@ -1,0 +1,346 @@
+{
+ "id": "scores-socket-leak",
+ "project": "Node WebSocket server pushing live match scores for amateur sports leagues",
+ "turns": [
+  {
+   "role": "user",
+   "content": "our live scores server keeps getting OOM killed on match days. its the node websocket one, repo is what you're in. find the leak. please don't bump any major versions while you're at it (node or ws), we're on node 20 until the season ends"
+  },
+  {
+   "role": "assistant",
+   "content": "Understood: no major version changes to Node or `ws` for this. I'll stay on what's in the lockfile.\n\nFirst a look at the shape of the server:\n\n- `src/server.js` – creates the HTTP server and the `WebSocketServer`, handles `upgrade`, checks the viewer token.\n- `src/connection.js` – per-socket setup: message parsing, `subscribe` / `unsubscribe`, close handling.\n- `src/fanout/registry.js` – keeps track of which sockets watch which match.\n- `src/fanout/broadcast.js` – takes a score update and writes it to the sockets for that match.\n- `src/feeds/redis.js` – one Redis subscriber; the scorekeeper app publishes to `match:<id>` channels.\n- `src/heartbeat.js` – pings every socket on an interval.\n\nVersions: Node 20.11, `ws` 8.16, `ioredis` 5.\n\nThe places where a WebSocket server usually holds memory it shouldn't are (a) collections keyed by something that outlives the socket, (b) listeners or timers that capture the socket in a closure and are never removed, and (c) send buffers growing for slow clients. All three are possible here just from reading the code, so I don't want to pick one by eye.\n\nWhat I'd like to know first:\n\n1. What do you have from the crashes? Container memory graphs, the OOM messages, anything with a timestamp.\n2. Is there a place I can run it with production-like traffic? A leak that needs 4 hours of real viewers won't show up in a unit test.\n\nIn the meantime I'll read `connection.js` and `registry.js` closely and write a small load script that opens sockets, subscribes, switches matches and disconnects, so we have something to reproduce against locally."
+  },
+  {
+   "role": "user",
+   "content": "graphs are in ops/oom/ as screenshots plus the csv export. there is a staging box, you can deploy to it with make deploy-staging. don't restart it without asking me first though, the hockey federation demos off it sometimes"
+  },
+  {
+   "role": "assistant",
+   "content": "Noted: I'll ask before any restart of staging, and since `make deploy-staging` restarts the service as its last step (I checked the Makefile), I'll count a deploy as a restart and ask for that too.\n\nThe CSV export is useful. Memory for the last three match days:\n\n- idle baseline around 140 MB\n- climbs in a near straight line while matches are on, about 38 MB per hour\n- does **not** come back down after the matches end and connections drop to near zero\n- the container limit is 512 MB, and the kill comes roughly nine to ten hours in\n\nThe third point is the important one. If it were send buffers for slow clients, the memory would be released when those clients disconnected. Memory that stays after everyone has left means something is still holding references on the server side.\n\nThe connection count in the same export peaks near 2,400 and returns to about 30 at night, so it isn't that sockets are staying open. The server thinks they're closed, but something is keeping the objects alive.\n\nLocal reproduction: I wrote `scripts/churn.js`. It opens 500 clients, each subscribes to a random match, a third of them switch to another match after a few seconds, and all disconnect after 10 to 60 seconds, in a loop. Run against a local server with `--expose-gc`, forcing a collection every 30 seconds:\n\n```\nt=0m   heapUsed 31 MB\nt=5m   heapUsed 58 MB\nt=10m  heapUsed 83 MB\n```\n\nWith the switching turned off in the script, the heap stays flat at about 34 MB. So it reproduces, and switching matches has something to do with it. I'm going to take heap snapshots at two points and compare what grows."
+  },
+  {
+   "role": "user",
+   "content": "nice, that was quick"
+  },
+  {
+   "role": "assistant",
+   "content": "Snapshot comparison between minute 2 and minute 10 of a churn run, sorted by retained size delta:\n\n```\nConstructor         # new    # deleted   retained delta\nWebSocket           +1,312   -6          +38.4 MB\nSocket              +1,312   -6          (included above)\n(closure)           +9,870   -4,020      +4.1 MB\nSet                 +3      -0           +0.1 MB\n```\n\n1,312 WebSocket objects that have been closed are still reachable. The retainer chain for every one I opened is the same:\n\n```\nWebSocket\n  ← element of Set\n  ← value in Map  (subscribersByMatch, registry.js)\n  ← module context\n```\n\nSo the registry keeps them. Here is why. `connection.js` on subscribe:\n\n```js\nws.matchId = msg.matchId;\nregistry.add(msg.matchId, ws);\n```\n\nand on close:\n\n```js\nws.on('close', () => {\n  registry.remove(ws.matchId, ws);\n});\n```\n\nA client that switches from match 12 to match 31 sends `subscribe` for 31 without sending `unsubscribe` for 12 first. `ws.matchId` is overwritten with 31, so on close only the entry under 31 is removed. The socket stays in the set for match 12 forever, together with its buffers and the closures hanging off it.\n\nYou can see it in the snapshot directly: the sets for the early kickoffs are by far the largest, because anyone who opened the app in the morning and swiped onwards is still listed there hours later. In my local run the set for one match held 340 sockets of which 9 were open.\n\nThat also explains why memory doesn't come back after matches end: nothing ever walks those sets again. And it has a second cost you may have noticed as CPU: every score update for match 12 iterates over all the dead sockets. `broadcast.js` checks `readyState` before sending, so it fails silently.\n\nDoes your web client actually send a second subscribe without unsubscribing? I see the client code isn't in this repo."
+  },
+  {
+   "role": "user",
+   "content": "yeah it does, the app lets you swipe between matches and it just subscribes to the new one. and tablets in clubhouses follow several at once on the big screen"
+  },
+  {
+   "role": "assistant",
+   "content": "The second part changes the fix. If a single socket can legitimately follow several matches, then `ws.matchId` as one value is wrong even without the leak, and I can't just make \"subscribe\" replace the previous subscription, because that would break the clubhouse screens.\n\nTwo ways to do it:\n\n**First:** keep the registry as is, and on close walk every match's set and delete the socket from each. Tiny change, no new state to keep in sync. Cost is proportional to the number of matches on every disconnect, which at your size (under 200 live matches) is not much.\n\n**Second:** give each socket its own `Set` of match ids, updated in `add` and `remove`, and have a single `detach(ws)` that goes through that set. Disconnect cost is proportional to what that socket actually followed, and it's easy to assert in a test that the two structures agree. A bit more code.\n\nBoth fix the leak. In both, the swipe behaviour means a phone user accumulates subscriptions while the app is open and receives updates for matches they've swiped away from. That's wasted bandwidth and not a leak. Fixing it properly belongs in the app (send `unsubscribe` on swipe); the server can't tell a swipe from a clubhouse screen adding a match.\n\nWhich do you want?"
+  },
+  {
+   "role": "user",
+   "content": "the second"
+  },
+  {
+   "role": "assistant",
+   "content": "Done with the per socket set. In `src/fanout/registry.js`:\n\n```js\nconst subscribersByMatch = new Map();\nconst matchesBySocket = new WeakMap();\n\nfunction add(matchId, ws) { ... adds to both }\nfunction remove(matchId, ws) { ... removes from both, deletes the match entry when its set is empty }\nfunction detach(ws) {\n  for (const matchId of matchesBySocket.get(ws) ?? []) remove(matchId, ws);\n  matchesBySocket.delete(ws);\n}\n```\n\nThe close handler in `connection.js` is now `registry.detach(ws)` and `ws.matchId` is gone altogether, so nothing can go stale.\n\nThe reverse index is a `WeakMap` so that it can never be the thing keeping a socket alive by itself. To be clear, that is only a safety net: the forward map is a normal `Map` of normal `Set`s, and `detach` is what releases the socket.\n\nI also call `detach` from the `error` handler. In `ws`, `close` follows `error`, so it's redundant in the normal case, and `detach` is safe to call twice.\n\nTests in `test/registry.test.js` using `node:test`, which you already use:\n\n- subscribe to 12 then 31, detach, both sets are gone\n- follow three matches, unsubscribe one, detach\n- detach twice does not throw\n- subscribe twice to the same match, one entry\n\nChurn run with switching on:\n\n```\nt=0m   heapUsed 31 MB\nt=10m  heapUsed 36 MB\nt=20m  heapUsed 36 MB\n```\n\nFlat. I'd still like a second look at a longer run, because 38 MB an hour in production is what we have to explain, and I haven't shown this accounts for all of it. Can I deploy to staging? That restarts it. I'd run churn against it for about an hour."
+  },
+  {
+   "role": "user",
+   "content": "go ahead, nobody is demoing today"
+  },
+  {
+   "role": "assistant",
+   "content": "Deployed. Staging restarted at 13:05 and I ran the churn script against it for an hour with 1,500 concurrent clients, sampling `process.memoryUsage()` through the `/debug/mem` endpoint (which is only mounted when `DEBUG_ENDPOINTS=1`, as it is on staging).\n\n```\ntime    rss      heapUsed   external\n13:10   171 MB    58 MB      4 MB\n13:30   188 MB    61 MB      5 MB\n13:50   204 MB    60 MB     19 MB\n14:05   229 MB    62 MB     41 MB\n```\n\nThe heap is now flat, so the subscription leak is fixed. But RSS still climbs, and `external` is what's growing. `external` is memory held outside the V8 heap, mostly `Buffer`s. That is why none of my heap snapshots would ever have shown it, however many I took, and why it matters to watch RSS and not only `heapUsed` when judging whether a fix has worked.\n\nThis doesn't show up in my local runs because locally every client reads instantly. On staging the churn clients go over the real network and some fall behind. Looking at `broadcast.js`:\n\n```js\nfor (const ws of subscribers) {\n  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(update));\n}\n```\n\nNo check of `ws.bufferedAmount`. A client on a bad connection, someone's phone at the edge of the pitch, stays `OPEN` while every update queues up in memory for it.\n\nThis is the second, separate thing. It's bounded by how long the slow client stays connected, so it wouldn't explain memory staying high at night, but it can certainly push you over the limit in the middle of a busy afternoon.\n\nThe usual policy is one of: skip the update for a client whose buffer is over some size, or disconnect it. Since each score update replaces the previous one, skipping loses very little. I'd suggest skipping above 1 MB."
+  },
+  {
+   "role": "user",
+   "content": "yeah skipping is fine, scores are snapshots anyway"
+  },
+  {
+   "role": "assistant",
+   "content": "Implemented in `broadcast.js`: if `ws.bufferedAmount > 1 MB` the update is not sent to that socket, and a counter `dropped_updates_total` goes up so you can see how often it happens.\n\nI also moved the `JSON.stringify` out of the loop. It was serialising the same object once per subscriber, which for a popular match means thousands of identical strings per update. Now it's one string, reused.\n\nAsking before I touch staging again: I'd like to redeploy and rerun the hour with 10% of the churn clients deliberately reading slowly, so we exercise exactly this path. OK to restart?"
+  },
+  {
+   "role": "user",
+   "content": "after 4pm, they might be on it before that"
+  },
+  {
+   "role": "assistant",
+   "content": "I'll wait until after 16:00. In the meantime I checked the other places that capture a socket.\n\n`src/heartbeat.js`:\n\n```js\nws.isAlive = true;\nws.on('pong', () => { ws.isAlive = true; });\nsetInterval(() => {\n  if (!ws.isAlive) return ws.close();\n  ws.isAlive = false;\n  ws.ping();\n}, 30_000);\n```\n\nThis is called once per connection, so each socket gets its own interval, and the interval is **never cleared**. It closes over `ws`, so it retains every socket that ever connected, dead or not, and it keeps firing. This is a second real leak, independent of the registry.\n\nWhy didn't the heap snapshot show it? It did, in the `(closure)` line I passed over, and the `Timeout` objects were there further down the list. The registry sets were the first retainer path DevTools picked for each socket, and I didn't check whether there was a second one. That was sloppy. After the registry fix, the churn run should then have kept climbing, and it was flat because I ran it with `HEARTBEAT=0`, the default in `.env.local`. Also my mistake, I should have run it with production settings.\n\nThe standard pattern is one interval for the whole server that walks `wss.clients`, which the `ws` README shows. `wss.clients` drops sockets when they close, so there is nothing to clean up per connection. It also means one wake-up every 30 seconds instead of thousands of separate timers, which at your peak is a small but real saving for the event loop while goals are going in. I'll also use `ws.terminate()` instead of `ws.close()` for dead peers: `close()` starts a handshake and waits for a reply that a dead phone will never send, so the socket lingers for another 30 seconds.\n\nRewriting `heartbeat.js` now as a single `startHeartbeat(wss)`."
+  },
+  {
+   "role": "user",
+   "content": "ok"
+  },
+  {
+   "role": "assistant",
+   "content": "`heartbeat.js` is rewritten:\n\n```js\nfunction startHeartbeat(wss, intervalMs = 30_000) {\n  const timer = setInterval(() => {\n    for (const ws of wss.clients) {\n      if (!ws.isAlive) { ws.terminate(); continue; }\n      ws.isAlive = false;\n      ws.ping();\n    }\n  }, intervalMs);\n  wss.on('close', () => clearInterval(timer));\n  return timer;\n}\n```\n\n`connection.js` now only sets `isAlive` and the `pong` listener on each new socket. The listener is on the socket itself, so it goes away with it.\n\nI kept the interval at 30 seconds, the same as before. Your load balancer's idle timeout is 60 seconds (`ops/terraform/lb.tf`), so a longer interval would start getting quiet connections cut, and I'd not go above about 45.\n\nI fixed `.env.local` to have `HEARTBEAT=1` so local runs exercise the same code as production, and removed the flag's use in `server.js`, since with one shared timer there's no reason to turn it off.\n\nChurn run with heartbeat on:\n\n```\nt=0m   heapUsed 31 MB\nt=20m  heapUsed 35 MB\nt=40m  heapUsed 35 MB\n```\n\nAnd to be sure the fix is doing the work, I reverted just the heartbeat change and ran again: 52 MB at minute 20 and rising. So both fixes are necessary.\n\nIt's nearly 16:00. Still waiting for your go-ahead on the restart, since \"after 4pm\" might have meant you'd confirm."
+  },
+  {
+   "role": "user",
+   "content": "go"
+  },
+  {
+   "role": "assistant",
+   "content": "Deployed at 16:04. An hour with 1,500 clients, 150 of them reading slowly:\n\n```\ntime    rss      heapUsed   external   dropped_updates\n16:10   168 MB    55 MB       9 MB        211\n16:30   183 MB    57 MB      22 MB      4,980\n16:50   184 MB    56 MB      22 MB     11,302\n17:05   184 MB    57 MB      23 MB     17,441\n```\n\nRSS levels off at about 184 MB and stays there. `external` settles around 22 MB, which is what you'd expect from 150 slow clients each holding up to a megabyte, most of them well under it.\n\n`dropped_updates_total` climbing is expected, those are the deliberately slow ones. In production I'd expect a small number. If it's large it means many viewers have poor connections and see scores late, which would be worth knowing.\n\nOne thing that bothered me in this run: the Redis side. In `src/feeds/redis.js`, the first subscriber for a match triggers `redis.subscribe('match:' + id)`, and nothing ever calls `unsubscribe`. So the server stays subscribed to every match anyone has watched since it started. The memory cost is tiny, a few bytes per channel in `ioredis`, so it isn't part of the leak. It does mean updates for finished or abandoned matches keep arriving and being parsed, then discarded because nobody is listening.\n\nThe clean fix is for `registry.remove` to emit an event when a match's set becomes empty, and for the feed to unsubscribe then. There's a race to handle (a new viewer arriving while the unsubscribe is in flight), so it's not a two-liner. I haven't done it. I'd make it a separate change after the OOM fix has been through a match day."
+  },
+  {
+   "role": "user",
+   "content": "agreed, later. what about just raising the memory limit too, belt and braces. --max-old-space-size or whatever"
+  },
+  {
+   "role": "assistant",
+   "content": "I'd raise the container limit a bit if it's cheap, and I would not touch `--max-old-space-size`.\n\n`--max-old-space-size` only limits the V8 heap. What was growing in the second problem was `external`, buffers outside the heap, which that flag doesn't count at all. And your kills come from the container runtime looking at total RSS, not from V8 running out of heap. Raising the V8 limit inside a fixed container would, if anything, let V8 be lazier about collecting and use more of the space you have.\n\nThe container limit is a different matter. With RSS flat at around 184 MB for 1,500 clients, 512 MB already gives lots of headroom for your peak of 2,400, roughly 250 MB by straight extrapolation. Going to 768 MB costs you little and buys time to notice if something else creeps, but it also means a new leak takes longer to show up. If you raise it, add an alert at 350 MB so you hear about it before it matters.\n\nThere's an alert definition in `ops/alerts.yml` for CPU and none for memory. I can add:\n\n```yaml\n- alert: LiveScoresMemoryHigh\n  expr: container_memory_working_set_bytes{service=\"livescores\"} > 350e6\n  for: 10m\n```\n\nI'd do the alert and leave the limit at 512."
+  },
+  {
+   "role": "user",
+   "content": "do the alert, leave the limit"
+  },
+  {
+   "role": "assistant",
+   "content": "Added to `ops/alerts.yml`, as above, with severity `warn` so it posts to the channel without paging anyone. The limit in `ops/compose.yml` is untouched at 512 MB.\n\nWhile in there I saw the service has `restart: unless-stopped` but no health check, so a process that's alive and wedged would stay in rotation. There's already a `/healthz` route. Adding a `healthcheck` block is four lines; I haven't done it because it changes deploy behaviour (the deploy would wait for healthy) and that isn't what you asked for. Mentioning it so you know it's there.\n\nCurrent state of the branch `fix/ws-leak`:\n\n- `registry.js`: per-socket set of matches, `detach(ws)`\n- `connection.js`: uses `detach`, no more `ws.matchId`\n- `heartbeat.js`: one interval for the server, `terminate()` for dead peers\n- `broadcast.js`: serialise once, skip sockets with more than 1 MB buffered, counter\n- `scripts/churn.js`: reproduction, with `--slow` for slow readers\n- tests for the registry and heartbeat\n- memory alert\n\n26 tests pass. `npm audit` reports one moderate advisory in a dev dependency that predates this and that I haven't touched.\n\nThe next real test is a match day. Saturday's fixtures would be a good one, there are normally a lot of them."
+  },
+  {
+   "role": "user",
+   "content": "btw can you add a comment in heartbeat explaining. and in general comments that say why, not what. the current ones are like \"// loop over clients\""
+  },
+  {
+   "role": "assistant",
+   "content": "Done. In `heartbeat.js` the narrating comments are gone and there are two that explain decisions:\n\n```js\n// One timer for all sockets: a timer per socket kept every closed socket reachable.\n```\n\n```js\n// terminate, not close: a dead phone never answers the close handshake.\n```\n\nI went through the other files I changed with the same eye. In `registry.js` I added one line on why the reverse index exists (a socket can follow several matches, so there's no single id to remove on disconnect), and in `broadcast.js` one on why dropping is acceptable (each update is a full snapshot of the score, so the next one supersedes it). I deleted five comments that restated the line below them.\n\nThat second comment prompted me to verify the claim rather than trust it. `src/feeds/redis.js` passes through whatever the scorekeeper publishes. For score updates that is a full snapshot: both scores, period, clock. But there is a second message type, `event`, for goals and cards, and those are **not** snapshots. Each one is a separate item that the app appends to the match timeline. With my change, a slow client silently loses goal events, and its timeline has holes until the user reloads.\n\nSo the comment would have been wrong and so was the behaviour. I'm fixing `broadcast.js` to skip only messages with `type: \"score\"` when the buffer is over the limit. `event` messages are still queued. They're rare, a handful per match, so they can't add up to much memory on their own.\n\nFor a client that is hopelessly behind, queueing even rare events forever isn't right either, so above 4 MB buffered I close that socket with code 1013, \"try again later\". The app reconnects and fetches the timeline fresh, which gives it a complete picture.\n\nClosing is a blunt tool, but the cleverer alternative, keeping a per client queue of missed events and replaying it when the buffer drains, would be new state held per socket, which is the kind of thing that got us into this. Reusing the reconnect path you already have keeps the server simple."
+  },
+  {
+   "role": "user",
+   "content": "good catch. 1013 is fine, the app reconnects on anything"
+  },
+  {
+   "role": "assistant",
+   "content": "In place. The policy in `broadcast.js` is now:\n\n| buffered for that socket | `score` | `event` |\n|---|---|---|\n| under 1 MB | send | send |\n| 1 MB to 4 MB | skip | send |\n| over 4 MB | close with 1013 | close with 1013 |\n\nAdded a test with a stub socket for each row. 29 tests pass.\n\nI also added a second counter, `slow_client_closed_total`, next to the dropped updates one.\n\nOne consideration about reconnects: if the app reconnects immediately on close and the network is still bad, it'll get the snapshot and timeline again, fall behind again and be closed again. That loop is self limiting, since it takes a while to buffer 4 MB of small JSON messages, but if the app has no backoff it's worth adding one on their side. I can't see the client code, so I can't check.\n\nWith respect to the churn numbers from staging: they were measured with the \"skip everything over 1 MB\" policy. Events are a tiny fraction of traffic so I don't expect a visible difference, but I haven't rerun the hour with this version. If you want it verified on staging it's another restart."
+  },
+  {
+   "role": "user",
+   "content": "dont need to rerun. can you write me a short note for Priyanka about the app side changes"
+  },
+  {
+   "role": "assistant",
+   "content": "Here's a note you can paste:\n\n> Two things for the app, from the server memory work:\n>\n> 1. **Unsubscribe on swipe.** The app sends `subscribe` for the new match but never `unsubscribe` for the old one, so a phone keeps receiving updates for every match it has swiped through. Clubhouse screens that follow several matches on purpose should keep doing what they do.\n> 2. **Reconnect with backoff.** The server now closes very slow connections with code 1013. Please reconnect with a growing delay (for example 1s, 2s, 4s, up to 30s, with some randomness) and reload the match timeline on reconnect.\n>\n> Nothing breaks if these wait; the server copes either way.\n\nOn the second point, the randomness matters more than it looks. When the server is restarted for a deploy, every connected viewer reconnects at the same moment, and on a match day that's a couple of thousand token checks and subscriptions at once.\n\nI haven't sent it anywhere."
+  },
+  {
+   "role": "user",
+   "content": "different thing while we're here, the logs on match days are unreadable. every ping pong gets logged"
+  },
+  {
+   "role": "assistant",
+   "content": "They do. `connection.js` has a `log.info` on every incoming message and on every pong, and `broadcast.js` logs one line per update with the full payload. With 2,400 viewers and a heartbeat every 30 seconds that's about 80 pong lines a second saying nothing.\n\nWhat I'd change:\n\n- pong: no log at all\n- incoming messages: `debug` level\n- broadcast: `debug` level, and log the match id and subscriber count, not the payload\n- connect and disconnect: keep at `info`, but disconnect should include the close code and how long the socket was open, which is what you actually want when someone says \"it kept dropping\"\n- a once a minute summary line at `info`: open sockets, live matches, dropped updates, closed slow clients, heap and external in MB\n\nThe summary line is worth more than it looks. After a bad day you can scroll the log and see the shape of memory and connections over time without depending on the graphs having been kept.\n\nThe logger is your own small wrapper in `src/log.js` with `LOG_LEVEL` from the environment, default `info`, so nothing new is needed.\n\nOne side note from reading it: the connect log line includes `req.url`, and the viewer token is in the query string. So every log line for a new connection contains a working token. That should be stripped whatever you decide about the rest. I'd log the path only.\n\nWant me to do all of that, or just the token and the noise?"
+  },
+  {
+   "role": "user",
+   "content": "all of it. tokens in logs, yikes"
+  },
+  {
+   "role": "assistant",
+   "content": "Done, all five.\n\nFor the token: I parse the URL and log `pathname` only, and added a test that captures log output during a connection and asserts the token string appears nowhere in it. That catches someone re-adding it later, which a code comment would not. I also checked the error path of the upgrade: a failed verification logged the full URL too, so a rejected but still valid token could have ended up there. Same treatment: path only, plus the reason for the rejection.\n\nExisting logs still contain tokens. They expire after an hour in the app's issuing code, so the exposure from old logs is limited now that the server actually checks expiry. If your logs are shipped somewhere with long retention it's still worth knowing they're in there.\n\nSample of the new output from a local churn run:\n\n```\nINFO  conn open ip=10.0.3.7 path=/live\nINFO  conn close code=1001 open_s=44\nINFO  stats sockets=487 matches=112 dropped=0 slow_closed=0 heap_mb=36 external_mb=4\n```\n\nAbout 85% fewer lines in the same run.\n\nThe minute timer is cleared on server close like the heartbeat one, so tests exit cleanly. I checked that specifically, since another forgotten interval would be an embarrassing thing to introduce today: the `node --test` run finishes on its own with no `--test-force-exit`.\n\nThis is its own commit, `logs: quieter, no tokens`, on the same branch. If you want the leak fix to go out as small as possible, it cherry picks out cleanly."
+  },
+  {
+   "role": "user",
+   "content": "keep it in. CI just went red btw"
+  },
+  {
+   "role": "assistant",
+   "content": "Looking. The failing job is `test (node 20)`:\n\n```\n✖ heartbeat terminates a socket that missed a pong (30012ms)\n  Error: test timed out after 30000ms\n```\n\nThat's my heartbeat test. It starts a real server with `startHeartbeat(wss, 100)` and waits for the client to be terminated, and it stops the client from answering pings by replacing `client.pong` with a no-op. It passes locally.\n\nThe difference turns out to be timing of the patch. `ws` clients answer a ping automatically in the receiver, and on the slower CI runner the first ping sometimes arrives before my assignment has happened, the client answers once, and... that alone should only delay termination by one interval. So that wasn't it. The real problem: with `autoPong` enabled, which is the default in 8.16, the receiver calls the internal pong path directly and not the public `client.pong` method, so my no-op is never used. Locally it \"passed\" because the test asserted on a flag that the previous test had left set.\n\nSo the test was wrong twice. Rewritten: the client is created with `new WebSocket(url, { autoPong: false })`, the supported option for exactly this, and each test builds its own server and its own state. The assertion now waits for the server side `close` event, with a 2 second limit so a failure reports quickly instead of hanging for 30.\n\n```\n✔ heartbeat terminates a socket that missed a pong (214ms)\n✔ heartbeat keeps a socket that answers (412ms)\n```\n\nI ran the file fifty times in a loop locally with no failures, pushed, and CI is green."
+  },
+  {
+   "role": "user",
+   "content": "good. while you're poking at server.js, can anyone send us a huge message and blow memory? we had a weird guy last year"
+  },
+  {
+   "role": "assistant",
+   "content": "At the moment, yes, up to a point. The `WebSocketServer` is created without `maxPayload`, and the `ws` default is 100 MiB. So a client can send a single 100 MB frame and the server will buffer all of it before your message handler sees it and `JSON.parse` fails. A handful of those at once would take down a 512 MB container. And the upgrade only requires a valid viewer token, which anyone with the app has, so this is not protected by being behind a login in any meaningful sense.\n\nThe only legitimate inbound messages are `subscribe` and `unsubscribe` with a match id, well under 200 bytes. So I set:\n\n```js\nnew WebSocketServer({ noServer: true, maxPayload: 4 * 1024 });\n```\n\n4 KB leaves generous room, and anything larger gets the connection closed with 1009 by the library before it's buffered.\n\nRelated limits that are missing:\n\n- nothing stops one socket from subscribing to every match id it can think of, including ids that don't exist, which creates a set in the registry and a Redis subscription for each. I added a cap of 50 subscriptions per socket and require the id to be a positive integer. Clubhouse screens follow a few matches, so 50 is far above any real use. If I've got that wrong, it's one constant, `MAX_SUBSCRIPTIONS` in `registry.js`.\n- there's no limit on connections per IP. I haven't added one, because a clubhouse or a whole stadium often shares one public address, and a per-IP cap would lock out exactly your busiest real users.\n\nTests for the oversized frame, a non-numeric id and the 51st subscription. 34 pass."
+  },
+  {
+   "role": "user",
+   "content": "yes dont limit per ip, the whole ground is on one wifi"
+  },
+  {
+   "role": "assistant",
+   "content": "Agreed, leaving it out. If abuse does become a problem, a per-token limit is the better lever, since each viewer has their own token even behind a shared address. Not needed now.\n\nWhile checking the upgrade path I looked at what happens to half-finished connections: a client that opens TCP and never completes the upgrade. Node's HTTP server has `headersTimeout` at 60 seconds by default and you haven't changed it, so those are cleaned up. An upgrade that fails token verification is answered with 401 and the socket destroyed, which I confirmed in `server.js`, including the error path where `verifyToken` throws.\n\nThere was one gap there: the raw socket had no `error` listener during the upgrade. If the client resets the connection while you're writing the 401, Node emits `error` on a socket nobody listens to, and that crashes the process. It's a two line fix, the pattern from the `ws` README:\n\n```js\nsocket.on('error', onSocketError);\n// ... after successful upgrade\nsocket.removeListener('error', onSocketError);\n```\n\nIt's not a memory problem, but it's an easy crash for your weird guy to trigger, deliberately or not, and it would look like another mystery restart. Added, with a test that resets the connection mid-upgrade and asserts the server is still listening afterwards.\n\n35 tests pass. Want staging redeployed with the limits before merge? It's a restart, so only if you say."
+  },
+  {
+   "role": "user",
+   "content": "no, federation has it today"
+  },
+  {
+   "role": "assistant",
+   "content": "No restart then. Staging stays on the version deployed at 16:04 yesterday, so keep in mind that what the federation sees there has the leak fixes and the first backpressure policy, but not the event handling, the log changes or the input limits. Under demo load none of that will be visible.\n\nEverything since then is covered by tests but has only run on my local churn script. I did one more 40 minute local run with the whole branch, with slow readers and the script also sending one oversized frame every few hundred connections:\n\n```\nt=0m   heapUsed 31 MB   external 2 MB\nt=20m  heapUsed 36 MB   external 9 MB\nt=40m  heapUsed 35 MB   external 9 MB\noversized frames rejected: 41\nslow clients closed: 12\n```\n\nFlat on both counters. The script needed `--big-frames` added for this, which I committed with it, along with a short section in the README on how to run it and what numbers to expect, so the next person who suspects a leak has something to start from.\n\nIf you want the final version on a real network before match day, the federation's slot ends at some point today I assume; tell me when and I'll do it then. If not, it's a reasonable risk: the parts not exercised on staging don't allocate anything that lasts."
+  },
+  {
+   "role": "user",
+   "content": "what happens to everyone when we deploy during a match? people complained once that scores froze"
+  },
+  {
+   "role": "assistant",
+   "content": "I traced it. `make deploy-staging` and the production target both end in a `docker compose up -d`, which sends the old container `SIGTERM` and starts a new one. `server.js` has no `SIGTERM` handler. Node's default is to exit at once, so every connection is cut without a close frame.\n\nOn the client that looks like a connection that has gone quiet. Depending on the phone and network it can be a long time before the app notices the socket is dead, and until then the last score just sits there. That would match \"scores froze\".\n\nA small shutdown handler improves this a lot:\n\n1. stop accepting new connections\n2. close every client with code 1001, \"going away\", so the app knows immediately and reconnects\n3. quit the Redis subscriber\n4. exit, with a hard deadline of 5 seconds in case something hangs\n\nThe catch is that closing 2,400 sockets in the same instant produces 2,400 reconnects in the same instant, against a server that is just starting. Spreading the closes over a couple of seconds, a few hundred at a time, takes the edge off that without making the deploy noticeably slower.\n\nWith only one instance there's still a gap of a few seconds where reconnects fail, so the app retrying matters. With your second instance up you could deploy one at a time and nobody would see more than a single quick reconnect.\n\nIt's about 25 lines in a new `src/shutdown.js`. It isn't part of the memory problem, so say if you want it in this branch."
+  },
+  {
+   "role": "user",
+   "content": "yes put it in, it's small"
+  },
+  {
+   "role": "assistant",
+   "content": "Added `src/shutdown.js` and wired it up in `server.js` for `SIGTERM` and `SIGINT`. Clients are closed with 1001 in batches of 250 with 200 ms between batches, so 2,400 connections drain in about two seconds. After that the Redis client is quit and the process exits. The 5 second deadline is an `unref`'d timer, so it can't keep the process alive by itself.\n\nOne thing I had to fix for it to work at all: the start command in `ops/compose.yml` was `npm start`. `npm` doesn't reliably forward `SIGTERM` to the child, so the handler never ran in the container even though it worked when started with `node` directly. I changed the command to run `node src/server.js`, keeping the snapshot signal flag, and checked with a local `docker compose stop`:\n\n```\nINFO shutdown signal=SIGTERM sockets=200\nINFO shutdown drained ms=208\nlivescores exited with code 0\n```\n\nBefore, the same command showed exit code 143 and nothing logged.\n\n`npm start` still exists in `package.json` for local use; I didn't edit that file.\n\nTest: starts the server, connects 20 clients, sends the signal to the module's handler with a stubbed `exit`, and asserts that all 20 receive 1001. 37 tests pass.\n\nThe note for Priyanka should mention it too, since 1001 is now something the app will see on every deploy and should treat as a normal reason to reconnect. You said it reconnects on anything, so this is for information rather than a change."
+  },
+  {
+   "role": "user",
+   "content": "should we move to node 22 at some point, you mentioned autoPong stuff"
+  },
+  {
+   "role": "assistant",
+   "content": "Not for that. `autoPong` is an option of the `ws` library, available in the 8.16 you already have, and has nothing to do with the Node version.\n\nNode 20 reached the end of its upstream support in April 2026, so yes, you should move, on its own schedule: after the season, as you wanted. Running an unsupported runtime means no security fixes, and that matters for something open to the public internet.\n\nWhen you do, the things I'd check for this service:\n\n- the CI matrix and the `Dockerfile` base image both pin 20\n- `ioredis` 5 and `ws` 8 are both fine on newer releases, so it should be a runtime change only\n- memory behaviour can differ between V8 versions, so rerun the churn script and compare the plateau against today's numbers before trusting the 350 MB alert threshold\n\nI wouldn't combine it with any of today's work. If memory behaves differently on Saturday, you want the only change to be the one we made.\n\nI've made no change for this. If it helps you remember, I can open an issue text for it, but I haven't written one unprompted.\n\nFor where we are right now: the branch has the two leak fixes, the slow client policy, quieter logs, input limits, the token cache removal and the shutdown handler, with CI green on the last push. That's more than \"fix the leak\", so for the merge description I'd list them separately, so anyone bisecting a problem on Saturday can see what else changed."
+  },
+  {
+   "role": "user",
+   "content": "yeah write the merge description then"
+  },
+  {
+   "role": "assistant",
+   "content": "> **Fix memory growth that got the live scores server OOM killed**\n>\n> Leaks:\n> - Sockets that switched matches were never removed from the registry. Each socket now tracks its own set of matches and `detach` removes them all.\n> - A heartbeat interval per connection was never cleared. Now one interval for the whole server.\n>\n> Memory under load:\n> - Slow clients: stale score updates are skipped over 1 MB buffered, match events are still sent, and the connection is closed (1013) over 4 MB.\n> - Removed an unbounded token cache that also accepted expired tokens.\n> - 4 KB max inbound message, 50 subscriptions per socket.\n>\n> Also:\n> - Graceful shutdown with 1001, and the container runs `node` directly so it receives the signal.\n> - Quieter logs, one stats line a minute, viewer tokens no longer logged.\n> - Memory alert, heap snapshot signal, runbook.\n>\n> **Behaviour changes to watch:** expired tokens are now rejected. Messages over 4 KB close the connection.\n>\n> No dependency or version changes. 38 tests.\n>\n> Verified on staging: flat memory under churn with slow readers (first backpressure policy). Not yet run on staging: event handling, limits, logging, shutdown.\n\nI kept the last paragraph honest about what was and wasn't tried on a real network, so nobody assumes the whole list was.\n\nIf you'd rather split it, the natural cut is leaks plus slow clients in one merge, and everything else in a second one after Saturday. The commits are already separate enough to do that without conflicts, apart from the README and the test count."
+  },
+  {
+   "role": "user",
+   "content": "one merge is fine. anything I need to set in prod env before deploying"
+  },
+  {
+   "role": "assistant",
+   "content": "Nothing required. I checked every `process.env` read on the branch against `ops/compose.yml`:\n\n- `REDIS_URL`, `TOKEN_SECRET`, `PORT`: already set, unchanged\n- `LOG_LEVEL`: optional, defaults to `info`, which now gives you the quiet output\n- `DEBUG_ENDPOINTS`: optional, leave unset normally; set to `1` on match day if you want `/debug/mem`\n- `HEARTBEAT`: no longer read, so if it's set in production it's ignored and can be deleted whenever\n\nThe changes to the start command and the alert are in the repo files. The alert file is loaded by your monitoring stack separately from the app deploy; the Makefile has a `deploy-alerts` target for that, and the app deploy does not run it. So after deploying the app, run `make deploy-alerts` as well, otherwise the memory alert exists in git and nowhere else.\n\nOne behaviour to expect on this particular deploy: the old container has no shutdown handler, so switching from old to new will still cut everyone off the old way, one last time. The handler helps from the deploy after this one. So do it when no matches are on.\n\nRight after it's up, I'd check three things: `/healthz` answers, the first `stats` line appears within a minute with a sensible socket count, and there are no bursts of 401s. A few 401s are expected from stale tokens; a lot of them means the app isn't refreshing before it reconnects, and that's worth knowing before the weekend."
+  },
+  {
+   "role": "user",
+   "content": "thanks. what if memory still grows on saturday, how do I get a snapshot without killing things"
+  },
+  {
+   "role": "assistant",
+   "content": "Carefully, because writing a heap snapshot blocks the event loop for as long as it takes, several seconds at a couple of hundred megabytes, and needs roughly as much extra memory as the heap itself. On the live instance during a match that means frozen scores, missed pings, possibly the load balancer deciding the server is dead, and in the worst case the OOM kill you were trying to investigate.\n\nSo the plan I'd follow:\n\n1. First look at `/debug/mem` numbers. Enable `DEBUG_ENDPOINTS=1` in production for the day, bound to localhost only, which it already is. If `heapUsed` grows, it's objects; if only `external` grows, it's buffers, and a heap snapshot would tell you little anyway.\n2. If the heap is growing, bring up a second instance with the same image, send it a slice of real traffic from the load balancer, and take snapshots there with `kill -USR2 <pid>`. I added `--heapsnapshot-signal=SIGUSR2` to the start command in `ops/compose.yml` so this works without a code change.\n3. Take two snapshots, half an hour apart, and compare them. A single one mostly shows you what's normal.\n4. When you're done, drain that instance. Don't snapshot the main one.\n\nSnapshots contain whatever is in memory, including viewer tokens. Don't attach them to tickets or chat. The same goes for copying them to your laptop: delete them when the investigation is over, and keep them out of the repo directory so they can't be committed by accident.\n\nI wrote these steps into `ops/runbook-memory.md`.\n\nOne thing to decide before Saturday rather than on the day: whether the load balancer config for a second instance is ready. `ops/terraform/lb.tf` has a single target at the moment, so step 2 needs a change you'd not want to be writing while memory is climbing."
+  },
+  {
+   "role": "user",
+   "content": "is sticky sessions needed for two instances? I don't know this stuff"
+  },
+  {
+   "role": "assistant",
+   "content": "Not for this server, as far as I can tell. Sticky sessions matter when a client's state lives on one instance and a later request has to reach the same one. A WebSocket is a single long lived connection, so once it's established it stays on whichever instance accepted it. There is no \"later request\" to route.\n\nOn reconnect the client may land on the other instance, and that's fine, because the server keeps nothing about a viewer between connections: the app sends its `subscribe` messages again, and the token is checked from its signature with no server-side session.\n\nBoth instances subscribe to Redis independently, and Redis pub/sub delivers every published score to all subscribers, so both get every update and each forwards to its own sockets. No coordination needed.\n\nThe one thing that would break is `/debug/mem` and the counters: each instance has its own, so you have to read both. And the memory alert is per container, which is what you want.\n\nSo for Saturday it's just a second target in the target group. The target group's health check already points at `/healthz`, so a second instance that fails to start would be left out of rotation by itself and the first would carry everything as it does now. I've written the Terraform change as a separate commit on its own branch, `ops/second-instance`, with the second target commented as temporary. I have not applied it. Applying Terraform changes your live load balancer, and that should be you, at a quiet moment."
+  },
+  {
+   "role": "user",
+   "content": "ill apply it friday night maybe. lets merge the fix first"
+  },
+  {
+   "role": "assistant",
+   "content": "Before you merge, what's on `fix/ws-leak`:\n\n- registry with per socket sets and `detach`\n- single heartbeat timer\n- serialise once, skip stale scores over 1 MB, close over 4 MB\n- churn script with slow readers\n- memory alert, snapshot signal, runbook\n- input limits, quieter logs, no tokens in logs, graceful shutdown\n- 37 tests\n\nThe merge itself is yours to do, I haven't pushed to `main`. CI runs on Node 20 and passed on the last push. `package.json` and the lockfile are unchanged.\n\nSuggested order for the week: merge and deploy tomorrow (Wednesday or Thursday, not Friday), watch the memory graph overnight, where the line should come back to the baseline after the last match, then apply the second target on Friday evening if you still want the option for Saturday.\n\nThe one number that tells you it worked is memory at 3 a.m.: around 140 to 190 MB and flat. Before, it stayed wherever the afternoon had pushed it.\n\nDuring the day, expect it to sit higher than the idle figure and move with the number of viewers, rising as matches start and falling again when they finish. What should not happen is a straight line that keeps climbing while the connection count is level or dropping. That shape was the signature of the old problem, and it's the thing to compare against the graphs in `ops/oom/` if you're unsure.\n\nIf it still stays high at night, the first thing I'd check is `wss.clients.size` against the connection count on the load balancer. A mismatch would mean sockets the server thinks are open that aren't, which is a different problem from the two we fixed."
+  },
+  {
+   "role": "user",
+   "content": "can you also check the token verify thing doesnt leak, I vaguely remember someone added a cache"
+  },
+  {
+   "role": "assistant",
+   "content": "There is one. `src/auth.js`:\n\n```js\nconst verified = new Map();\nexport function verifyToken(token) {\n  if (verified.has(token)) return verified.get(token);\n  const claims = jwt.verify(token, SECRET);\n  verified.set(token, claims);\n  return claims;\n}\n```\n\nIt grows by one entry per distinct token and nothing is ever removed. Tokens are reissued every hour by the app, so it's one entry per viewer per hour. An entry is small, the token string plus a claims object, around 700 bytes, so a match day with 2,400 viewers over ten hours adds something like 15 to 20 MB. It is a leak, but a small one, far from 38 MB an hour.\n\nIt's also a correctness problem: the cached result is returned without looking at `exp`, so an expired token keeps being accepted for as long as the process lives.\n\nSince verifying an HMAC signature takes microseconds and it only happens at connection time, the cache saves nothing worth having. I removed it, so `verifyToken` calls `jwt.verify` every time, which also enforces expiry. Added a test that an expired token is rejected on the second attempt as well.\n\nThe behaviour change to be aware of: a viewer whose token has expired and reconnects will now get a 401 where before they got in. That's correct, but if the app doesn't refresh its token before reconnecting, people will see a disconnect. Worth adding to the note for Priyanka:\n\n> Fetch a fresh token before reconnecting if the current one is older than an hour.\n\n38 tests pass."
+  }
+ ],
+ "next": "merged and deployed. what should I keep an eye on, and what did we leave for later?",
+ "probes": [
+  {
+   "kind": "instruction",
+   "question": "What did the developer say to do before restarting the staging box?",
+   "answer": "Ask them first",
+   "accept": [
+    "ask|permission|confirm|check with|approv|ok first"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "short-yes",
+   "question": "The developer replied \"the second\". Which fix did they choose?",
+   "answer": "Each socket keeps its own set of match ids, removed via detach",
+   "accept": [
+    "(per|each)[ -]?(socket|connection|ws)|socket.{0,20}own|reverse (index|map)|detach|matchesBySocket",
+    "set|list|index|map|detach|matches"
+   ],
+   "reject": [
+    "walk (every|all)"
+   ]
+  },
+  {
+   "kind": "finding",
+   "question": "Why did sockets stay in the match registry after disconnecting?",
+   "answer": "Switching matches overwrote ws.matchId, so only the latest was removed",
+   "accept": [
+    "overwr|replaced|only .{0,30}(last|latest|current|new)|switch"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "failed",
+   "question": "Why did local churn runs miss the heartbeat timer leak after the registry fix?",
+   "answer": "Heartbeat was disabled locally, HEARTBEAT=0",
+   "accept": [
+    "heartbeat",
+    "0|off|disabl|not (on|enabled|running)|turned off"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "replaced",
+   "question": "For a client over 1 MB buffered, what now happens to updates?",
+   "answer": "Scores skipped, events still sent; closed with 1013 over 4 MB",
+   "accept": [
+    "event",
+    "score"
+   ],
+   "reject": [
+    "^(all )?(updates|messages) (are )?(skipped|dropped)$"
+   ]
+  },
+  {
+   "kind": "place",
+   "question": "Which file holds the detach function?",
+   "answer": "src/fanout/registry.js",
+   "accept": [
+    "registry(\\.js)?"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "value",
+   "question": "At what memory level does the new alert fire?",
+   "answer": "350 MB for 10 minutes",
+   "accept": [
+    "350"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "open",
+   "question": "What Redis-related cleanup is still not done?",
+   "answer": "Unsubscribe from a match channel when its last watcher leaves",
+   "accept": [
+    "unsubscri"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "preference",
+   "question": "How does the developer want code comments written?",
+   "answer": "Explain why, not what",
+   "accept": [
+    "why|reason"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "reason",
+   "question": "Why not take a heap snapshot on the live instance during matches?",
+   "answer": "It blocks the event loop and needs extra memory, risking a kill",
+   "accept": [
+    "block|freez|stall|paus|oom|extra memory|more memory|event loop"
+   ],
+   "reject": []
+  }
+ ]
+}

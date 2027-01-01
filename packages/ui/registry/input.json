@@ -1,0 +1,22 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "input",
+  "type": "registry:ui",
+  "title": "Input",
+  "description": "Text field, and Textarea, which grows with its text.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn",
+    "@dranz/field-context",
+    "@dranz/surfaces"
+  ],
+  "files": [
+    {
+      "path": "src/components/Input.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/input.tsx",
+      "content": "\"use client\";\n\nimport type { ComponentProps } from \"react\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { useFieldControl } from \"@/lib/dranz/field-context\";\nimport { FIELD_FOCUS } from \"@/lib/dranz/surfaces\";\n\nconst LOOK = cn(\n  \"w-full min-w-0 rounded-md border border-border bg-card px-3 font-sans text-sm text-foreground\",\n  \"placeholder:text-muted-foreground hover:border-input\",\n  FIELD_FOCUS,\n  \"disabled:cursor-not-allowed disabled:opacity-45 aria-invalid:border-destructive\",\n);\n\n/** The browser's own button stands at the front of a file field, as tall as the field. */\nconst FILE = cn(\n  \"cursor-pointer overflow-hidden pl-0 leading-[calc(var(--control)-2px)] text-muted-foreground\",\n  \"file:mr-3 file:h-full file:cursor-pointer file:border-0 file:border-r file:border-solid file:border-border file:bg-secondary file:px-3 file:font-sans file:text-sm file:font-medium file:text-foreground\",\n);\n\nexport type InputProps = ComponentProps<\"input\">;\n\n/** One line of text, 32px high. Inside a `Field` it takes its label, hint and error by itself. */\nexport function Input({ className, type = \"text\", ...rest }: InputProps) {\n  return <input data-slot=\"input\" data-zoom=\"off\" type={type} className={cn(\"flex h-(--control)\", LOOK, type === \"file\" && FILE, className)} {...useFieldControl()} {...rest} />;\n}\n\nexport type TextareaProps = ComponentProps<\"textarea\">;\n\n/** Several lines of text. It grows with what is written, from `rows` up to its `max-h-*` class. A browser that cannot do that scrolls instead. */\nexport function Textarea({ className, rows = 3, style, ...rest }: TextareaProps) {\n  return (\n    <textarea\n      data-slot=\"textarea\"\n      data-zoom=\"off\"\n      rows={rows}\n      className={cn(\"block max-h-72 resize-none field-sizing-content py-2 leading-5\", LOOK, className)}\n      // A field that sizes to its content ignores `rows`: this keeps them as the least it shows.\n      style={{ minHeight: `calc(${rows} * 1.25rem + 1rem + 2px)`, ...style }}\n      {...useFieldControl()}\n      {...rest}\n    />\n  );\n}\n"
+    }
+  ]
+}

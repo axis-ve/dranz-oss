@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "watch-theme",
+  "type": "registry:lib",
+  "title": "Watch Theme",
+  "description": "MutationObserver helper notifying canvas drawings when theme or look attributes change.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/watch-theme.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/watch-theme.ts",
+      "content": "/**\n * Calls back when the theme or the look around an element changes. Either can be set on any element above it, and what\n * is drawn on a canvas does not follow by itself. Gives a function that stops.\n */\nexport function watchTheme(element: Element, onChange: () => void): () => void {\n  const watcher = new MutationObserver(onChange);\n  for (let at: Element | null = element; at; at = at.parentElement) watcher.observe(at, { attributes: true, attributeFilter: [\"class\", \"data-theme\", \"data-look\"] });\n  return () => watcher.disconnect();\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "companion-loop",
+  "type": "registry:lib",
+  "title": "Companion Loop",
+  "description": "Hue transition hook and ResizeObserver/interval loop shared by companion lamp canvases.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/companion-loop.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/companion-loop.ts",
+      "content": "\"use client\";\n\nimport { useRef } from \"react\";\n\nexport const NO_HUES: readonly string[] = [];\n\n/** Tracks provider hue changes so new colours can wash across the lamps over `durationMs`. */\nexport function useHueTransition(hues: readonly string[], durationMs: number) {\n  const dye = hues.join();\n  const state = useRef({ now: dye, before: \"\", since: -durationMs });\n  return {\n    dye,\n    read(now = performance.now()) {\n      if (state.current.now !== dye) state.current = { now: dye, before: state.current.now, since: now };\n      const { now: cur, before, since } = state.current;\n      return { fresh: cur ? cur.split(\",\") : undefined, old: before ? before.split(\",\") : undefined, since };\n    },\n  };\n}\n\n/**\n * Watches `box` resizes and optionally ticks `onTick` only while `box` is visible on screen\n * and the tab is active — preventing idle/hidden canvases from burning CPU or GPU.\n */\nexport function watchLampLoop(box: Element, onResize: () => void, intervalMs?: number, onTick?: () => void): () => void {\n  let visible = true;\n  let timer = 0;\n\n  const stopTimer = () => {\n    if (timer) {\n      window.clearInterval(timer);\n      timer = 0;\n    }\n  };\n\n  const syncTimer = () => {\n    if (!intervalMs || !onTick) return;\n    const shouldRun = visible && !document.hidden;\n    if (shouldRun && !timer) {\n      timer = window.setInterval(() => {\n        if (!document.hidden && visible) onTick();\n      }, intervalMs);\n    } else if (!shouldRun && timer) {\n      stopTimer();\n    }\n  };\n\n  const resize = new ResizeObserver(onResize);\n  resize.observe(box);\n\n  let intersection: IntersectionObserver | undefined;\n  if (typeof IntersectionObserver !== \"undefined\") {\n    intersection = new IntersectionObserver(([entry]) => {\n      visible = Boolean(entry?.isIntersecting);\n      if (visible) onResize();\n      syncTimer();\n    });\n    intersection.observe(box);\n  }\n\n  const onVisibility = () => {\n    if (!document.hidden && visible) onResize();\n    syncTimer();\n  };\n  document.addEventListener(\"visibilitychange\", onVisibility);\n  syncTimer();\n\n  return () => {\n    resize.disconnect();\n    intersection?.disconnect();\n    document.removeEventListener(\"visibilitychange\", onVisibility);\n    stopTimer();\n  };\n}\n"
+    }
+  ]
+}

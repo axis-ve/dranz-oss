@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "focus-return",
+  "type": "registry:lib",
+  "title": "Focus Return",
+  "description": "Tracks where focus came from before a menu or dialog opened so closing restores it.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/focus-return.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/focus-return.ts",
+      "content": "\"use client\";\n\nimport { useRef } from \"react\";\n\nconst OVERLAY = \"[role=dialog], [role=alertdialog], [role=listbox], [role=menu]\";\n/** For each open dialog, where focus was before it. */\nconst cameFrom = new WeakMap<Element, HTMLElement[]>();\n\n/**\n * Where focus is now, and what that depends on: a dialog can be opened from a menu or a command\n * palette that closes at the same moment. Then focus belongs on what opened the menu.\n */\nfunction whereFocusIs(): HTMLElement[] {\n  const found: HTMLElement[] = [];\n  let at: Element | null = document.activeElement;\n  while (at instanceof HTMLElement && at !== document.body && !found.includes(at)) {\n    found.push(at);\n    const overlay: Element | null = at.closest(OVERLAY);\n    if (!overlay) break;\n    const before = cameFrom.get(overlay);\n    if (before) return [...found, ...before];\n    at = overlay.id ? document.querySelector(`[aria-controls=\"${CSS.escape(overlay.id)}\"]`) : null;\n  }\n  return found;\n}\n\n/**\n * Sends focus back to where it was when a dialog closes. Radix does so only for a dialog with its\n * own trigger, and most are opened from elsewhere. Spread the result on the dialog's content.\n */\nexport function useFocusReturn(on: {\n  /** Leave it out for a dialog that only its own trigger opens. */\n  open?: boolean;\n  onOpenAutoFocus?: (event: Event) => void;\n  onCloseAutoFocus?: (event: Event) => void;\n}) {\n  const from = useRef<HTMLElement[]>([]);\n  const wasOpen = useRef(false);\n  // Read while rendering: a menu that closes in the same step is gone by the time an effect runs.\n  if (on.open && !wasOpen.current && typeof document !== \"undefined\") from.current = whereFocusIs();\n  wasOpen.current = Boolean(on.open);\n  return {\n    onOpenAutoFocus: (event: Event) => {\n      if (!on.open) from.current = whereFocusIs();\n      if (event.target instanceof Element) cameFrom.set(event.target, from.current);\n      on.onOpenAutoFocus?.(event);\n    },\n    onCloseAutoFocus: (event: Event) => {\n      on.onCloseAutoFocus?.(event);\n      const target = from.current.find((element) => element.isConnected);\n      if (event.defaultPrevented || !target) return;\n      event.preventDefault();\n      target.focus();\n    },\n  };\n}\n"
+    }
+  ]
+}

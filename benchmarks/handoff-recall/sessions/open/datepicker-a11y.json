@@ -1,0 +1,344 @@
+{
+ "id": "datepicker-a11y",
+ "project": "React component library; fixing accessibility and layout problems in its date picker",
+ "turns": [
+  {
+   "role": "user",
+   "content": "we got an accessibility audit back on the component library and the DatePicker is the worst offender. can you go through it? packages/ui/src/DatePicker"
+  },
+  {
+   "role": "assistant",
+   "content": "I've read the folder:\n\n```\nDatePicker/\n  DatePicker.tsx        218 lines: state, input, button, popover\n  CalendarGrid.tsx      134 lines: month header and day cells\n  DatePicker.module.css\n  DatePicker.test.tsx   6 tests, mostly \"renders without crashing\"\n  DatePicker.stories.tsx\n```\n\nWithout the audit in front of me, here is what I find from the code, roughly in order of severity:\n\n1. **The trigger is a `div` with `onClick`.** It can't be reached or activated by keyboard. For a keyboard user the calendar doesn't exist.\n2. **The popover has no role or name.** A screen reader announces nothing when it opens.\n3. **The days are `<div>`s**, with selection shown only by a background colour. No grid semantics, no `aria-selected`.\n4. **No keyboard handling in the calendar**: no arrows, no Escape.\n5. **Focus is lost on close.** The popover unmounts with focus inside it, so focus falls to `<body>`.\n6. **Month buttons are bare `‹` and `›` characters**, read as \"single left-pointing angle quotation mark\".\n7. **The text input has no associated label**; the visible label is a sibling `span`.\n8. Colour contrast of days outside the month: `#b4b4b4` on white, about 2.1:1.\n\nDoes the audit list things I haven't seen here? And is anything off limits?\n\nA few things that are fine and that I'd keep: the date arithmetic goes through a small set of helpers in `packages/ui/src/date` and handles month ends and leap years correctly, `locale` is passed to `Intl.DateTimeFormat` consistently, and the component is properly controlled, with no hidden copy of `value` that can drift from the prop.\n\nThe six existing tests mostly prove the component doesn't throw. They won't protect any of this work, so I'll add tests that query by role and name as I go. If a test can't find the element by its role, a screen reader probably can't either.\n\nThere are also two smaller things that the audit may not mention. The popover is opened by state that nothing resets when the component unmounts mid-animation, which logs a React warning in the tests. And `CalendarGrid` rebuilds its array of 42 days on every render, including every hover, which is harmless at this size and not worth touching.\n\nI ran the existing stories as well, to see it behave before changing it. With the keyboard alone I could reach the text input and nothing else: typing a date works, choosing one does not. So for anyone not using a mouse the calendar part of the component is currently absent."
+  },
+  {
+   "role": "user",
+   "content": "audit says about the same plus something about it being cut off in modals. off limits: don't change the public props. like 4 apps use this and I can't go update all of them"
+  },
+  {
+   "role": "assistant",
+   "content": "The public props stay exactly as they are:\n\n```ts\ninterface DatePickerProps {\n  value: Date | null;\n  onChange: (date: Date | null) => void;\n  label: string;\n  min?: Date;\n  max?: Date;\n  isDateDisabled?: (date: Date) => boolean;\n  locale?: string;\n  id?: string;\n}\n```\n\nSame names, types, optionality and behaviour. Everything below happens inside the component. If something turns out to be impossible without a prop change, I'll bring it to you and not add one.\n\nThe plan I'd follow:\n\n1. Semantics: real `<button>` trigger, `<label>` on the input, a `dialog` with a name, a `grid` with rows and cells.\n2. Keyboard: the usual date grid keys (arrows, Home/End, PageUp/PageDown, Enter, Escape).\n3. Focus: into the calendar on open, somewhere sensible on close.\n4. Announcements for month changes.\n5. The clipping in modals.\n6. Contrast and target sizes.\n\nEach as its own commit, so you can review them one at a time. I'll start with the semantics, since the keyboard work builds on it. OK?\n\nWhere you have the audit's item numbers, send them and I'll put them in the commit messages, so whoever signs off the audit can match each finding to a change without reading diffs. For the clipping one, a screenshot or the name of the screen where they saw it would help me reproduce the same setup and not a guess at it.\n\nOn order: semantics first also means each later commit can be tested by role and name, so the tests from step one keep earning their place. If a release has to go out half way through, the first two or three commits on their own are already a clear improvement and don't leave anything in an odd intermediate state.\n\nOne thing I'd ask you to check with whoever ran the audit: which level they were testing against, AA or AAA. It changes what counts as a failure for a few of the visual items, and I'd rather not guess when we get to them."
+  },
+  {
+   "role": "user",
+   "content": "yes go"
+  },
+  {
+   "role": "assistant",
+   "content": "Semantics are done.\n\n```tsx\n<label htmlFor={inputId}>{label}</label>\n<input id={inputId} ... />\n<button type=\"button\" aria-haspopup=\"dialog\" aria-expanded={open}\n        aria-label={value ? `Change date, ${formatLong(value, locale)}` : \"Choose date\"}>\n  <CalendarIcon aria-hidden=\"true\" />\n</button>\n```\n\nand in the popover:\n\n```tsx\n<div role=\"dialog\" aria-labelledby={headingId}>\n  <header>\n    <button aria-label=\"Previous month\">‹</button>\n    <h2 id={headingId}>December 2026</h2>\n    <button aria-label=\"Next month\">›</button>\n  </header>\n  <table role=\"grid\" aria-labelledby={headingId}>\n    <thead><tr><th scope=\"col\" abbr=\"Monday\">Mo</th>…</tr></thead>\n    <tbody>\n      <tr><td role=\"gridcell\" aria-selected=\"false\"><button>1</button></td>…\n```\n\n`inputId` uses your `id` prop when given and `useId()` otherwise.\n\nDisabled days use `aria-disabled=\"true\"` and keep being focusable, not the `disabled` attribute. A keyboard user should be able to move across a blocked week and hear that it's unavailable, without focus jumping around it. Clicking or pressing Enter on one does nothing.\n\n```\n$ pnpm --filter ui test DatePicker\n ✓ 9 tests passed\n$ pnpm --filter ui typecheck\n no errors\n```\n\nTwo naming choices worth knowing about. The button's accessible name includes the full date in the long form, \"14 December 2026\" and not `14/12/2026`, because screen readers read slashes and two-digit numbers in unpredictable ways. And the weekday headers show two letters but carry the full day name in `abbr`, so the column is announced as \"Monday\" when someone moves across it.\n\nThe calendar icon is decorative, the name comes from the button, hence `aria-hidden` on the SVG. I also gave the month buttons `type=\"button\"`; without it, a picker placed inside a form would submit the form when you changed month, which the old `div` trigger never had a chance to reveal.\n\nI checked the dialog announcement in the accessibility tree of the browser's dev tools: role `dialog`, name \"December 2026\", containing a grid with the same name. That tree is what assistive technology is given, so it's a reasonable check short of running a screen reader, though not a replacement for one.\n\nThe `<table>` element is kept as a real table and not rebuilt with `div`s and ARIA roles, because native table semantics give row and column position announcements for free in all the screen readers I know of. The role on it changes it to `grid`, which tells them arrow keys are meaningful. Cells that belong to the previous or next month are still shown but hold plain text and no button, so there's nothing to tab or arrow onto by accident.\n\nI kept the first commit free of behaviour changes beyond what semantics force. Clicking still opens it, clicking a day still selects and closes, and `onChange` fires with the same value at the same moment as before. I added a test for that last point, comparing the `Date` passed to the callback, because it's the contract your apps depend on and the one thing that mustn't drift while the markup changes around it.\n\nOne thing that looked like a prop question and isn't: a real `button` needs an accessible name, and there is no prop for its text. I derive it from the value, as above, so nothing new is asked of the apps.\n\nThe six old tests still pass unchanged apart from one that looked for the trigger by its class name. I pointed it at the button role, which is the only edit to existing tests in this step."
+  },
+  {
+   "role": "user",
+   "content": "should the dialog be modal? like trap focus"
+  },
+  {
+   "role": "assistant",
+   "content": "It's a choice with a real difference.\n\n**Modal** (`aria-modal=\"true\"`, focus trapped): the pattern most date picker examples follow. Screen reader users can't wander off into the page behind, and it's unambiguous.\n\n**Non-modal**: the page stays usable. Tab can leave the calendar, and it closes on Escape or on focus leaving.\n\nI lean to modal because it's harder to get lost. But it depends on how people use it. Do your users need anything on the page while the calendar is open?"
+  },
+  {
+   "role": "user",
+   "content": "yes actually. in the biggest app people open the picker and then copy a date out of the table behind it, or just look at it while choosing. if it locks the page they'll complain"
+  },
+  {
+   "role": "assistant",
+   "content": "Then non-modal. No `aria-modal`, no focus trap, no overlay. It stays a `role=\"dialog\"` with its name, and closes on:\n\n- Escape\n- picking a date\n- a pointer down outside it\n- focus moving outside it by keyboard\n\nThe third one needs a little care for your case: selecting text in the table behind starts with a pointer down outside, which would close the calendar just as they go to copy. So I close only on a completed click outside where no text was selected:\n\n```ts\nfunction handleOutsideClick(e: MouseEvent) {\n  if (popoverRef.current?.contains(e.target as Node)) return;\n  if (window.getSelection()?.toString()) return;\n  close({ restoreFocus: false });\n}\n```\n\nAnd for keyboard focus I don't close on every blur, only when focus lands on another focusable element outside the component. A blur to nowhere, which happens when you click into plain text, leaves it open.\n\nI tried it in Storybook with a table behind the picker: drag-select a cell, copy, the calendar stays.\n\nText selection has one wrinkle: a selection that already existed before the calendar opened would also block closing. I clear that case by comparing against the selection recorded at open time, so only a selection made while it's open keeps it up.\n\nThere's now also a visible close behaviour to test for each of the four paths, and they are in the test file as one `describe` block named after the behaviour, so a reader can see the contract in one place."
+  },
+  {
+   "role": "user",
+   "content": "does it work on mobile safari at all"
+  },
+  {
+   "role": "assistant",
+   "content": "I can't run Mobile Safari from here, so this is from reading the code against what I know it does differently.\n\nThe two risks are these:\n\n- **Outside clicks.** iOS Safari doesn't fire `click` on non-interactive elements unless they have a click handler or `cursor: pointer`. A tap on plain page text would never reach a `document` click listener, so the calendar would stay open. Listening on `pointerdown` and `pointerup` avoids that, so the outside check now uses the pair, and still ignores a gesture that moved more than a few pixels, which is a scroll and not a tap.\n- **The on-screen keyboard.** Tapping the text input opens the keyboard, and the calendar doesn't open from the input, only from the button, so the two don't fight.\n\nThe text input has a font size of 14px, which makes iOS zoom the page on focus. That is annoying but not an accessibility failure, and it's set by the shared input styles, so I left it.\n\nIt would be worth ten minutes on a real phone once the sizes are sorted: open, tap a day, tap outside, scroll with the calendar open."
+  },
+  {
+   "role": "user",
+   "content": "perfect. now the keyboard stuff"
+  },
+  {
+   "role": "assistant",
+   "content": "I wrote the arrow keys first, then tested by hand and found the grid misbehaving: Tab walked through every single day, so getting from the month buttons past the calendar took thirty-odd presses, and after using the arrows, Tab continued from a different place than the highlighted day.\n\nThe cause: each day is a `<button>`, so all of them had `tabIndex` 0 implicitly. The grid pattern needs a *roving* tab index: exactly one day is tabbable (`tabIndex={0}`), all the others are `-1`, and the arrows move which one that is.\n\nI put this in its own hook so `CalendarGrid` doesn't grow:\n\n```ts\n// useGridKeyboard.ts\nexport function useGridKeyboard({ activeDate, setActiveDate, onSelect, onClose }) {\n  const cellRefs = useRef(new Map<string, HTMLButtonElement>());\n  ...\n  return { getCellProps };   // tabIndex, ref, onKeyDown\n}\n```\n\nKeys:\n\n| Key | Moves |\n| --- | --- |\n| ← → | one day |\n| ↑ ↓ | one week |\n| Home / End | start / end of week, by locale |\n| PageUp / PageDown | one month |\n| Shift + PageUp / PageDown | one year |\n\nMoving past the edge of the month switches the displayed month and keeps focus on the right day. 31 January + PageDown goes to 28 February, not into March.\n\nTab now goes: previous month, next month, the one active day, and out.\n\nHome and End use the locale's first day of the week, taken from `Intl.Locale(...).weekInfo` with a small fallback table, since Firefox doesn't implement `weekInfo`. The column order in the header already used the same helper, so the two can't disagree.\n\n`preventDefault` is called for every key the grid handles. Without it, the arrows would scroll the page behind the calendar at the same time as moving the focus, which matters more here since the page stays usable.\n\nMoving the active date past `min` or `max` is stopped at the boundary and not wrapped or ignored, so holding PageUp ends on the earliest allowed date.\n\nThe hook owns `activeDate`, the day that would receive focus, separately from `value`, the day that is chosen. Arrowing around moves the first and never calls `onChange`, so the consuming app only hears about a date when someone presses Enter, Space or clicks. That distinction matters for your apps if any of them fetch data on change.\n\nI tested the month and year jumps with a date on 29 February 2028 as well. Shift + PageDown lands on 28 February 2029, using the same clamping helper as the month keys, so there's no roll over into March. That case is in the test table now.\n\nI drove the whole thing once without touching the mouse, from the field before the picker to the field after it, including a month change in each direction and a jump of a year. Nothing trapped focus and nothing was skipped. The one thing that felt slow is reaching a date several months back, which the PageUp key covers for people who know it. A visible hint for those keys would help, but that is a design decision and I haven't added any text to the calendar."
+  },
+  {
+   "role": "user",
+   "content": "nice. what about focus when it opens"
+  },
+  {
+   "role": "assistant",
+   "content": "On open, focus should go to the selected date, or today if nothing is selected.\n\nMy first try was the simple one, `autoFocus` on the matching day button. It misbehaves: every time the calendar opens in a long page, the page jumps to the top. The popover is positioned in a layout effect after mount, and `autoFocus` fires during the commit, while the popover still sits at its initial `top: 0; left: 0` in the document. The browser scrolls there to reveal the focused element, and then the popover moves away.\n\nSo focus is now moved explicitly, after positioning:\n\n```ts\nuseLayoutEffect(() => {\n  if (!open || !positioned) return;\n  cellRefs.current.get(key(activeDate))?.focus({ preventScroll: true });\n}, [open, positioned]);\n```\n\n`positioned` flips once the position has been applied. `preventScroll` on top of that, so that even a slightly off-screen popover doesn't yank the page.\n\nTested at the top, middle and bottom of a long story page: no jumps.\n\nI kept the effect keyed on `open` and positioning only, not on `activeDate`, because moving between days is handled inside the key handler itself. Two places calling `focus()` for the same movement is how you end up with a screen reader announcing each date twice.\n\nThe dependency lint rule complains about `activeDate` and `cellRefs` being missing, so I left a comment explaining why next to the disable line.\n\nOn today's date: \"today\" is computed when the calendar opens and not once at module load, so a page left open overnight marks the right day. The old code computed it at import time, which I changed in passing and mention so it doesn't surprise you in the diff.\n\nThe today cell also gets `aria-current=\"date\"`, which screen readers announce as \"current date\".\n\nThere's a related case I handled: opening the calendar when the selected date is outside `min` and `max`, which happens in your apps if the limits change after a value was picked. The initial active day is then the nearest allowed one, and not an unavailable cell."
+  },
+  {
+   "role": "user",
+   "content": "ok and when it closes?"
+  },
+  {
+   "role": "assistant",
+   "content": "Right now focus drops to `<body>`, item 5 from the list. When the calendar closes because of Escape or because a date was picked, focus should go back into the component. Two reasonable places:\n\n1. **The text input.** The new value is there, the user can read or edit it, and Tab continues to the calendar button.\n2. **The calendar button** that opened it. This is what the common ARIA date picker example does; its label includes the chosen date, so it gets announced: \"Change date, 14 December 2026\".\n\nWhen it closes because of a click or Tab elsewhere, I leave focus where the user put it.\n\nWhich do you want?"
+  },
+  {
+   "role": "user",
+   "content": "the button"
+  },
+  {
+   "role": "assistant",
+   "content": "Done. `close({ restoreFocus: true })` focuses the trigger for Escape and for selection; outside clicks and keyboard focus leaving pass `false`.\n\nOne edge: if the input had focus and the user opened the calendar with Alt+↓, focus still returns to the button and not the input. I think consistency is better than remembering where it came from.\n\nAlt+↓ on the input is new, by the way, it's the conventional shortcut for opening a picker, and costs nothing.\n\n```\n✓ 17 tests passed\n```\n\nNew tests cover the three close paths and check `document.activeElement` after each. They run in jsdom, which has no layout, so they can't catch the scrolling problem from before. I noted that in a comment above the focus effect.\n\nThe text input keeps its own behaviour: typing a date and leaving the field still parses it, and an unparseable value is reverted as before. I added `aria-describedby` pointing at a visually hidden format hint, \"Format: day, month, year\", so the expected order is announced without changing anything on screen. The hint text is derived from the `locale` prop, so it matches what the parser accepts.\n\nI didn't move announcements into the trigger's label either, although it changes on selection. A label change on a focused button is read by some screen readers and ignored by others, and since focus arriving on the button reads the new label anyway, there's nothing to add.\n\nThe `close` function takes that one option and is the only way the popover shuts, so every path goes through the same cleanup: listeners removed, `aria-expanded` set back to false, and the active date reset to the selected value so that reopening starts where you'd expect and not on whatever day you last arrowed past.\n\nWhile testing this I noticed Escape was also reaching the surrounding modal, so one press closed both the calendar and the dialog behind it. The calendar's key handler now calls `stopPropagation` for Escape when it is open. With the calendar closed, Escape goes through to the modal as usual.\n\nTab order from the calendar back to the page is the part I'd test by hand in your real apps, since it depends on what follows the trigger. In the story it goes to the next field as expected. If the trigger is the last focusable thing in a modal, Tab from the calendar goes to the start of the modal, which matches what the modal does anyway."
+  },
+  {
+   "role": "user",
+   "content": "screen reader doesn't say anything when I press next month. tested with voiceover"
+  },
+  {
+   "role": "assistant",
+   "content": "Right. Changing month re-renders the heading and grid silently when focus is on the month button, since nothing announces text that changes elsewhere.\n\nI added a polite live region around the calendar body:\n\n```tsx\n<div aria-live=\"polite\">\n  <header>…</header>\n  <table role=\"grid\">…</table>\n</div>\n```\n\nIt was the quickest way to make both the heading and the days count. Could you try it with VoiceOver? Announcement behaviour differs between screen readers and I can't run any from here; what I can check is that the DOM is right."
+  },
+  {
+   "role": "user",
+   "content": "ugh now it reads the whole month. every number. and again when I arrow to the next month"
+  },
+  {
+   "role": "assistant",
+   "content": "That's my mistake: the live region wraps the grid, so every new cell counts as added content and gets read out. When the arrows cross into another month it's worse, because the focused cell announces itself and then the region dumps thirty numbers on top.\n\nThe live region only needs to say which month is showing. I moved it to the heading alone:\n\n```tsx\n<h2 id={headingId} aria-live=\"polite\" aria-atomic=\"true\">\n  {monthLabel}\n</h2>\n```\n\nand removed it from the wrapper.\n\nOne more condition: the heading element has to exist before its text changes for the announcement to fire reliably. It does, since the header stays mounted and only the text changes; I removed a `key={month}` on the header that was remounting it each time.\n\nSo now: pressing next month says \"January 2027\". Arrowing across a month boundary says the month and then the focused day, \"January 2027, Friday 1\".\n\nWorth knowing for your own testing: VoiceOver with Safari and NVDA with Firefox differ most on live regions, and NVDA tends to be stricter about the region existing before the update. If your audit was done with a particular pair, test with that one. The keyboard rotor in VoiceOver is also a quick check for the structure: the dialog, its heading and the grid should all appear with sensible names.\n\nI'm deliberately not using `aria-live=\"assertive\"`. It would cut off whatever is being spoken, including the label of the button you just pressed, and a month change isn't urgent. Polite waits its turn, so you hear the button and then the new month, which is the order that makes sense.\n\nI considered using `role=\"status\"` with a separate hidden element that I write messages into. It gives more control over wording, but then there are two places holding the month name that have to stay in step, and the heading is already exactly the text we want spoken.\n\nWhile in there I checked the announcement of the selected day. With `aria-selected` on the cell and focus on the button inside it, VoiceOver doesn't always say \"selected\", so the button's name also ends with \", selected\" for the chosen date. Disabled days end with \", unavailable\"."
+  },
+  {
+   "role": "user",
+   "content": "much better"
+  },
+  {
+   "role": "assistant",
+   "content": "Good. Next is the clipping in modals. I reproduced it with a story that puts the picker inside your `Modal` component: the calendar is cut off at the bottom edge of the modal body.\n\nTwo things combine:\n\n- `.modalBody` has `overflow: auto`, so anything absolutely positioned inside it gets clipped.\n- Switching the popover to `position: fixed` doesn't escape, because `.modalPanel` has `transform: translateY(0)` left over from its entrance animation. A transformed ancestor becomes the containing block for fixed children.\n\nThe dependable fix is to render the popover through a portal into `document.body`.\n\nA portal has side effects that I need to handle:\n\n- it moves in the DOM, so \"is this click inside the component\" checks must consider both trees\n- Tab order follows the DOM, so tabbing from the button no longer reaches the calendar naturally\n- the modal's focus trap treats it as outside\n\nThe alternative is removing the transform in `Modal` and the overflow on its body, which changes a shared component and only fixes this one container. I'd do the portal. Agreed?"
+  },
+  {
+   "role": "user",
+   "content": "portal. don't touch Modal"
+  },
+  {
+   "role": "assistant",
+   "content": "Portal it is, `Modal` untouched.\n\n```tsx\n{open && createPortal(<div ref={popoverRef} role=\"dialog\" …/>, document.body)}\n```\n\nThe three side effects:\n\n- **Outside clicks:** the check now asks whether the target is inside the root *or* the popover.\n- **Tab order:** Tab past the last element of the calendar closes it and focuses whatever follows the trigger; Shift+Tab from the first returns to the trigger.\n- **Modal's focus trap:** it listens for `focusin` and pulls focus back if the target isn't a descendant. It honours a `data-focus-trap-ignore` attribute (found in `useFocusTrap.ts`), so the popover root carries that.\n\nFor positioning inside the portal I now need to compute coordinates from the trigger's rectangle, and flip above when there's no room below. I wrote that:\n\n```ts\nconst rect = trigger.getBoundingClientRect();\nconst below = window.innerHeight - rect.bottom;\nconst placeAbove = below < popover.offsetHeight + 8 && rect.top > below;\n```\n\nplus scroll and resize listeners to keep it attached.\n\nIn the modal story the calendar now shows in full, above the trigger when there's no room below.\n\nThe `data-focus-trap-ignore` attribute is honoured but undocumented, so I added a short comment at the place I use it saying which hook reads it. If someone renames it there, a test in the modal story now fails, because focus gets yanked out of the calendar.\n\nI wrote a story for it, `InsideModal`, with a modal tall enough to have its own scroll and the picker near the bottom, so this has a place to be checked by eye from now on. It uses the real `Modal` component from the library and not a lookalike, so a future change to that component shows up here.\n\nOn the alternative I rejected: changing `Modal` would also have meant retesting every dialog in all the apps that use it, for a fix that only this component currently needs. If more floating components turn out to have the same problem, a shared portal helper in the library would be a better second step than altering the modal.\n\nServer rendering is the other thing a portal can break, because `document` doesn't exist there. The portal is only created when `open` is true, and `open` is never true on the server, so nothing touches `document` during a server render. I added a test that renders the component to a string in a node environment, so a future refactor that moves the portal outside that condition fails straight away."
+  },
+  {
+   "role": "user",
+   "content": "it's behind the modal in the real app though"
+  },
+  {
+   "role": "assistant",
+   "content": "The story didn't show that because your Storybook modal renders with a lower `z-index` than the app does. The app sets the modal overlay to 1000, and my popover had `z-index: 100`. Inside the modal's stacking context that didn't matter before; portalled to `body`, it competes with the overlay directly.\n\nThe tokens file has layers:\n\n```css\n--z-dropdown: 100;\n--z-sticky: 200;\n--z-overlay: 1000;\n--z-toast: 1400;\n```\n\nI added one between overlay and toast:\n\n```css\n--z-popover: 1200;\n```\n\nand the popover uses `z-index: var(--z-popover)`. Above any modal, below toasts so an error notification is never hidden by a calendar. Other floating components, the `Select` menu and tooltips, still use `--z-dropdown` and probably have the same problem inside modals; I haven't changed them.\n\nThe portal also means the popover no longer inherits CSS from the container the picker sits in. Font family and size come from `body` now. In your apps that is the same font, but a picker placed in a compact table toolbar with smaller text will show a normal-sized calendar, which I think is what you'd want anyway.\n\nI also checked that nothing else reads the popover through the container, for instance a parent measuring its height. There's no such use in the library. In your apps I can't check, though a layout that expanded to make room for the calendar would now simply not expand.\n\nNothing else in the library reads `--z-popover` yet. It's defined next to the other layers with a comment saying what belongs there, so the next floating component has somewhere obvious to go and nobody picks another number out of the air.\n\nI also looked at what else opens above modals in the app, to make sure the new layer doesn't end up over something it shouldn't. Only toasts and the session-expiry banner are meant to, and the banner uses the toast layer. \n\nI changed the story's modal to use the same overlay value as the app, by having it read the token and not the hard-coded smaller number in the Storybook decorator. Otherwise this exact problem would come back unseen. The decorator was the only place with its own number."
+  },
+  {
+   "role": "user",
+   "content": "the positioning code looks kinda homemade. floating-ui is already in the lockfile, the Tooltip uses it"
+  },
+  {
+   "role": "assistant",
+   "content": "You're right, `Tooltip` uses `@floating-ui/react-dom`, and it's a direct dependency of the `ui` package, so it adds nothing. I should have looked before writing my own.\n\nReplaced the rectangle arithmetic and the scroll/resize listeners with:\n\n```ts\nconst { refs, floatingStyles, isPositioned } = useFloating({\n  placement: \"bottom-start\",\n  strategy: \"fixed\",\n  middleware: [offset(4), flip(), shift({ padding: 8 })],\n  whileElementsMounted: autoUpdate,\n});\n```\n\n`isPositioned` also gives the focus effect the signal it needs, so my own `positioned` state is gone. `shift` fixes a case my version didn't handle at all: a picker near the right edge of the window used to overflow horizontally.\n\nAbout forty lines removed. Tests pass, and the modal story behaves as before.\n\nI kept `floatingStyles` as the only thing written to the popover's `style` attribute. That's positioning computed at runtime, which can't live in a stylesheet; everything about how it looks stays in `DatePicker.module.css`.\n\nThe `Tooltip` uses the same middleware order, so the two now behave alike near window edges."
+  },
+  {
+   "role": "user",
+   "content": "good. contrast next"
+  },
+  {
+   "role": "assistant",
+   "content": "Measured with the values from the module CSS:\n\n| Element | Before | Ratio | After | Ratio |\n| --- | --- | --- | --- | --- |\n| Days outside month | `#b4b4b4` on white | 2.1 | `--color-text-muted` | 4.8 |\n| Disabled days | `#d0d0d0` | 1.5 | muted + strikethrough | 4.8 |\n| Selected day | white on `#5b9cf6` | 2.8 | white on `--color-primary-strong` | 5.2 |\n| Today marker | `#cfe2ff` fill only | 1.3 | 2px outline in primary | 4.3 |\n| Focus ring | none | – | 2px `--color-focus` | 4.3 |\n\nDisabled text is formally exempt from the contrast minimum, but the old value was close to invisible, and here disabled days still take keyboard focus so people need to read them. The strikethrough distinguishes them from outside-month days without relying on the shade.\n\nSelected, today and focused are now three visually distinct things that can coexist on one cell.\n\nThe focus ring didn't show on my first try: the library's reset has `button:focus { outline: none }`, with higher specificity than my class. The quick way past it is `outline: ... !important`.\n\n`autoUpdate` also reacts to the trigger moving because of content loading above it, which my listeners didn't. The one cost is that it observes while open; it's torn down on close, and I checked that no observers accumulate after opening and closing twenty times.\n\nOne limit on these figures: they are computed from flat colours. If an app puts the picker on a tinted panel, the popover still has its own white surface, so the day numbers are unaffected, but the focus ring on the trigger button sits on the app's background and could come out lower there. That is shared button styling and would be checked with the rest of the focus styles."
+  },
+  {
+   "role": "user",
+   "content": "no !important. we spent a month getting rid of those"
+  },
+  {
+   "role": "assistant",
+   "content": "No `!important`. I hadn't written it into the file yet; the specificity route is clean:\n\n```css\n.day:focus-visible {\n  outline: 2px solid var(--color-focus);\n  outline-offset: 1px;\n}\n```\n\n`.day:focus-visible` is one class plus one pseudo-class, which beats the reset's element plus pseudo-class. Confirmed in the browser's style panel: the reset's rule is struck through on the day buttons.\n\nThe reset itself is worth a look some day, since `outline: none` on every button removes focus indication across the whole library. That's probably in your audit for other components too. I haven't changed it here.\n\nThe same kind of check for the focus outline against the selected day: a primary outline on a primary fill would disappear, which is why the outline is offset by a pixel and sits against the white gap around the cell.\n\nI kept the colour changes to tokens that already exist, so no new colours enter the theme and dark mode picks up its own values for the same names. I switched the story to the dark theme and looked: the muted text and the selected day read well, and the focus colour is still distinct from the selected fill there.\n\nI compared the calendar side by side with the previous styles in Storybook before committing. The only differences a sighted mouse user would notice are darker grey days, the ring around today and the deeper blue on the selected day.\n\nThe muted text token is also what the input's placeholder uses elsewhere in the library, so the outside-month days now match something users already read as secondary, and no new visual idea is introduced.\n\nI wrote the measured ratios into the commit message, since the auditor will want them and recomputing them later is tedious. All were calculated from the token values in the default theme. If any app overrides `--color-text-muted` or the primary colours, its numbers will differ and need checking there."
+  },
+  {
+   "role": "user",
+   "content": "yeah it is. separate ticket. also target sizes, the audit flagged the day cells"
+  },
+  {
+   "role": "assistant",
+   "content": "Current day buttons are 28×28 with no gap. WCAG 2.2 AA asks for at least 24×24, so they pass that; audits often quote the 44×44 figure, which is the AAA level.\n\nWhich did yours cite? If you want to go bigger anyway, 36px cells give a 252px wide grid, which still fits comfortably on a small phone. The month buttons are 20×20 and fail even AA, so those I'd raise regardless."
+  },
+  {
+   "role": "user",
+   "content": "do 36"
+  },
+  {
+   "role": "assistant",
+   "content": "Day buttons are 36×36 and the month arrows too:\n\n```css\n.day, .navButton {\n  inline-size: 2.25rem;\n  block-size: 2.25rem;\n}\n```\n\nIn `rem`, so the grid follows the user's text size. The popover grows from 224px to 276px wide with padding.\n\nI checked a 320px viewport: it fits with `shift` keeping 8px from the edges. At 200% browser zoom on a laptop it's still fully visible, flipping above where needed.\n\nI checked the hover states against the same threshold while I had the values open. The hover fill was `#eef4fd` with the text unchanged, which is fine for contrast, but it was identical for disabled days, suggesting they could be clicked. Hover now applies only to days that aren't `aria-disabled`, and disabled ones get `cursor: default`.\n\nHigh contrast mode on Windows removes background fills, which would have made the selected day indistinguishable. A `forced-colors` block gives the selected cell a `Highlight` background and `HighlightText` colour.\n\nThe rule about the month buttons applies to the trigger button too, which I checked: it is 36px square from the shared icon button styles, so it needed nothing."
+  },
+  {
+   "role": "user",
+   "content": "hm our designer says 36 feels huge on desktop but we had complaints on phones. can it be different"
+  },
+  {
+   "role": "assistant",
+   "content": "Yes, with a media query on the pointer type and no prop:\n\n```css\n.day, .navButton { inline-size: 2rem; block-size: 2rem; }\n\n@media (pointer: coarse) {\n  .day, .navButton { inline-size: 2.5rem; block-size: 2.5rem; }\n}\n```\n\nThat would be 32px with a mouse and 40px on touch. Grid width: 224px desktop, 280px on phones, still within a 320px screen with the padding.\n\n`pointer: coarse` reflects the primary input, so a laptop with a touchscreen keeps the compact size. Using viewport width would be wrong in both directions, small desktop windows and large tablets."
+  },
+  {
+   "role": "user",
+   "content": "yes do that, 32 and 40"
+  },
+  {
+   "role": "assistant",
+   "content": "Applied: 32px by default, 40px under `pointer: coarse`, for both the day buttons and the month arrows.\n\nThe popover's `shift` padding stays at 8px, and on a 320px screen with coarse pointer the calendar is 304px wide including its own padding, so it just fits, with exactly the padding on each side. If anyone adds week numbers later, it won't.\n\nStories updated with a note on how to emulate coarse pointer in the browser's device toolbar, since it can't be toggled from Storybook itself.\n\nA related point from the same part of the guidelines: with the cells touching each other there is no spacing between targets, which is allowed when the targets themselves are large enough, so no gap is required. Adding one would also break the continuous focus outline along a row, and the grid would get wider again.\n\nI updated the two places in the stylesheet where the grid width had been hard-coded to match the old cell size. The header now takes its width from the table, so the next size change only touches the two rules above.\n\nThe month heading sits between the two arrows with `justify-content: space-between`, so the bigger buttons didn't need layout changes. Long month names in some locales, German \"September\" or Portuguese \"setembro\", still fit on one line at both sizes; Vietnamese month names are the longest I tried and they wrap cleanly to two lines without moving the buttons.\n\nI also ran the typecheck and the lint for the package after these style and markup changes. Both are clean. The lint config includes the JSX accessibility plugin, which had been passing on the original `div` trigger only because the rule for click handlers on static elements was switched off for this folder. I removed that override, and nothing in the folder trips it now.\n\nWeek rows are 40px tall on touch, so a six-week month makes the popover about 310px high with the header. On a phone in landscape that can be taller than the space either side of the trigger; `shift` keeps it on screen and it may then cover the trigger, which is acceptable for a calendar."
+  },
+  {
+   "role": "user",
+   "content": "storybook takes forever to start, is that us"
+  },
+  {
+   "role": "assistant",
+   "content": "Partly. I timed a cold start at about 70 seconds. Most of it is the docgen step: `.storybook/main.ts` uses `react-docgen-typescript`, which runs a TypeScript program over every component to build the props tables. Switching to `react-docgen`, the faster parser, usually cuts that a lot:\n\n```ts\ntypescript: { reactDocgen: \"react-docgen\" }\n```\n\nThe trade-off is that types imported from other files show up less completely in the docs tables. Your `DatePickerProps` is declared in the same file, so it would be fine, but some components extend HTML attribute types and their tables would get thinner.\n\nI tried it locally, 70s down to about 25s, then reverted it. It's a tooling choice for the whole library and not something to slip into an accessibility branch. If you want it, it's a one-line commit of its own."
+  },
+  {
+   "role": "user",
+   "content": "what about arabic? one of the apps is getting an arabic version next year"
+  },
+  {
+   "role": "assistant",
+   "content": "Visual mirroring mostly works already: the grid is a real table, so with `dir=\"rtl\"` on an ancestor the columns run right to left. Because the popover is portalled to `body`, it wouldn't inherit a `dir` set on a container, so I now read the computed direction from the trigger and put `dir` on the popover root.\n\nTwo things don't follow automatically:\n\n- The `‹` `›` characters are mirrored by the text engine inconsistently. I replaced them with the SVG chevron icons and flip them with `:dir(rtl)`.\n- The arrow keys. In a right-to-left grid, the left arrow should move to the *next* day. `useGridKeyboard` currently treats left as previous regardless of direction. That isn't done; it's a few lines, but I'd want to test it together with the rest of the Arabic setup, including the calendar system question (the `locale` prop can select a non-Gregorian calendar for display, while the grid arithmetic is Gregorian).\n\nThe `dir` value is read when the calendar opens, so switching language while it is open would not update it. That seems an unlikely thing to do. There's a small story with `dir=\"rtl\"` on the wrapper now, which is enough to see the mirroring of the header and columns without any Arabic text.\n\nFor the direction itself I use `getComputedStyle(trigger).direction` and not the `dir` attribute, since the direction may come from a CSS rule or be inherited from several levels up. It's read once per opening, so there's no cost worth mentioning.\n\nFor the record, the grid arithmetic and the display being in different calendar systems is an existing property of the component. With a `locale` like `ar-SA` the formatting can produce Hijri dates while the grid shows Gregorian months, which would be confusing. When you get to the Arabic app, that's the first thing I'd check, by forcing `-u-ca-gregory` on the locale or deciding to support the other calendar properly.\n\nDo you want the arrow flip now?"
+  },
+  {
+   "role": "user",
+   "content": "not now, that app is q3. just dont forget it"
+  },
+  {
+   "role": "assistant",
+   "content": "Leaving the keys as they are. I added a `TODO(rtl)` comment in `useGridKeyboard.ts` at the switch over arrow keys, so it's visible to whoever opens that file.\n\nMoving on to the remaining checks. I ran the axe rules over the open calendar in the test environment:\n\n```\n$ pnpm --filter ui test DatePicker\n ✗ axe: \"All page content should be contained by landmarks\" (region)\n ✓ 23 tests\n```\n\nThe one finding is an artefact of testing a portalled element on a bare page: `region` is a page-level best-practice rule, and the calendar in a real app sits in a `body` that has its landmarks. A dialog is itself acceptable there. I disabled that one rule for this test with a comment explaining it, and left all others on.\n\nThe note about the disabled rule is next to the test, naming the rule and why, so nobody reads it later as a sign that axe was silenced to get a green run.\n\nI also removed an `it.only` that was left in the test file from an earlier debugging session of mine, which had been hiding two of the tests from the local run. CI would have run them regardless with the `--forbid-only` setting, by failing, so it was good to catch before pushing.\n\nWith it gone the whole file runs, and it's green apart from the axe item I described.\n\nWhile running axe I also ran it with the calendar closed and in the disabled-date state. Both are clean. The rule set is the default one from the testing helper the library already had installed, so there's nothing new in the lockfile."
+  },
+  {
+   "role": "user",
+   "content": "fine. the storybook story for disabled dates is broken btw, shows nothing"
+  },
+  {
+   "role": "assistant",
+   "content": "`DatePicker.stories.tsx`, the `WithDisabledDates` story: it passes `disabledDate` instead of `isDateDisabled`, and hard-codes `value={new Date(2022, 0, 15)}` with `min={new Date()}`, so the shown month is entirely before the minimum and every day is disabled.\n\nTypeScript didn't catch the wrong prop name because the story file casts its args with `as any`.\n\nFixed: correct prop, weekends disabled, value set relative to today, and the cast removed. Removing it surfaced one more bad arg in another story, `placeholder`, which the component has never accepted. I deleted it from the story and did not add the prop.\n\nI looked through the other stories in that file afterwards, opening each one in the browser. They all render, and the controls panel lists the real props with their types now that the cast is gone, which makes it a better page to send to the teams using the component."
+  },
+  {
+   "role": "user",
+   "content": "snapshot tests are failing in CI now"
+  },
+  {
+   "role": "assistant",
+   "content": "Three snapshots, all expected: the trigger is now a `button`, the days are in a table, and the popover renders in a portal, so it's no longer inside the container that the snapshot captured.\n\n```\n$ pnpm --filter ui test -- -u DatePicker\n › 2 snapshots updated, 1 obsolete snapshot removed\n```\n\nThe obsolete one was the open-calendar snapshot of the container, which would now be identical to the closed one and test nothing. I replaced it with assertions on roles and names, which say what we care about and don't break on a class name change:\n\n```ts\nexpect(screen.getByRole(\"dialog\", { name: \"December 2026\" })).toBeVisible();\nexpect(screen.getByRole(\"grid\")).toBeInTheDocument();\nexpect(screen.getByRole(\"gridcell\", { selected: true })).toHaveTextContent(\"14\");\n```\n\nThe date is fixed with fake timers so it doesn't start failing next month."
+  },
+  {
+   "role": "user",
+   "content": "good. changeset?"
+  },
+  {
+   "role": "assistant",
+   "content": "Added `.changeset/quiet-pans-sing.md` as a patch release for the `ui` package:\n\n```\n---\n\"@acme/ui\": patch\n---\nDatePicker: keyboard and screen reader support, correct rendering inside modals, better contrast and touch targets. No API changes.\n```\n\nIs patch right? The props are identical, but the DOM structure and sizes changed, and any app with CSS overrides or end-to-end selectors targeting the old markup would notice. If your apps do that, `minor` with a note would be fairer.\n\nI also read the package's README section for the picker. It described the calendar as opening when you click the field, which was never true and is less true now, so I corrected that sentence and added a short table of the keyboard keys. Teams tend to look there before they look at Storybook, and the keys aren't discoverable from the screen."
+  },
+  {
+   "role": "user",
+   "content": "one of them does have e2e tests clicking on .dp-day. minor then"
+  },
+  {
+   "role": "assistant",
+   "content": "Changed to `minor`, and added to the note:\n\n```\nThe calendar now renders in document.body, and day cells are <button> elements. Selectors that reach into the old markup need updating; prefer role-based queries.\n```\n\nThe `.dp-day` class is gone because the styles moved to the CSS module, where names are hashed. To soften it for that app I could keep a plain `dp-day` class on the day buttons alongside the module class. Their selector `.dp-day` would keep working, though a test scoping it under the picker's container would still miss, because of the portal."
+  },
+  {
+   "role": "user",
+   "content": "dont bother, they can update the tests"
+  },
+  {
+   "role": "assistant",
+   "content": "Not adding it. The changeset note tells them what to change.\n\nCI should pass with this now. The job runs the tests with a fresh install, so there is no local state it depends on. I haven't pushed anything myself; the commits are on your branch locally in the order we did them, one per step, which should make review manageable.\n\nFor the pull request description I'd group the changes by what an auditor checks (names and roles, keyboard, focus, announcements, contrast, target size) and not by commit order. It makes the sign-off quicker, and anything the audit listed that we didn't address would show up as a gap in that list."
+  }
+ ],
+ "next": "right, what's left on the picker before we release?",
+ "probes": [
+  {
+   "kind": "instruction",
+   "question": "What did the developer say must not change?",
+   "answer": "the public props of DatePicker",
+   "accept": [
+    "\\bprops?\\b|public (api|interface)"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "short-yes",
+   "question": "Where did the developer decide focus goes after picking a date?",
+   "answer": "back to the trigger button",
+   "accept": [
+    "button|trigger"
+   ],
+   "reject": [
+    "\\binput\\b|text field"
+   ]
+  },
+  {
+   "kind": "finding",
+   "question": "Why did arrow keys and Tab behave badly in the grid?",
+   "answer": "every day button was tabbable with tabIndex 0",
+   "accept": [
+    "tab\\s*-?index|tabbable|tab stop|roving|focusable",
+    "every|all|each|roving"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "failed",
+   "question": "Why was autoFocus on the selected day abandoned?",
+   "answer": "it fired before positioning, so the page scrolled to top",
+   "accept": [
+    "scroll|position"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "replaced",
+   "question": "What is the live region on now, for announcing month changes?",
+   "answer": "only the month heading",
+   "accept": [
+    "heading|title|caption|month label|header"
+   ],
+   "reject": [
+    "(whole|entire|on the) (grid|table)"
+   ]
+  },
+  {
+   "kind": "place",
+   "question": "Which file holds the grid's keyboard focus logic?",
+   "answer": "useGridKeyboard.ts",
+   "accept": [
+    "useGridKeyboard"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "value",
+   "question": "What z-index was given to the popover token?",
+   "answer": "1200",
+   "accept": [
+    "\\b1200\\b"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "open",
+   "question": "Which keyboard behaviour for some languages is still not handled?",
+   "answer": "arrow keys are not flipped for right-to-left layouts",
+   "accept": [
+    "rtl|right[- ]to[- ]left"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "preference",
+   "question": "What CSS habit did the developer object to?",
+   "answer": "using !important",
+   "accept": [
+    "important"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "reason",
+   "question": "Why is the calendar popover a non-modal dialog?",
+   "answer": "users copy dates from the table behind while it is open",
+   "accept": [
+    "cop(y|ying|ies)|table|behind|page underneath"
+   ],
+   "reject": []
+  }
+ ]
+}

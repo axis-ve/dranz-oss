@@ -1,0 +1,71 @@
+{
+  "name": "@dranz-oss/handoff",
+  "version": "0.2.0",
+  "private": true,
+  "description": "A local record of agent work in SQLite, handoffs between agents, a permission gate for their actions, and memory.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/axis-ve/dranz-oss.git",
+    "directory": "packages/handoff"
+  },
+  "homepage": "https://github.com/axis-ve/dranz-oss#readme",
+  "bugs": {
+    "url": "https://github.com/axis-ve/dranz-oss/issues"
+  },
+  "keywords": [
+    "ai",
+    "agents",
+    "sqlite",
+    "handoff",
+    "permissions",
+    "skills-guard",
+    "dranz-oss"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./permissions": {
+      "types": "./dist/entries/permissions.d.ts",
+      "default": "./dist/entries/permissions.js"
+    },
+    "./context": {
+      "types": "./dist/entries/context.d.ts",
+      "default": "./dist/entries/context.js"
+    },
+    "./git": {
+      "types": "./dist/entries/git.d.ts",
+      "default": "./dist/entries/git.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node -e \"import('node:fs').then(fs => fs.cpSync('src/vendor', 'dist/vendor', { recursive: true }))\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@dranz-oss/protocol": "workspace:*",
+    "@secretlint/core": "15.5.0",
+    "image-size": "^2.4.0"
+  },
+  "sideEffects": false,
+  "devDependencies": {
+    "@secretlint/types": "15.5.0",
+    "esbuild": "0.28.2",
+    "web-tree-sitter": "0.27.3"
+  }
+}

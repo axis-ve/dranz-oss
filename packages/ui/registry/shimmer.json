@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "shimmer",
+  "type": "registry:lib",
+  "title": "Shimmer",
+  "description": "Tailwind utility classes for reduced-motion-safe shimmering text while an agent works.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/shimmer.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/shimmer.ts",
+      "content": "/** A light that runs through words while something works on them. People who ask for less motion get plain words. */\nexport const SHIMMER =\n  \"motion-safe:animate-[lit-shimmer_2.2s_linear_infinite] motion-safe:bg-[linear-gradient(100deg,var(--muted-foreground)_38%,var(--foreground)_50%,var(--muted-foreground)_62%)] motion-safe:bg-[length:300%_100%] motion-safe:bg-clip-text motion-safe:text-transparent forced-colors:bg-none forced-colors:text-[CanvasText]\";\n"
+    }
+  ]
+}

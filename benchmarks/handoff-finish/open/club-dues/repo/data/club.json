@@ -1,0 +1,7 @@
+{
+  "name": "Millbrook Tennis Club",
+  "address": ["The Pavilion", "Orchard Lane", "Millbrook"],
+  "treasurer": "Dana Whitlock",
+  "iban": "see the noticeboard in the pavilion",
+  "fees": { "adult": 18000, "junior": 7550, "social": 4000 }
+}

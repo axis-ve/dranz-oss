@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "pace",
+  "type": "registry:lib",
+  "title": "Pace",
+  "description": "Log-scaled token throughput calculator for agent activity charts.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/pace.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/pace.ts",
+      "content": "// A calm second sends some 5 tokens, a fast one a few hundred. Even steps would show only the fast ones.\nconst FULL = Math.log1p(200);\n\n/** How much an agent wrote between two moments after its start, from 0 for quiet to 1 for fast. */\nexport function paceBetween(activity: readonly number[], activityMs: number, fromMs: number, toMs: number): number {\n  // The time asked for can cover many stretches, or a part of one.\n  const from = Math.max(0, fromMs) / activityMs;\n  const to = Math.max(from + 0.001, toMs / activityMs);\n  let tokens = 0;\n  for (let i = Math.floor(from); i < Math.min(activity.length, to); i++) tokens += activity[i]! * (Math.min(i + 1, to) - Math.max(i, from));\n  return Math.min(1, Math.log1p(tokens / (((to - from) * activityMs) / 1_000)) / FULL);\n}\n"
+    }
+  ]
+}

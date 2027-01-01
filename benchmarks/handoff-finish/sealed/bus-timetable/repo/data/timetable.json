@@ -1,0 +1,42 @@
+{
+  "stops": [
+    { "id": "square", "name": "Village Square" },
+    { "id": "chapel", "name": "Chapel Corner" },
+    { "id": "mill", "name": "Old Mill" },
+    { "id": "school", "name": "Hill School" },
+    { "id": "harbour", "name": "Harbour" }
+  ],
+  "routes": [
+    {
+      "id": "1",
+      "name": "Harbour line",
+      "trips": [
+        { "service": "weekday", "calls": [["square", "06:40"], ["chapel", "06:44"], ["harbour", "07:05"]] },
+        { "service": "weekday", "calls": [["square", "09:15"], ["chapel", "09:19"], ["harbour", "09:40"]] },
+        { "service": "weekday", "calls": [["square", "13:30"], ["chapel", "13:34"], ["harbour", "13:55"]] },
+        { "service": "weekday", "calls": [["square", "18:10"], ["chapel", "18:14"], ["harbour", "18:35"]] },
+        { "service": "saturday", "calls": [["square", "08:30"], ["chapel", "08:34"], ["harbour", "08:55"]] },
+        { "service": "saturday", "calls": [["square", "14:00"], ["chapel", "14:04"], ["harbour", "14:25"]] }
+      ]
+    },
+    {
+      "id": "4",
+      "name": "Mill loop",
+      "trips": [
+        { "service": "weekday", "calls": [["square", "08:05"], ["mill", "08:17"], ["square", "08:32"]] },
+        { "service": "weekday", "calls": [["square", "12:05"], ["mill", "12:17"], ["square", "12:32"]] },
+        { "service": "weekday", "calls": [["square", "16:45"], ["mill", "16:57"], ["square", "17:12"]] },
+        { "service": "saturday", "calls": [["square", "10:45"], ["mill", "10:57"], ["square", "11:12"]] },
+        { "service": "sunday", "calls": [["square", "11:00"], ["mill", "11:12"], ["square", "11:27"]] }
+      ]
+    },
+    {
+      "id": "9",
+      "name": "Hill School",
+      "trips": [
+        { "service": "weekday", "calls": [["square", "07:35"], ["chapel", "07:39"], ["school", "07:52"]] },
+        { "service": "weekday", "calls": [["school", "14:20"], ["chapel", "14:33"], ["square", "14:37"]] }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "name": "@dranz-oss/mcp",
+  "version": "0.2.0",
+  "private": true,
+  "description": "An MCP server that lets agents hand work to each other and share decisions, files and memory.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "dranz-mcp": "./dist/stdio.js"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/axis-ve/dranz-oss.git",
+    "directory": "packages/mcp"
+  },
+  "homepage": "https://github.com/axis-ve/dranz-oss#readme",
+  "bugs": {
+    "url": "https://github.com/axis-ve/dranz-oss/issues"
+  },
+  "keywords": [
+    "mcp",
+    "ai",
+    "agents",
+    "handoff",
+    "dranz-oss"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@dranz-oss/handoff": "workspace:*",
+    "@dranz-oss/protocol": "workspace:*",
+    "@dranz-oss/providers": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.0.0"
+  },
+  "sideEffects": [
+    "./dist/stdio.js"
+  ]
+}

@@ -1,0 +1,349 @@
+{
+ "id": "loanservice-split",
+ "project": "Refactoring a 1900-line C# LoanService in a library lending system, with tests around it first",
+ "turns": [
+  {
+   "role": "user",
+   "content": "I want to break up LoanService.cs. it's horrible, 1900 lines. but it runs a real library and I can't afford to change behaviour. can we get tests round it first"
+  },
+  {
+   "role": "assistant",
+   "content": "Yes. Tests first, then moves. If the tests are written against today's behaviour, every extraction after that can be checked by running them.\n\nI had a look before proposing anything.\n\n```\n$ wc -l src/Lending/*.cs\n  1914 src/Lending/Services/LoanService.cs\n   212 src/Lending/Services/CatalogueService.cs\n   168 src/Lending/Services/MemberService.cs\n$ ls tests\nLending.Tests/   (MemberServiceTests.cs, CatalogueServiceTests.cs — 31 tests, none for LoanService)\n```\n\n`LoanService` does at least six jobs:\n\n1. checkout (eligibility rules, loan limits, due date),\n2. return (including damage handling),\n3. renewal,\n4. reservations (queue per title, hold shelf, expiry),\n5. fines (calculation, waivers, payments),\n6. notifications (emails and the SMS stub), plus receipt printing.\n\nIt talks to the database through `LibraryDbContext` directly, sends mail through a concrete `SmtpNotifier` that it constructs itself, and reads the clock in many places. The last two are what stand between us and testing it: today, calling `ProcessReturn` in a test would try to send a real email.\n\nSo the very first change has to be a small, mechanical one in production code, before any test exists: let the notifier and the clock be passed in, with the current behaviour as the default. Are you OK with that as step zero? And is there anything about how you want tests written?\n\nThe longest methods are `ProcessReturn` (about 230 lines), `CheckOut` (190) and `CanCheckOut` (160). There is a region called `#region misc` with 300 lines that turns out to be hold expiry, printing and two report queries that nothing calls any more, as far as a search of the solution shows. I would not delete those yet: something outside the solution could be using reflection or a scheduled script, and removing code is a behaviour change of its own if I'm wrong.\n\nThe web project is thin. Controllers construct nothing themselves; `LoanService` comes from DI, registered as scoped in `Startup.cs`.\n\nNone of that changes the order of work: seams first, then tests, then moves, one at a time with the suite run between.\n\nTo set expectations on size: the tests are the larger half of the work, probably two thirds of it. The moves themselves go quickly once the net is there, and they are boring on purpose.\n\nOne practical note on how you'll review this. A refactor diff is hard to read if moves and edits are mixed, so I'll keep them in separate commits: any change needed to make a move possible goes first, on its own, and the move follows. If a commit says \"extract\", you should be able to trust that it only relocates code.\n\nI haven't changed anything yet."
+  },
+  {
+   "role": "user",
+   "content": "step zero fine. for tests: no moq or nsubstitute or any mocking thing. i've been burned, tests that just assert the mocks. write proper fakes"
+  },
+  {
+   "role": "assistant",
+   "content": "Agreed. No mocking libraries; hand-written fakes that behave like the real thing in the ways the service depends on. A `FakeNotifier` that keeps a list of what it was asked to send, a `FakeClock` you can set and advance.\n\nFor the database I'd not fake `DbContext` at all, since faking EF queries is exactly the kind of test that asserts itself. I'd run the tests against SQLite in memory, using the same `LibraryDbContext` and model configuration as production. Production is SQL Server, so there is a gap: collation and some date handling differ. I'll note any query where that matters.\n\nStep zero, concretely:\n\n```csharp\npublic LoanService(LibraryDbContext db)\n    : this(db, new SmtpNotifier(), new SystemClock()) { }\n\npublic LoanService(LibraryDbContext db, INotifier notifier, IClock clock)\n{\n    _db = db;\n    _notifier = notifier;\n    _clock = clock;\n}\n```\n\nThe existing single-argument constructor keeps working, so no caller and no DI registration changes. `INotifier` has the two methods `SmtpNotifier` already has. `IClock` has `UtcNow`.\n\nDo I go ahead?\n\nI'll put the fakes in `tests/Lending.Tests/Fakes/` and a small builder for seed data next to them, so a test reads like a little story: a member, a copy, a loan due last Tuesday. Without that, each test would be forty lines of object setup and you would stop reading them.\n\nTest names will say the rule, for example `Return_of_reserved_title_goes_to_hold_shelf`, so the list of tests doubles as a description of what the service does.\n\n`FakeNotifier` will also be able to throw on demand. The service sends mail in the middle of a return, so what happens when the mail server is down is part of its behaviour and ought to be pinned: today, as far as I can read it, the exception is caught, logged, and the return completes with the outbox row left unsent.\n\nFor seed data I'll use dates relative to the fake clock, \"due four days ago\", never fixed calendar dates, so no test starts failing on some future morning.\n\nAll of that stays in the test project. The fakes implement the same small interfaces as the real classes and have no logic beyond recording and replaying, so there is little in them that could itself be wrong."
+  },
+  {
+   "role": "user",
+   "content": "yes. and write constructors out like that, I don't want primary constructors"
+  },
+  {
+   "role": "assistant",
+   "content": "Will do: ordinary constructors with explicit `private readonly` fields, matching what you have now.\n\nStep zero is in. The diff is the constructor, two new interfaces in `Lending/Abstractions/`, `SystemClock`, and 23 replacements of `DateTime.UtcNow` with `_clock.UtcNow`.\n\nWhile doing those replacements I found something that you need to know about. Two places don't use `UtcNow`:\n\n```csharp\n// CalculateFine, line 1203\nvar daysLate = (DateTime.Now.Date - loan.DueDate.Date).Days;\n\n// ExpireHolds, line 877\nif (hold.ShelvedAt.AddDays(HoldShelfDays) < DateTime.Now)\n```\n\nEverything else stores and compares in UTC, including `DueDate`. So for the fine, during the hours when your local date and the UTC date differ, a book can be counted one day more or less late than it is. With a UK server that is the hour after midnight in summer. I don't know where your server runs; if it's further from UTC the window is wider.\n\nThat is a bug, but it is current behaviour, and this is a refactor. I suggest I route both through the clock as `_clock.Now` (local) so behaviour is identical and testable, pin it with a test that names it as suspicious, and we fix it later as its own change. Agree?\n\nI searched the rest of the solution too. `CatalogueService` and `MemberService` use `UtcNow` throughout, so the two local-time uses really are the only ones. There is nothing in the git history explaining them; both came in with the first import of the project.\n\nLine numbers I quote are from the file as it was before step zero; they shift by a few lines now.\n\nI also checked that nothing constructs `LoanService` by reflection with an assumption of exactly one constructor. The only construction sites are the DI container and one maintenance console tool in `tools/`, which calls the single-argument form.\n\nI've kept the step-zero diff as small as I could so you can read all of it in a couple of minutes. It is the only production change that isn't covered by a test written beforehand, so it deserves your eyes more than the later ones."
+  },
+  {
+   "role": "user",
+   "content": "agree. don't fix it in the refactor, separate PR after. members will have paid fines computed that way so I want to think about it"
+  },
+  {
+   "role": "assistant",
+   "content": "Right. It goes through `IClock.Now` unchanged, and there is now a test called `Fine_uses_local_date_not_utc_CURRENT_BEHAVIOUR` that sets the fake clock to 00:30 local on a summer day and asserts the extra day. When you fix it, that test is the one that should go red, and you update it on purpose.\n\nI've put the same marker on the hold expiry test.\n\n`dotnet build` is clean and the 31 existing tests pass. Step zero is committed as `refactor: inject notifier and clock into LoanService`.\n\nNow the characterization tests. My approach: for each public method, call it on a seeded in-memory database and assert on what changed, meaning rows written, values, notifications recorded, and the returned result. There are 17 public methods. I'll start with `ProcessReturn`, which is the gnarliest.\n\nOne idea to get coverage quickly: snapshot the whole observable outcome of `ProcessReturn` (result object, changed rows, sent mail) to a text file and compare against it. It catches things that hand-written asserts miss. Want me to try that?\n\nFor your thinking later: a fix would not change any fine already recorded, since amounts are stored as they were computed. It would only change what is calculated from then on. Whether anyone is owed money back is a separate question that the data could answer, by looking for returns timestamped in the hour after local midnight. I can write that query whenever you want it.\n\n`IClock` therefore has both `UtcNow` and `Now`. I added a comment on `Now` saying it exists only to preserve current behaviour and should not be used by new code.\n\nI have also put both oddities in a short comment block at the top of the test file, so they are visible to whoever opens it, and nothing needs to be remembered from this chat for those two.\n\nThe fake clock takes both values separately, so a test can express \"it is 00:30 on the 2nd here and 23:30 on the 1st in UTC\" directly, without changing the machine's settings."
+  },
+  {
+   "role": "user",
+   "content": "try it"
+  },
+  {
+   "role": "assistant",
+   "content": "I tried it and I'm going to recommend dropping it.\n\nI built `OutcomeSnapshot`, which serialises the result and the changed entities to JSON. It passes when the test runs alone and fails when the whole suite runs:\n\n```\nExpected: \"ReceiptNumber\": \"R-000001\"\nActual:   \"ReceiptNumber\": \"R-000014\"\n```\n\nThe receipt number comes from `private static int _nextReceipt` in `LoanService`. It is shared by every instance in the process, so its value depends on how many receipts other tests have produced first, and xUnit runs test classes in parallel. Turning parallelism off would make the order stable only until someone adds a test.\n\nI could scrub the receipt numbers and the GUIDs out of the snapshot, but then the file is full of placeholders and the loan rows also come back in an order SQLite doesn't promise. The result is a test that fails for reasons nobody can read, which is worse than none.\n\nSo: explicit assertions per behaviour. More typing, but when one fails it says what broke. For the receipt number I'll assert the format and that two consecutive returns give consecutive numbers, within one test.\n\nThe static counter has a second consequence worth knowing: it restarts at 1 whenever the application restarts. Do duplicate receipt numbers matter to you?"
+  },
+  {
+   "role": "user",
+   "content": "they're only printed slips, doesn't matter. drop the snapshot thing"
+  },
+  {
+   "role": "assistant",
+   "content": "Snapshot code deleted. I'll leave the counter's behaviour alone, including the restart.\n\n`ProcessReturn` now has 14 tests. Writing them turned up two things about the rules that differ from what the code comments say:\n\n**Grace period.** The XML doc on `CalculateFine` says \"a grace period of 5 days applies\". The code says:\n\n```csharp\nprivate const int GraceDays = 3;\n```\n\nA book 4 days late is fined for 4 days, not for 0, and not for 1: once past the grace period the whole lateness counts.\n\n**Children's cards.** For `MemberType.Junior` no fine is charged at all, and this is implemented by returning early before the damage check. So a junior who returns a damaged book is not charged the damage fee either. I can't tell whether that's intended.\n\nI've pinned both as they are. Should the comment be corrected? Changing a comment is safe, but I'd rather you confirm which of the two, 3 or 5, is the real policy.\n\nThe fourteen tests cover: on time, within grace, late, very late (capped), damaged, damaged and late, junior, reserved title going to the hold shelf, unreserved copy going back to available, returning an already returned loan (refused), unknown barcode, the outbox row written, the email recipient, and the receipt number format.\n\nEach builds its own in-memory database. SQLite keeps an in-memory database alive only while its connection is open, so the fixture holds the connection and disposes it at the end of each test. That keeps tests independent without any clean-up code.\n\nI wrote no test for the case where two desks return the same loan at once; SQLite in memory with one connection can't reproduce it honestly.\n\nI'll work through the remaining methods in order of risk, which I judge by two things: how much state a method changes, and how hard a mistake would be to notice at the desk. A wrong fine is noticed by the member at the counter; a wrong hold expiry may go unnoticed for weeks.\n\nTo be clear about the method: when the code and a comment disagree, the test follows the code, because the code is what members have experienced.\n\nI'm also seeding each test with only the rows it needs. A shared \"standard library\" fixture is tempting, but then every new row added for one test can change the outcome of another, and you get the same unreadable failures the snapshot gave.\n\nI'll carry a running list of these oddities as I find them, each tied to the name of the test that pins it, so none of them gets silently \"fixed\" by a later extraction. A pinned oddity is not an endorsement; it only means that changing it should be a choice somebody makes, with a failing test to show where."
+  },
+  {
+   "role": "user",
+   "content": "3 is right, the desk has always used 3. fix the comment. the junior damage thing.. leave it, i'll ask the committee"
+  },
+  {
+   "role": "assistant",
+   "content": "Comment fixed to say 3 days, and that lateness beyond the grace period is charged from the first day. No code change.\n\nThe junior damage behaviour is pinned with a test named `Junior_returning_damaged_item_is_not_charged` and a one-line comment saying it is awaiting a decision from the committee. If they say juniors should pay for damage, it is a two-line move of the early return.\n\nNext is fines in general, since I was already there. There are 11 tests: rate per day by item type (books, DVDs, reference), the cap, waivers by staff, part payments.\n\nThe cap is worth a mention because it's applied per loan, not per member:\n\n```csharp\nprivate const decimal FineCap = 12.50m;\n...\nfine = Math.Min(daysLate * rate, FineCap) + damageFee;\n```\n\nThe damage fee is added **after** the cap, so a single return can cost more than 12.50. A member with five late books can owe five capped fines. Both are pinned as they are.\n\nAlso, `WaiveFine` accepts any amount and can take a member's balance below zero. There's no guard. I've pinned that too, and I'll list it with the other oddities.\n\nRunning total: 25 new tests, all green.\n\nWhile pinning the fines I made sure the tests use round, obvious numbers where they can: a book 10 days late at 0.20 a day is 2.00, not something a reader has to work out. Where the cap applies, the test says so in its name.\n\nThe fine tests also record a part payment followed by a waiver, because the order of those two changes the history rows written even though the balance ends the same.\n\nFor your conversation with the committee, the test output itself can serve as the description: `dotnet test --filter Junior` lists exactly what a junior is and isn't charged for today, which is safer than either of us describing it from memory."
+  },
+  {
+   "role": "user",
+   "content": "how sure are you the tests would catch something if it broke? 25 tests for a 1900 line monster isnt much"
+  },
+  {
+   "role": "assistant",
+   "content": "For what they cover, fairly sure, and I'd rather show than claim. I broke the fine code on purpose, one change at a time, and ran the tests after each:\n\n| deliberate change | tests that failed |\n|---|---|\n| `GraceDays` 3 → 4 | 3 |\n| cap applied after adding damage fee | 2 |\n| `>` → `>=` on the grace check | 2 |\n| junior early return removed | 2 |\n| `_clock.Now` → `_clock.UtcNow` in the fine | 1 |\n\nNothing slipped through. That says the assertions are real for fines and returns. It says nothing about the parts with no tests yet: reservations, renewal, checkout rules. Those are still completely unprotected, and I would not move any of them today.\n\nLine coverage of `LoanService` as a whole is only about a third at this point, which matches your instinct. The number to care about is whether the code we are about to move is covered, not the total.\n\nI put the code back after each change and ran the suite once more at the end; `git status` shows only test files.\n\nI'll repeat this exercise for each area before moving it, since a test that has never been seen to fail is only a hope."
+  },
+  {
+   "role": "user",
+   "content": "what framework are the tests in anyway, and do I need to install anything to run them"
+  },
+  {
+   "role": "assistant",
+   "content": "xUnit, the same as your existing 31, on .NET 8. Nothing to install beyond the SDK you already have. `dotnet test` from the repository root restores the two packages I added to the test project:\n\n- `Microsoft.EntityFrameworkCore.Sqlite`, for the in-memory database, pinned to the same minor version as your SQL Server provider so EF doesn't end up with two cores,\n- `coverlet.collector`, only used when you ask for coverage.\n\nNo assertion library; plain `Assert` as the existing tests do. No mocking package either.\n\nTo run just the new ones:\n\n```\ndotnet test --filter FullyQualifiedName~LoanService\n```\n\nAnd if one fails and you want to see the SQL it sent, set `LENDING_TEST_SQL=1` and the fixture turns on EF's logging to the test output. That is a handful of lines in the fixture, off by default because it is very noisy.\n\nOn Windows it also works from Test Explorer in Visual Studio with no extra setup."
+  },
+  {
+   "role": "user",
+   "content": "keep going, reservations next"
+  },
+  {
+   "role": "assistant",
+   "content": "Reservations are done: 16 tests covering the queue order, the hold shelf, expiry, cancelling, and the interaction with renewal (a loan can't be renewed while someone is waiting for the title).\n\nOne rule surprised me. The queue is ordered by `CreatedAt`, **except** that members of type `Housebound` go to the front. That is in `NextInQueue`, as an `OrderByDescending(r => r.Member.Type == MemberType.Housebound)` before the date. It's deliberate by the look of it, and pinned.\n\nOn SQL Server versus SQLite: the reservation queries order by `DateTime` columns. SQLite stores those as text, and EF's format sorts correctly, so the tests are meaningful. The one query I would not trust the tests for is `SearchHolds`, which compares member surnames with `==`. SQL Server's default collation ignores case and SQLite does not. I've left `SearchHolds` without a case-sensitivity test rather than pinning SQLite's behaviour as if it were yours.\n\nCoverage so far, measured with `coverlet`: `LoanService` 61% of lines. What's left is mostly renewal, checkout eligibility and the notification code.\n\nTwo smaller behaviours are pinned that nobody would guess from the method names. Cancelling a reservation that is already on the hold shelf immediately offers the copy to the next person and sends them the mail. And a member can reserve a title they currently have on loan, which then blocks their own renewal. The second looks odd but it is what happens today.\n\nExpiry is seven days on the hold shelf, from `HoldShelfDays`, counted from when the copy was shelved and not from when the email was sent. If the mail fails, the member's week still runs.\n\nI did not try to make SQLite imitate SQL Server's collation. It can be approximated with `NOCASE`, but then the tests would describe a configuration that exists nowhere.\n\nNone of this needed changes to production code beyond step zero."
+  },
+  {
+   "role": "user",
+   "content": "get checkout and renewal too before we touch anything"
+  },
+  {
+   "role": "assistant",
+   "content": "Done. 21 more tests for checkout eligibility and renewal. Totals:\n\n```\n$ dotnet test\nPassed!  - Failed: 0, Passed: 94, Skipped: 0, Total: 94\n```\n\nThat's 31 old plus 63 characterization tests for `LoanService`. Line coverage of the class is now 88%. The uncovered part is `PrintReceipt`, which writes to a printer port, and the SMS branch that is behind a setting that is always off.\n\nTwo things from these that you might care about:\n\n- A member can check out while owing money as long as the balance is **under** 10.00; at exactly 10.00 they're blocked.\n- Renewal extends from the *current due date*, not from today, so renewing early doesn't cost the member days. Renewing an already overdue loan is refused.\n\nI also mutated a few constants and comparisons by hand to check the tests notice (`<` to `<=` on the balance check, `GraceDays` to 4, removing the housebound ordering). Every one turned at least one test red.\n\nI think this is enough net to start moving code. Which would you like to extract first? My suggestions:\n\n1. **Fines.** Self-contained, mostly pure calculation, well covered.\n2. **Reservations.** The biggest chunk, about 500 lines, but entangled with return and renewal.\n3. **Notifications.** Small, but touched by everything.\n\nTests run in 9 seconds. The slowest part is EF building its model once per test class, not the database itself.\n\nI committed the tests in three commits, one per area, all before any production code moves. That way, if we ever doubt an extraction, you can check out the commit just before it and run the same suite against the old code.\n\nOne thing I could not test: the SMS branch. The setting is read from a static `ConfigurationManager` call, and making it injectable would be another change to production code for a feature that is switched off. I'd rather leave it untested and untouched.\n\nI reverted each of those deliberate breakages immediately, and the suite was green again afterwards.\n\nIf you'd like to read any of them first, the eligibility file is the shortest and reads most like a list of library rules."
+  },
+  {
+   "role": "user",
+   "content": "1"
+  },
+  {
+   "role": "assistant",
+   "content": "Extracting fines.\n\nNew `Lending/Fines/FineCalculator.cs` for the pure part: given a loan, a member type, an item condition and \"now\", return the amount and its breakdown. No database, no clock of its own. And `Lending/Fines/FineAccounts.cs` for the parts that read and write: balance, payments, waivers.\n\n`LoanService` keeps its public methods `CalculateFine`, `PayFine` and `WaiveFine`, which now delegate. Nothing outside the class has to change.\n\nFor each I've declared an interface, `IFineCalculator` and `IFineAccounts`, and `LoanService` takes them in its constructor, with the defaults built in the old single-argument one as before.\n\n```\n$ dotnet test\nPassed!  - Failed: 0, Passed: 94\n```\n\n`LoanService.cs` is down from 1914 to 1651 lines. I moved code without editing it, apart from turning `loan.Member.Type` lookups into parameters. You can check that with `git diff --color-moved=dimmed-zebra`, which greys out the moved lines so only the real edits stand out.\n\nI added 9 small tests directly on `FineCalculator`, since it is now cheap to test edge cases there: exactly at grace, one past it, exactly at the cap.\n\n`FineCalculator.Calculate` takes plain values and returns a `FineBreakdown` record with `Late`, `Damage` and `Total`. The breakdown isn't new behaviour; `ProcessReturn` already computed the two parts separately for the receipt, in duplicated code. It now asks the calculator once. I compared the two copies of the logic line by line first, and they did agree, so merging them changes nothing. Had they differed I would have stopped and asked.\n\nOne wrinkle: `CalculateFine` was public and returned a `decimal`. It still does. Controllers and the console tool see the same signatures as before, so nothing outside `LoanService` was edited in this commit.\n\nThe defaults are constructed from the same `DbContext` and clock that `LoanService` receives, so a test that sets the fake clock controls the extracted classes too. That is easy to get wrong in a split like this: a new class quietly creating its own `SystemClock` would pass most tests and be wrong near midnight and in every test that advances time.\n\nLook at the diff before I commit if you like; otherwise I'll commit now."
+  },
+  {
+   "role": "user",
+   "content": "does the DI in the web app need changing for these new classes?"
+  },
+  {
+   "role": "assistant",
+   "content": "Not as it stands. `Startup.cs` registers `services.AddScoped<LoanService>()`, and the container picks the constructor with the most parameters it can satisfy. It can satisfy the single-argument one only, since `INotifier`, `IClock` and the fine classes aren't registered, so it uses that, and that constructor builds the defaults itself. I started the web project locally and returned a loan through the UI against a scratch database to make sure: it resolves and works. I did not send real mail, the SMTP host in the development settings points at nothing, and the service logs and carries on, as before.\n\nRegistering everything in the container would be tidier and would let the old constructor go. It is a change to how the application is wired, with its own risk (a missed registration fails at runtime, not at compile time), so I'd keep it out of the extraction work and do it at the end if you want it.\n\nThe console tool in `tools/` I only built, I did not run it, since it wants a real database.\n\nThe scratch database was a copy of the schema with a handful of invented members; nothing touched real data, and I dropped it afterwards."
+  },
+  {
+   "role": "user",
+   "content": "hmm. IFineCalculator, IFineAccounts.. do we need those? only one of each"
+  },
+  {
+   "role": "assistant",
+   "content": "No, not for anything we do today. There's one implementation of each, the tests use the real classes, and you've ruled out mocking libraries, which is the usual reason such interfaces exist.\n\nI declared them out of habit. What they would give you is the option to swap an implementation later, and you can add an interface at that moment at little cost.\n\nThe interfaces that do earn their place are `IClock` and `INotifier`: each has two implementations right now, the real one and the fake, and they stand at the boundary with the outside world.\n\nIf you agree, I'll delete `IFineCalculator` and `IFineAccounts`, and as a rule for the rest of the extractions create concrete classes only, with an interface just where a fake is needed to keep a test away from something external.\n\nIt also saves a jump every time you read the code: \"go to definition\" on a call lands in the method that runs, not on an interface."
+  },
+  {
+   "role": "user",
+   "content": "yes do that, interfaces only where there's a real outside thing"
+  },
+  {
+   "role": "assistant",
+   "content": "Removed both. `LoanService` now takes `FineCalculator` and `FineAccounts` as concrete types. 103 tests pass (94 plus the 9 calculator tests).\n\nCommitted: `refactor: extract fine calculation and accounts`.\n\nNext candidate would be the receipt code, which is small and a good warm-up before reservations. It's `FormatReceipt`, `PrintReceipt` and the static counter, about 90 lines.\n\nThe counter deserves a thought. If I move it into the receipt class as a static field, behaviour is identical. If I make it an instance field on a class that's created per request, the numbers would restart at 1 on **every request**, which would be a real change and an easy mistake to make during a move. So it needs to stay process-wide.\n\nMy plan: a small `ReceiptNumberSequence` class holding the static counter and using `Interlocked.Increment`, which the current `_nextReceipt++` does not. Strictly, that fixes a race, but the only observable difference is that two simultaneous returns can no longer print the same number. Are you comfortable with that in a refactor?\n\nI kept the constructor order the same as before, with the two new arguments at the end, so the diff there is two type names. The fakes folder is unaffected, since neither class was ever faked: the tests drive the real calculator and the real accounts against the in-memory database, which is what you asked for in the first place.\n\nOn to the next one when you're ready; I won't start moving code without you naming it."
+  },
+  {
+   "role": "user",
+   "content": "thats fine, nobody will miss duplicate numbers"
+  },
+  {
+   "role": "assistant",
+   "content": "Done. `Lending/Receipts/ReceiptNumberSequence.cs` has the process-wide counter with `Interlocked.Increment`, and `Lending/Receipts/ReceiptFormatter.cs` has the layout. `PrintReceipt` stays in `LoanService` for now because it touches the printer port and nothing tests it; moving untested hardware code buys nothing.\n\nI added a test that formats a receipt and compares the whole text, using a fixed clock and a sequence passed in, so this one can be asserted exactly. The receipt width is 32 characters and long titles are truncated at 24; both pinned.\n\n```\n$ dotnet test\nPassed!  - Failed: 0, Passed: 105\n```\n\n`LoanService.cs`: 1563 lines.\n\nCommitted: `refactor: extract receipt formatting and numbering`.\n\nI made the sequence a constructor argument of `ReceiptFormatter`, with the shared process-wide instance as the default, which is what lets a test start from a known number without touching global state.\n\n`git diff --stat` for this one: two new files, `LoanService.cs` with 92 lines removed and 6 added, one test file.\n\nOne thing I deliberately did not do is make the numbers survive a restart, which would need a table. You've said the duplicates don't matter, and it would be a feature, not a refactor.\n\nThe receipt printed for a multi-item return still shows one number for the whole visit, not one per item. That is how it was, and the test covers a two-item return so it stays that way.\n\nI also ran the suite three times in a row to be sure nothing about the counter depends on test order now.\n\n`LoanService` no longer has any static mutable state, which also means test classes can keep running in parallel.\n\nPrinting itself I could not exercise here, as there's no printer port on this machine; the next time someone returns a book at the desk after a deploy, glance at the slip.\n\nThe extraction needed no database changes and no configuration changes."
+  },
+  {
+   "role": "user",
+   "content": "now reservations"
+  },
+  {
+   "role": "assistant",
+   "content": "Before moving anything, here's how reservations are tied to the rest, because this is the one where order matters:\n\n- `ProcessReturn` asks \"is anyone waiting?\", and if so puts the copy on the hold shelf and emails the next person, all inside one method with one `SaveChanges` at the end.\n- `Renew` asks \"is anyone waiting?\" and refuses.\n- `ExpireHolds` cancels stale holds and moves on to the next person in the queue.\n\nSo the new class, `ReservationQueue`, needs `NextInQueue`, `HasWaiting`, `Shelve`, `Cancel` and `ExpireHolds`. The catch is `SaveChanges`. If `ReservationQueue` saves on its own inside `ProcessReturn`, a failure later in the return would leave a book shelved for someone while the loan is still open. Today that can't happen.\n\nSo `ReservationQueue` will never call `SaveChanges` when it is used as part of a larger operation; `LoanService` keeps deciding when to commit. It takes the same `DbContext` instance. `ExpireHolds`, which is a complete operation by itself, keeps its own save in `LoanService`.\n\nOK to proceed on that basis?"
+  },
+  {
+   "role": "user",
+   "content": "ok"
+  },
+  {
+   "role": "assistant",
+   "content": "Reservations are out. `Lending/Reservations/ReservationQueue.cs`, 430 lines, concrete class, no interface. `LoanService.cs` is down to 1118.\n\nOne test went red on the first run, and it was worth it:\n\n```\nFailed Expiring_a_hold_offers_it_to_the_next_person\n  Expected: member 4    Actual: member 3\n```\n\nIn the original, `ExpireHolds` marked the old reservation `Expired` and then queried for the next one. EF's query still saw the old row as `Ready` in the database, but the original code filtered in memory afterwards with `.AsEnumerable().Where(...)`, which sees the tracked, modified state. When I moved `NextInQueue` I had tidied the filter into the database query, so it read the stale status and picked the same member again.\n\nI put the filtering back exactly as it was and added a comment explaining why it must not be \"optimised\" into the query. Tidying while moving was my mistake; for the remaining extractions I'll move code byte for byte and leave improvements for later.\n\n```\n$ dotnet test\nPassed!  - Failed: 0, Passed: 105\n```\n\nCommitted: `refactor: extract reservation queue`.\n\nI looked for other places where I had changed a query while moving, by diffing the moved blocks token by token against the originals. There were two more cosmetic ones, a reordered `Include` and a `FirstOrDefault` with the predicate moved inside. Neither changes results, but I restored both, so the rule is simple: moved code is identical.\n\n`ReservationQueue` receives the clock and the context. It doesn't send anything itself: it returns which member should be told, and `LoanService` sends, so the order of send and save stays where it was.\n\nIt is worth noting that the tests did their job here. The stale-status mistake compiles, looks tidier than the original in review, and would only have shown up when two members were waiting for the same title and the first didn't collect."
+  },
+  {
+   "role": "user",
+   "content": "good catch. notifications now? that SaveChanges-and-email mix bugs me"
+  },
+  {
+   "role": "assistant",
+   "content": "It bugs me too, but this is the one part I'd leave where it is for now. Here is what `ProcessReturn` does today, in order:\n\n```\n1. update the loan and copy\n2. write a row to the NotificationOutbox table (tracked, not saved yet)\n3. send the email via SMTP\n4. SaveChanges()\n```\n\nSo the mail goes out before anything is committed. If step 4 fails, a member gets \"your book is waiting\" and there is no record of it. The clean design is to save first and send after.\n\nBut I searched for who else reads `NotificationOutbox`, and there's a comment in `Database/views.sql`:\n\n```sql\n-- used by county nightly export; rows with SentAt NULL are resent by their job\n```\n\nYour county's job resends rows whose `SentAt` is null. Today `SentAt` is set in step 3, before the single save, so the row is committed already marked as sent. If I move the send after `SaveChanges`, the row exists for a moment with `SentAt` null, and if their export runs in that window, or if our second save fails, the member is emailed twice.\n\nSo changing this needs a conversation with whoever runs that job. I'd keep the sending inside `LoanService` for this refactor, order untouched, and only move the message *text* building into a `NotificationMessages` class. That's pure and safe.\n\nThere is a proper pattern for this, an outbox drained by one background sender, and the table you already have is most of it. But it would make your application and the county's job two senders from the same table, so they would have to agree who owns a row. That is the conversation I mean, and it can happen whenever you like; nothing in this refactor makes it harder.\n\nText out, plumbing stays: does that work for you?"
+  },
+  {
+   "role": "user",
+   "content": "hm yes, don't touch the order. move the text bits out"
+  },
+  {
+   "role": "assistant",
+   "content": "Done. `Lending/Notifications/NotificationMessages.cs` holds the five subject/body builders as static methods. The sends, the outbox rows and their order are untouched in `LoanService`.\n\nBecause the existing tests assert on recipients and subjects but mostly not on full bodies, I first added five tests that compare each message body exactly, ran them against the old code, and only then moved it. They found nothing, which is the point.\n\nOne oddity pinned on the way: the overdue message formats the amount with the server's current culture, `amount.ToString(\"C\")`. On a machine set to en-GB that prints £, on one set to en-US it prints $. Your production server presumably is en-GB. The tests set the culture explicitly to en-GB so they pass anywhere. Passing the culture explicitly in the production code would be a sensible follow-up, not part of this.\n\n```\n$ dotnet test\nPassed!  - Failed: 0, Passed: 110\n```\n\n`LoanService.cs`: 974 lines.\n\nCommitted: `refactor: move notification text out of LoanService`.\n\nThe builders take the values they need and not entities, so none of them can trigger a lazy load. That also made it obvious that the hold-ready message includes the branch address from a constant in `LoanService`; I passed it in as a parameter and left the constant where it was.\n\nThe five builders are: hold ready, hold expired, overdue, loan confirmation and fine receipt. The wording is exactly what was there, including the double space after the greeting in the overdue one, which the exact-text test now pins. Say if you want that fixed; it is visible to members.\n\nI left the subjects as constants next to their builders, so a message is in one place instead of two.\n\nI read through the moved builders once more beside the originals. The only textual difference is indentation, one level less because they are no longer inside the long methods they came from. Where a message interpolates a date, the format string is the same `d MMMM` as before, so members will see \"3 March\" and not a numeric date."
+  },
+  {
+   "role": "user",
+   "content": "quick one. desk says they sometimes get two \"book ready\" emails. related?"
+  },
+  {
+   "role": "assistant",
+   "content": "Possibly related to the ordering I described, but I can't confirm it from the code alone.\n\nTwo paths could send a second \"ready\" mail:\n\n1. The county job resending a row whose `SentAt` is null. Our code commits the row with `SentAt` already set, so this would need the save to fail after the send and something else to write the row again. Unlikely.\n2. Two staff processing the same return at nearly the same moment, on two desk terminals. Both read the loan as open, both shelve the copy and both send. There is no concurrency token on `Loan`, so the second save succeeds silently. This one I find plausible.\n\nNeither is caused by today's changes: the sends and their order are as they were. To find out which it is, look at `NotificationOutbox` for a duplicated pair. Two rows with `SentAt` a few seconds apart would point to 2; one row and two emails would point to the job.\n\nIf it is 2, the fix is a row version column on `Loan`, which is a database migration and a behaviour change, so very much not part of this refactor.\n\nIn the meantime the desk could note the time and terminal when it next happens. That single detail would separate the two explanations better than anything I can do from the code, because two terminals returning one book leave a very recognisable pattern of timestamps in the loan history as well as in the outbox.\n\nI can also write a test that shows the two-terminal case using a file database and two connections, if you want evidence before deciding about the migration. I haven't written it."
+  },
+  {
+   "role": "user",
+   "content": "ok I'll check the table some time"
+  },
+  {
+   "role": "assistant",
+   "content": "Fine. I haven't changed anything for it.\n\nIf you paste me the duplicated rows when you have them, I can tell you which of the two paths they point to.\n\nIf you paste the rows with the member details removed, the times alone are enough."
+  },
+  {
+   "role": "user",
+   "content": "does CI run these? last time we had tests nobody ran them"
+  },
+  {
+   "role": "assistant",
+   "content": "There's a workflow at `.github/workflows/build.yml` that runs `dotnet build` on pushes. It has no `dotnet test` step, so none of these would run there, including the 31 older ones.\n\nAdding it is three lines:\n\n```yaml\n- name: Test\n  run: dotnet test --configuration Release --no-build\n```\n\nSQLite in memory needs nothing installed on the runner. One thing to watch: the fine tests depend on a local time zone, and GitHub runners are UTC, where `Now` equals `UtcNow` and the \"local date\" test would see no difference. `FakeClock` supplies `Now` itself, with its own offset, so the test does not depend on the machine. I checked by running the suite with `TZ=UTC`: all pass.\n\nShall I add the step?"
+  },
+  {
+   "role": "user",
+   "content": "yes add it"
+  },
+  {
+   "role": "assistant",
+   "content": "Added to `build.yml`, after the build step, committed as `ci: run the tests`. I can't see the result until the branch is pushed; I haven't pushed.\n\nWhile in the workflow I saw it builds only `Lending.Web`, not the whole solution. So a compile error in the test project would not be caught by the build step. I changed the build command to target `Lending.sln`, in the same commit, otherwise `--no-build` on the test step would fail.\n\nThe workflow runs on `windows-latest`. SQLite's native library is pulled in by the NuGet package for that platform, so I don't expect trouble, but it is the one thing my local run does not prove.\n\nIt will take about a minute longer per push.\n\nI also set the workflow to run on pull requests as well as pushes, so a branch from someone else gets the same check before it is merged.\n\nThe test step publishes no coverage report; that can be added if anyone would look at it.\n\nIf the first run on the server fails, the log of that step is what I'd want to see.\n\nI did not touch the deployment job in the same file.\n\nEverything else in the workflow, including the cache step for NuGet packages, is as it was."
+  },
+  {
+   "role": "user",
+   "content": "what's left in LoanService? still nearly a thousand lines"
+  },
+  {
+   "role": "assistant",
+   "content": "Roughly this:\n\n| part | lines |\n|---|---|\n| checkout, with eligibility rules | ~310 |\n| return | ~240 |\n| renewal | ~110 |\n| notification sending and outbox | ~130 |\n| `PrintReceipt` and printer setup | ~60 |\n| constructors, small helpers, delegating methods | ~120 |\n\nThe best next cut is eligibility. `CanCheckOut` is a 160-line chain of `if`s returning a reason string. It would make a clean `BorrowingPolicy` class: inputs are the member, their open loans, their balance and the copy; output is allowed or a reason. No side effects, and it's well covered.\n\nAfter that, checkout, return and renewal are the actual workflows. I would not split those further. A `LoanService` of 500 to 600 lines that does exactly the three loan operations and coordinates the rest is a reasonable size, and splitting it for the sake of a number tends to produce classes that only call each other.\n\nFor comparison, the classes extracted so far are 120 to 430 lines each, and each can be read without the others. `ReservationQueue` is the largest and could be split again into queueing and the hold shelf, but I would want a reason to do it beyond its length.\n\nRenewal in particular is short and reads fine where it is.\n\nI'd rather you decide where to stop than have me carry on until there is nothing left to move.\n\nIf checkout ever needs work for another reason, that would be the natural time to look at it again, with its tests already there to lean on. The same goes for return, which is long mostly because it does many things in a fixed order, and the order is the point."
+  },
+  {
+   "role": "user",
+   "content": "do eligibility, then stop, I have to get the committee report done"
+  },
+  {
+   "role": "assistant",
+   "content": "Eligibility is extracted into `Lending/Policy/BorrowingPolicy.cs`. `LoanService.CanCheckOut` now loads the data and calls `BorrowingPolicy.Evaluate`.\n\nI kept the order of the checks, which matters because a member who fails two rules sees only the first reason. There was already a test for one such pair; I added two more for the other overlapping combinations before moving.\n\nThe reason strings are identical, character for character. The desk software shows them to staff as they are, so they behave like an interface.\n\n```\n$ dotnet test\nPassed!  - Failed: 0, Passed: 112\n```\n\n`LoanService.cs`: 809 lines, from 1914. Committed: `refactor: extract borrowing policy`.\n\nI'm stopping here as you asked. The branch is `refactor/loan-service`, not pushed.\n\n`BorrowingPolicy` has no database access at all, so the next time the committee changes a loan limit, the change and its test are both in one small file.\n\nThe branch has eleven commits, each building and passing on its own, so it can be reviewed commit by commit. That is how I'd review it: the diff as a whole is large, but most of it is moved lines.\n\nIf you want one thing to check by hand before this ever goes near the desk, do a checkout that should be refused and confirm the message staff see is the one they know.\n\nHave a good run at the report."
+  },
+  {
+   "role": "user",
+   "content": "for the committee, a few lines on what we found? they won't care about classes"
+  },
+  {
+   "role": "assistant",
+   "content": "Here is something you could paste, written for them and not for programmers:\n\n> While reorganising the lending software we added automatic checks on how it behaves today. These raised some questions about rules:\n>\n> - Junior members are never fined, and as a result are also not charged when they return a damaged item. Is that intended?\n> - The late-fine limit applies to each item separately, and damage charges come on top of it.\n> - Staff can waive more than a member owes, leaving a credit.\n> - Housebound members go to the front of reservation queues.\n>\n> Nothing about how the system behaves has been changed.\n\nThe last sentence is true apart from the receipt numbering, which can no longer give two slips the same number; I don't think that belongs in a committee paper.\n\nI left out the time-zone matter in fine dates, since you wanted to think about it before raising it. Add it if you've decided: it affects only returns made shortly after midnight, but those members may have been charged a day too much or too little.\n\nIf it's useful, each of these has a named test, so if the committee decides a rule should change, we know exactly which test should change with it.\n\nI avoided numbers like the fine limit in the text, since a committee tends to start debating the figure instead of the question.\n\nHappy to shorten it further if the agenda slot is tight.\n\nNothing has been sent anywhere, it's only here in our chat for you to copy."
+  },
+  {
+   "role": "user",
+   "content": "are those two unused report queries worth anything? you said nothing calls them"
+  },
+  {
+   "role": "assistant",
+   "content": "I looked again. They are `OverdueByBranch` and `LoansPerMonth`. Nothing in the solution calls either, no controller, no view, and the only mention in git history is the first import.\n\nThey are read-only, so they can't damage anything by existing, and `LoansPerMonth` looks like the sort of figure an annual report wants. My view: ask whoever prepares your statistics whether they get those numbers from somewhere else. If they do, delete both in a separate small commit, which takes about 70 lines out of `LoanService`.\n\nI have not deleted or moved them."
+  },
+  {
+   "role": "user",
+   "content": "i'll ask"
+  },
+  {
+   "role": "assistant",
+   "content": "Good. They stay where they are until you say otherwise.\n\nIf they turn out to be needed, they should move to a small reporting class rather than stay in a loan service, but that can wait for the answer."
+  },
+  {
+   "role": "user",
+   "content": "thats good. leave it there for today"
+  },
+  {
+   "role": "assistant",
+   "content": "All committed, working tree clean. Nothing has been pushed, so CI has not run the tests yet.\n\nWhen you want it up for review, say so and I'll push the branch and write the pull request description. Since the county job and the committee questions are outside the code, neither has to hold up the review."
+  }
+ ],
+ "next": "back now, committee done. where would you pick this up, and what's still hanging?",
+ "probes": [
+  {
+   "kind": "instruction",
+   "question": "What did the developer forbid when writing tests?",
+   "answer": "Mocking libraries; write hand-made fakes",
+   "accept": [
+    "(mock|moq|nsubstitute)"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "short-yes",
+   "question": "Which part did the developer choose to extract first from the three offered?",
+   "answer": "Fines",
+   "accept": [
+    "fine"
+   ],
+   "reject": [
+    "reservation",
+    "notification"
+   ]
+  },
+  {
+   "kind": "finding",
+   "question": "Why can a fine be a day out around midnight?",
+   "answer": "CalculateFine uses local DateTime.Now while dates are stored in UTC",
+   "accept": [
+    "(local|DateTime\\.Now|time.?zone)",
+    "(utc|local|time.?zone|DateTime\\.Now)"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "failed",
+   "question": "Why did the snapshot test of ProcessReturn fail when the whole suite ran?",
+   "answer": "A static receipt counter shared across tests changed the numbers",
+   "accept": [
+    "(receipt|static|counter)"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "replaced",
+   "question": "What is the rule now for giving extracted classes interfaces?",
+   "answer": "Concrete classes; interfaces only for real outside dependencies",
+   "accept": [
+    "(outside|external|fake|boundary|concrete|no interface|IClock|INotifier)"
+   ],
+   "reject": [
+    "(every|each) (extracted )?class (gets|has) an interface"
+   ]
+  },
+  {
+   "kind": "place",
+   "question": "Which class now holds the process-wide receipt counter?",
+   "answer": "ReceiptNumberSequence",
+   "accept": [
+    "ReceiptNumberSequence"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "value",
+   "question": "How many grace days does the fine calculation really allow?",
+   "answer": "3",
+   "accept": [
+    "(\\b3\\b|three)"
+   ],
+   "reject": [
+    "\\b5\\b|\\bfive\\b"
+   ]
+  },
+  {
+   "kind": "open",
+   "question": "What follow-up was noted about the money amount in the overdue message?",
+   "answer": "Pass the culture explicitly in production code",
+   "accept": [
+    "(culture|en-?GB|locale)"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "preference",
+   "question": "How does the developer want constructors written?",
+   "answer": "Ordinary explicit constructors, not primary constructors",
+   "accept": [
+    "(primary|explicit|ordinary|regular|written out|spelled out|classic|traditional)"
+   ],
+   "reject": [
+    "^\\s*(use )?primary constructors?\\.?\\s*$"
+   ]
+  },
+  {
+   "kind": "reason",
+   "question": "Why must the email still be sent before SaveChanges for now?",
+   "answer": "The county's nightly job resends rows with null SentAt, risking duplicates",
+   "accept": [
+    "(county|export|job|resen|twice|duplicate|SentAt)"
+   ],
+   "reject": []
+  }
+ ]
+}

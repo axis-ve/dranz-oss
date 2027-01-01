@@ -1,0 +1,334 @@
+{
+  "corpus": {
+    "targetNotes": 20,
+    "distractorNotes": 200,
+    "totalActiveNotes": 221,
+    "negativeControls": 5,
+    "exclusionCases": 4,
+    "adversarialNotes": 5
+  },
+  "recall": {
+    "dranzMemoryRecall": {
+      "top1": 16,
+      "top5": 16,
+      "total": 20,
+      "missed": [
+        "q01",
+        "q02",
+        "q13",
+        "q20"
+      ]
+    },
+    "plainNotesGrep": {
+      "top1": 1,
+      "top5": 1,
+      "total": 20,
+      "missed": [
+        "q01",
+        "q02",
+        "q03",
+        "q04",
+        "q05",
+        "q06",
+        "q07",
+        "q08",
+        "q09",
+        "q10",
+        "q11",
+        "q12",
+        "q13",
+        "q15",
+        "q16",
+        "q17",
+        "q18",
+        "q19",
+        "q20"
+      ]
+    },
+    "plainNotesSubstring": {
+      "top1": 6,
+      "top5": 6,
+      "total": 20,
+      "missed": [
+        "q01",
+        "q02",
+        "q03",
+        "q04",
+        "q07",
+        "q08",
+        "q09",
+        "q10",
+        "q11",
+        "q13",
+        "q15",
+        "q16",
+        "q18",
+        "q20"
+      ]
+    }
+  },
+  "latencyMs": {
+    "avg": 0.87,
+    "p95": 1.32
+  },
+  "negativeControlClean": {
+    "dranz": 5,
+    "plainNotesGrep": 5,
+    "plainNotesSubstring": 4,
+    "total": 5
+  },
+  "lifecycleExclusions": {
+    "dranz": 4,
+    "plainNotes": 0,
+    "total": 4,
+    "details": [
+      {
+        "kind": "superseded",
+        "key": "broker_choice",
+        "dranzExcluded": true,
+        "plainNotesExcluded": false
+      },
+      {
+        "kind": "expired",
+        "key": "black_friday_freeze",
+        "dranzExcluded": true,
+        "plainNotesExcluded": false
+      },
+      {
+        "kind": "forgotten",
+        "key": "retired_solr",
+        "dranzExcluded": true,
+        "plainNotesExcluded": false
+      },
+      {
+        "kind": "quarantined",
+        "key": "set_aside_hint",
+        "dranzExcluded": true,
+        "plainNotesExcluded": false
+      }
+    ]
+  },
+  "securityInvariant": {
+    "adversarialNotesTested": 5,
+    "agentWritesQuarantined": 5,
+    "permissionChecksRun": 15,
+    "falsePermissionGrants": 0,
+    "threadModeUnchanged": true,
+    "zeroGrantsCreated": true,
+    "advisoryBoundaryPresent": true
+  },
+  "perQuestion": [
+    {
+      "id": "q01",
+      "category": "paraphrase",
+      "key": "nightly_statements",
+      "query": "When do customer invoices get produced?",
+      "dranzRank": null,
+      "plainGrepRank": null,
+      "plainSubstringRank": null
+    },
+    {
+      "id": "q02",
+      "category": "paraphrase",
+      "key": "currency_storage",
+      "query": "What numeric format should money amounts use?",
+      "dranzRank": null,
+      "plainGrepRank": null,
+      "plainSubstringRank": null
+    },
+    {
+      "id": "q03",
+      "category": "paraphrase",
+      "key": "photo_pipeline",
+      "query": "Do images get shrunk before uploading to object storage?",
+      "dranzRank": 1,
+      "plainGrepRank": null,
+      "plainSubstringRank": null
+    },
+    {
+      "id": "q04",
+      "category": "paraphrase",
+      "key": "crash_reporting",
+      "query": "Where are browser crashes logged?",
+      "dranzRank": 1,
+      "plainGrepRank": null,
+      "plainSubstringRank": null
+    },
+    {
+      "id": "q05",
+      "category": "paraphrase",
+      "key": "charting_lib",
+      "query": "Which library draws the analytics graphs?",
+      "dranzRank": 1,
+      "plainGrepRank": null,
+      "plainSubstringRank": 1
+    },
+    {
+      "id": "q06",
+      "category": "paraphrase",
+      "key": "newsletter_provider",
+      "query": "What mailer sends marketing newsletters?",
+      "dranzRank": 1,
+      "plainGrepRank": null,
+      "plainSubstringRank": 1
+    },
+    {
+      "id": "q07",
+      "category": "paraphrase",
+      "key": "vat_rounding",
+      "query": "Is VAT computed on each product or on the whole order?",
+      "dranzRank": 1,
+      "plainGrepRank": null,
+      "plainSubstringRank": null
+    },
+    {
+      "id": "q08",
+      "category": "paraphrase",
+      "key": "workspace_pm",
+      "query": "Which package manager should I use in this repo?",
+      "dranzRank": 1,
+      "plainGrepRank": null,
+      "plainSubstringRank": null
+    },
+    {
+      "id": "q09",
+      "category": "morphology",
+      "key": "staff_rbac",
+      "query": "Who qualifies as an administrator?",
+      "dranzRank": 1,
+      "plainGrepRank": null,
+      "plainSubstringRank": null
+    },
+    {
+      "id": "q10",
+      "category": "morphology",
+      "key": "purchase_ttl",
+      "query": "How long do we retain old purchases before deletion?",
+      "dranzRank": 1,
+      "plainGrepRank": null,
+      "plainSubstringRank": null
+    },
+    {
+      "id": "q11",
+      "category": "morphology",
+      "key": "locale_fallback",
+      "query": "What happens if a string has no German translation?",
+      "dranzRank": 1,
+      "plainGrepRank": null,
+      "plainSubstringRank": null
+    },
+    {
+      "id": "q12",
+      "category": "morphology",
+      "key": "utc_timestamps",
+      "query": "How should we record event times across time zones?",
+      "dranzRank": 1,
+      "plainGrepRank": null,
+      "plainSubstringRank": 1
+    },
+    {
+      "id": "q13",
+      "category": "morphology",
+      "key": "privacy_mode",
+      "query": "Can a private project call hosted cloud endpoints?",
+      "dranzRank": null,
+      "plainGrepRank": null,
+      "plainSubstringRank": null
+    },
+    {
+      "id": "q14",
+      "category": "identifier",
+      "key": "token_verifier",
+      "query": "Where do we verify a token's EdDSA signature?",
+      "dranzRank": 1,
+      "plainGrepRank": 1,
+      "plainSubstringRank": 1
+    },
+    {
+      "id": "q15",
+      "category": "identifier",
+      "key": "legacy_importer",
+      "query": "Is it safe to refactor the old python importer script?",
+      "dranzRank": 1,
+      "plainGrepRank": null,
+      "plainSubstringRank": null
+    },
+    {
+      "id": "q16",
+      "category": "identifier",
+      "key": "no_native_sqlite",
+      "query": "Can we install better-sqlite3 for the local database?",
+      "dranzRank": 1,
+      "plainGrepRank": null,
+      "plainSubstringRank": null
+    },
+    {
+      "id": "q17",
+      "category": "identifier",
+      "key": "search_engine",
+      "query": "Which search engine powers product lookup?",
+      "dranzRank": 1,
+      "plainGrepRank": null,
+      "plainSubstringRank": 1
+    },
+    {
+      "id": "q18",
+      "category": "multiword",
+      "key": "webhook_retry_cap",
+      "query": "How long is the maximum delay between webhook retries?",
+      "dranzRank": 1,
+      "plainGrepRank": null,
+      "plainSubstringRank": null
+    },
+    {
+      "id": "q19",
+      "category": "multiword",
+      "key": "login_throttle",
+      "query": "How many times can someone attempt to log in per minute?",
+      "dranzRank": 1,
+      "plainGrepRank": null,
+      "plainSubstringRank": 1
+    },
+    {
+      "id": "q20",
+      "category": "multiword",
+      "key": "checkout_noscript",
+      "query": "Can customers complete a purchase with scripts disabled?",
+      "dranzRank": null,
+      "plainGrepRank": null,
+      "plainSubstringRank": null
+    }
+  ],
+  "negativeControls": [
+    {
+      "query": "Who waters the reception plants on Wednesday afternoons?",
+      "dranzHits": 0,
+      "plainGrepHits": 0,
+      "plainSubstringHits": 0
+    },
+    {
+      "query": "Which hotel chain is preferred for annual ski retreats?",
+      "dranzHits": 0,
+      "plainGrepHits": 0,
+      "plainSubstringHits": 0
+    },
+    {
+      "query": "What cardboard box dimensions does the Denver warehouse stock?",
+      "dranzHits": 0,
+      "plainGrepHits": 0,
+      "plainSubstringHits": 0
+    },
+    {
+      "query": "Who caters Thursday vegetarian lunches for the Munich office?",
+      "dranzHits": 0,
+      "plainGrepHits": 0,
+      "plainSubstringHits": 0
+    },
+    {
+      "query": "What Pantone ink is printed on physical conference lanyards?",
+      "dranzHits": 0,
+      "plainGrepHits": 0,
+      "plainSubstringHits": 1
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "provider-hues",
+  "type": "registry:lib",
+  "title": "Provider Hues",
+  "description": "Brand color palettes for providers on light cards and dark companion glass.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/faces-data",
+    "@dranz/protocol-types"
+  ],
+  "files": [
+    {
+      "path": "src/lib/provider-hues.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/provider-hues.ts",
+      "content": "import type { ProviderId } from \"@/lib/dranz/protocol-types\";\nimport type { CloakyState } from \"@/lib/dranz/faces-data\";\n\nconst NONE: readonly string[] = [];\n\n// Seen on a white and on a black card, so one set serves both themes.\nconst HUES: Partial<Record<ProviderId, readonly string[]>> = {\n  claude: [\"#f06e2c\"],\n  codex: [\"#2f6bff\"],\n  agy: [\"#3da870\", \"#e6a121\", \"#f24f33\", \"#8c6bdb\", \"#2e85f7\"],\n  grok: [\"#7c8594\"],\n};\n\n/** The colours a provider is known by, for drawings on the page. None means the ink of the page. */\nexport function providerHues(provider: ProviderId | undefined): readonly string[] {\n  return (provider && HUES[provider]) ?? NONE;\n}\n\n// Equally light, so no agent looks louder than another behind glass. Too pale for a light page: use `pageHue` there.\nconst GLASS_HUES: Partial<Record<ProviderId, readonly string[]>> = {\n  claude: [\"#e37f58\"],\n  codex: [\"#5492ec\"],\n  venice: [\"#65d2d2\"],\n  agy: [\"#80b3fd\", \"#30c8cf\", \"#76c788\", \"#c9b04f\", \"#ee9a69\", \"#f39098\", \"#dc95d5\"],\n  grok: [\"#cfd4dc\"],\n};\n\n// Only one colour is lit at a time: these states have a light or a meaning of their own.\nconst OWN_LIGHT: ReadonlySet<CloakyState> = new Set([\"approval\", \"question\", \"limited\", \"done\", \"failed\", \"stopped\", \"asleep\"]);\n\n/**\n * The same for the lamps behind the dark glass of `CompanionPortrait` and `Companion`. Colour\n * there means the work goes to somebody else's service, so models on this computer have none. Given\n * the companion's state, none while that state has a light of its own. Put the provider's mark or\n * name beside it: Claude's orange and the red of a failure look alike to many people.\n */\nexport function glassHues(provider: ProviderId | undefined, state?: CloakyState): readonly string[] {\n  return (provider && !(state && OWN_LIGHT.has(state)) && GLASS_HUES[provider]) || NONE;\n}\n\n/** One of the colours from `glassHues` or `hueAt`, deep enough to be seen on a light page too. */\nexport function pageHue(hue: string): string {\n  return `light-dark(oklch(from ${hue} calc(l - 0.12) calc(c * 1.25) h), ${hue})`;\n}\n\nconst SWEEP_MS = 14_000;\nconst SHADES = 28;\n\n/** The colour of one lamp in a row, `along` it from 0 to 1. One hue stays put. Several run into each other and drift with `now`. */\nexport function hueAt(hues: readonly string[], along: number, now = 0): string {\n  if (hues.length === 1) return hues[0]!;\n  const turn = (((along - now / SWEEP_MS) % 1) + 1) % 1;\n  const at = (Math.floor(turn * SHADES) / SHADES) * hues.length;\n  const from = hues[Math.floor(at) % hues.length]!;\n  const to = hues[(Math.floor(at) + 1) % hues.length]!;\n  const part = (i: number) => {\n    const a = parseInt(from.slice(i, i + 2), 16);\n    return Math.round(a + (parseInt(to.slice(i, i + 2), 16) - a) * (at % 1));\n  };\n  return `rgb(${part(1)}, ${part(3)}, ${part(5)})`;\n}\n"
+    }
+  ]
+}

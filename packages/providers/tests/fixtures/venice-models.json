@@ -1,0 +1,227 @@
+{
+ "data": [
+  {
+   "context_length": 1000000,
+   "created": 1780358400,
+   "id": "qwen-plus",
+   "model_spec": {
+    "pricing": {
+     "input": {
+      "usd": 0.5,
+      "diem": 0.5
+     },
+     "cache_input": {
+      "usd": 0.05,
+      "diem": 0.05
+     },
+     "cache_write": {
+      "usd": 0.625,
+      "diem": 0.625
+     },
+     "output": {
+      "usd": 2,
+      "diem": 2
+     },
+     "extended": {
+      "context_token_threshold": 256000,
+      "input": {
+       "usd": 1.5,
+       "diem": 1.5
+      },
+      "output": {
+       "usd": 6,
+       "diem": 6
+      },
+      "cache_input": {
+       "usd": 0.15,
+       "diem": 0.15
+      },
+      "cache_write": {
+       "usd": 1.875,
+       "diem": 1.875
+      }
+     }
+    },
+    "availableContextTokens": 1000000,
+    "capabilities": {
+     "supportsFunctionCalling": true,
+     "supportsReasoning": true,
+     "supportsVision": true
+    },
+    "description": "Qwen Plus is a reasoning model from Alibaba with strong performance across coding, reasoning, and general knowledge tasks. Features mixed reasoning, function calling, and multimodal input support.",
+    "name": "Qwen Plus",
+    "offline": false,
+    "traits": []
+   },
+   "object": "model",
+   "owned_by": "venice.ai",
+   "type": "text"
+  },
+  {
+   "context_length": 198000,
+   "created": 1764979200,
+   "id": "claude-opus-4-5",
+   "model_spec": {
+    "pricing": {
+     "input": {
+      "usd": 5,
+      "diem": 5
+     },
+     "cache_input": {
+      "usd": 0.5,
+      "diem": 0.5
+     },
+     "cache_write": {
+      "usd": 6.25,
+      "diem": 6.25
+     },
+     "cache_write_1h": {
+      "usd": 10,
+      "diem": 10
+     },
+     "output": {
+      "usd": 25,
+      "diem": 25
+     }
+    },
+    "availableContextTokens": 198000,
+    "capabilities": {
+     "supportsFunctionCalling": true,
+     "supportsReasoning": true,
+     "supportsVision": true
+    },
+    "deprecation": {
+     "autoRemap": true,
+     "date": "2027-01-22T00:00:00.000Z",
+     "removesAt": "2027-01-22T00:00:00.000Z",
+     "replacementModelId": "claude-opus-4-6"
+    },
+    "description": "Claude Opus 4.5 is Anthropic's frontier reasoning model optimized for complex software engineering, agentic workflows, and long-horizon computer use. It offers strong multimodal capabilities, competitive performance across real-world coding and reasoning benchmarks, and improved robustness to prompt injection.",
+    "name": "Claude Opus 4.5",
+    "offline": false,
+    "traits": []
+   },
+   "object": "model",
+   "owned_by": "venice.ai",
+   "type": "text"
+  },
+  {
+   "context_length": 1000000,
+   "created": 1798156800,
+   "id": "kimi-flash",
+   "model_spec": {
+    "pricing": {
+     "input": {
+      "usd": 0.3,
+      "diem": 0.3
+     },
+     "cache_input": {
+      "usd": 0.006,
+      "diem": 0.006
+     },
+     "output": {
+      "usd": 1.2,
+      "diem": 1.2
+     }
+    },
+    "availableContextTokens": 1000000,
+    "capabilities": {
+     "supportsFunctionCalling": true,
+     "supportsReasoning": true,
+     "reasoningEffortOptions": [
+      "low",
+      "medium",
+      "high",
+      "max"
+     ],
+     "defaultReasoningEffort": "max",
+     "supportsVision": true
+    },
+    "description": "Kimi Flash is a fast multimodal reasoning model from Moonshot AI, with a 1M-token context window, image and video input, and always-on thinking. It is suited for coding, tool use, and agentic workflows.",
+    "name": "Kimi Flash",
+    "offline": false,
+    "traits": []
+   },
+   "object": "model",
+   "owned_by": "venice.ai",
+   "type": "text"
+  },
+  {
+   "context_length": 1000000,
+   "created": 1793059200,
+   "id": "deepseek-chat-uncensored",
+   "model_spec": {
+    "pricing": {
+     "input": {
+      "usd": 0.165,
+      "diem": 0.165
+     },
+     "cache_input": {
+      "usd": 0.004125,
+      "diem": 0.004125
+     },
+     "output": {
+      "usd": 0.66,
+      "diem": 0.66
+     }
+    },
+    "availableContextTokens": 1000000,
+    "capabilities": {
+     "supportsFunctionCalling": true,
+     "supportsReasoning": true,
+     "reasoningEffortOptions": [
+      "none",
+      "low",
+      "high",
+      "max"
+     ],
+     "defaultReasoningEffort": "high",
+     "supportsVision": true
+    },
+    "description": "DeepSeek Chat Uncensored is a multimodal Mixture-of-Experts model with a 1M-token context window. It natively processes images and text, with strong reasoning, coding, and agentic performance.",
+    "name": "DeepSeek Chat Uncensored",
+    "offline": false,
+    "traits": [
+     "app_default",
+     "default",
+     "function_calling_default"
+    ]
+   },
+   "object": "model",
+   "owned_by": "venice.ai",
+   "type": "text"
+  },
+  {
+   "context_length": 128000,
+   "created": 1743897600,
+   "id": "llama-3.3-70b",
+   "model_spec": {
+    "pricing": {
+     "input": {
+      "usd": 0.7,
+      "diem": 0.7
+     },
+     "output": {
+      "usd": 2.8,
+      "diem": 2.8
+     }
+    },
+    "availableContextTokens": 128000,
+    "capabilities": {
+     "supportsFunctionCalling": true,
+     "supportsReasoning": false,
+     "supportsVision": false
+    },
+    "description": "Llama 3.3 70B is Meta's instruction-tuned 70-billion-parameter Llama model, which Meta reports performs close to its much larger Llama 3.1 405B on many tasks. It supports text input and output with a 128K-token context window, for chat, writing and code.",
+    "name": "Llama 3.3 70B",
+    "offline": false,
+    "traits": []
+   },
+   "object": "model",
+   "owned_by": "venice.ai",
+   "type": "text"
+  }
+ ],
+ "object": "list",
+ "type": "text"
+}

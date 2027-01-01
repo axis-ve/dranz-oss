@@ -1,0 +1,24 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "toaster",
+  "type": "registry:ui",
+  "title": "Toaster",
+  "description": "Toast notifications: toast(\"Saved\") anywhere, on Sonner.",
+  "dependencies": [
+    "sonner@^2.0.3"
+  ],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn",
+    "@dranz/lamp",
+    "@dranz/sign"
+  ],
+  "files": [
+    {
+      "path": "src/components/Toaster.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/toaster.tsx",
+      "content": "\"use client\";\n\nimport type { ComponentProps } from \"react\";\nimport { Toaster as SonnerToaster, toast } from \"sonner\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { Lamp } from \"@/components/ui/dranz/lamp\";\nimport { Sign } from \"@/components/ui/dranz/sign\";\n\nexport { toast };\n\nexport interface ToasterProps extends ComponentProps<typeof SonnerToaster> {\n  /** \"top-bar\" is for a page in an `AppShell`: it uses the empty run of the bar, or floats just under it. */\n  placement?: \"corner\" | \"top-bar\";\n}\n\nconst TOP_BAR = cn(\n  \"top-13! right-4! left-4! w-auto!\",\n  \"sm:right-6! sm:left-20! lg:left-58!\",\n  \"xl:top-[5px]! xl:right-60! xl:left-auto! xl:w-[min(560px,calc(100vw-880px))]!\",\n  // Clear of an open dialog.\n  \"[body:has([data-slot=dialog])_&]:top-2!\",\n);\n\n/**\n * Short messages about something that just happened, one at a time. Put it once in your app and\n * call `toast()` from anywhere. The title is one line; the description wraps.\n */\nexport function Toaster({ placement = \"corner\", className, toastOptions, ...rest }: ToasterProps) {\n  const bar = placement === \"top-bar\";\n  return (\n    <SonnerToaster\n      position=\"top-right\"\n      visibleToasts={1}\n      className={cn(\"font-sans!\", bar && TOP_BAR, className)}\n      icons={{\n        success: <Sign name=\"tick\" />,\n        error: <Lamp mode=\"hollow\" tone=\"stop\" />,\n        warning: <Lamp mode=\"hollow\" tone=\"wait\" />,\n        info: <Lamp mode=\"on\" />,\n        close: <Sign name=\"close\" />,\n      }}\n      toastOptions={{\n        unstyled: true,\n        ...toastOptions,\n        classNames: {\n          toast: cn(\n            // In a desktop app it can lie on the bar that moves the window, which would take every press on it.\n            \"[-webkit-app-region:no-drag] flex w-full! max-w-full items-start gap-2 rounded-lg border border-border bg-popover shadow-(--lift) px-3 py-2 text-sm leading-5 text-popover-foreground\",\n            bar && \"sm:w-fit! sm:max-xl:left-0! xl:right-0!\",\n          ),\n          icon: \"grid h-5 w-4 shrink-0 place-items-center\",\n          content: \"min-w-0 flex-1 wrap-break-word\",\n          title:\n            \"truncate font-medium [[data-sonner-toast]:is(:hover,:focus,:focus-within)_&]:whitespace-normal\",\n          description: \"text-muted-foreground\",\n          actionButton: \"order-last h-5 shrink-0 cursor-pointer font-medium underline underline-offset-4\",\n          cancelButton: \"order-last h-5 shrink-0 cursor-pointer text-muted-foreground hover:text-foreground\",\n          closeButton:\n            \"order-last grid h-5 w-4 shrink-0 cursor-pointer place-items-center border-0! bg-transparent! text-muted-foreground! hover:text-foreground!\",\n          ...toastOptions?.classNames,\n        },\n      }}\n      {...rest}\n    />\n  );\n}\n"
+    }
+  ]
+}

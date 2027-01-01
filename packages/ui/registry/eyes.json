@@ -1,0 +1,21 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "eyes",
+  "type": "registry:ui",
+  "title": "Eyes",
+  "description": "Two pixel eyes that show the state of an agent.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn",
+    "@dranz/faces-data"
+  ],
+  "files": [
+    {
+      "path": "src/components/Eyes.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/eyes.tsx",
+      "content": "\"use client\";\n\nimport { useEffect, useState, type ComponentProps } from \"react\";\nimport { faceForState, gridToSvgPath, STATE_BEST, STATE_TONE, type CloakyState } from \"@/lib/dranz/faces-data\";\nimport { cn } from \"@/lib/dranz/cn\";\n\nexport interface EyesProps extends Omit<ComponentProps<\"span\">, \"children\"> {\n  state: CloakyState;\n  /** Moves. It stays still for people who ask for less motion. */\n  live?: boolean;\n  /** Overrides the colour the state brings. */\n  tone?: \"wait\" | \"ok\" | \"stop\";\n}\n\nconst TONE_CLASS = { wait: \"text-wait\", ok: \"text-ok\", stop: \"text-stop\" } as const;\n\n/**\n * Compact 28x14 (2px a cell) pixel eyes for any of Cloaky's 18 states.\n * Without a tone they take the text colour around them, so they hold on glass and on paper.\n * Steps at 8fps when `live` is true and reduced motion is off.\n */\nexport function Eyes({ state, live = false, tone, className, ...rest }: EyesProps) {\n  const [t, setT] = useState(() => STATE_BEST[state] ?? 0.5);\n\n  useEffect(() => {\n    setT(STATE_BEST[state] ?? 0.5);\n    if (!live) return;\n    if (typeof window === \"undefined\") return;\n    const still = window.matchMedia(\"(prefers-reduced-motion: reduce)\");\n    if (still.matches) return;\n    const id = window.setInterval(() => {\n      if (!document.hidden) setT((performance.now() / 1000) % 6);\n    }, 125);\n    return () => window.clearInterval(id);\n  }, [state, live]);\n\n  const { eyes, x = 0, y = 0 } = faceForState(state, t);\n  const combined = Array.from({ length: 7 }, (_, i) =>\n    `${(eyes[0][i] ?? \"\").padEnd(5, \".\")}....${(eyes[1][i] ?? \"\").padEnd(5, \".\")}`,\n  );\n  const resolvedTone = tone ?? STATE_TONE[state];\n\n  return (\n    <span\n      className={cn(\n        \"inline-block h-3.5 w-7 shrink-0 leading-none\",\n        resolvedTone && TONE_CLASS[resolvedTone],\n        className,\n      )}\n      data-slot=\"eyes\"\n      data-tone={resolvedTone}\n      aria-hidden=\"true\"\n      {...rest}\n    >\n      <svg\n        className=\"block overflow-visible fill-current [shape-rendering:crispEdges]\"\n        width=\"28\"\n        height=\"14\"\n        viewBox=\"0 0 14 7\"\n      >\n        <path fillOpacity={1} d={gridToSvgPath(combined, \"#\", x, y)} />\n        <path fillOpacity={0.5} d={gridToSvgPath(combined, \"o\", x, y)} />\n        <path fillOpacity={0.28} d={gridToSvgPath(combined, \"-\", x, y)} />\n      </svg>\n    </span>\n  );\n}\n"
+    }
+  ]
+}

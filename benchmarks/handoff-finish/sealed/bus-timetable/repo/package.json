@@ -1,0 +1,11 @@
+{
+  "name": "village-bus",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node bin/server.js",
+    "test": "node --test"
+  }
+}

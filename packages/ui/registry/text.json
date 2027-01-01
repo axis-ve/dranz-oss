@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "text",
+  "type": "registry:ui",
+  "title": "Text",
+  "description": "Truncate cuts long text at the end with an ellipsis. PathText cuts a path in the middle and keeps the file name.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn"
+  ],
+  "files": [
+    {
+      "path": "src/components/Text.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/text.tsx",
+      "content": "\"use client\";\n\nimport { Fragment, type ComponentProps, type MouseEvent } from \"react\";\nimport { cn } from \"@/lib/dranz/cn\";\n\n/** Offers the full text on hover, but only when some of it is actually hidden. A title you gave it stays as it is. */\nfunction titleWhenCut(full: string, given?: string) {\n  if (given !== undefined) return undefined;\n  return (e: MouseEvent<HTMLElement>) => {\n    const el = e.currentTarget;\n    const cut = [el, ...el.querySelectorAll<HTMLElement>(\"*\")].some((n) => n.scrollWidth > n.clientWidth + 1);\n    if (cut) el.title = full;\n    else el.removeAttribute(\"title\");\n  };\n}\n\nexport interface TruncateProps extends Omit<ComponentProps<\"span\">, \"children\"> {\n  children: string;\n}\n\n/**\n * One line, cut at the end. For anything in a row, a label or a control: names, models, branches,\n * titles. The parent must be able to shrink (`min-w-0`).\n */\nexport function Truncate({ children, className, ...rest }: TruncateProps) {\n  return (\n    <span className={cn(\"block min-w-0 truncate\", className)} onMouseEnter={titleWhenCut(children, rest.title)} {...rest}>\n      {children}\n    </span>\n  );\n}\n\nexport interface PathTextProps extends Omit<ComponentProps<\"span\">, \"children\"> {\n  path: string;\n}\n\n/**\n * One line, cut in the middle so the file name stays readable: `src/comp…/ModelPicker.tsx`.\n * For paths and addresses. Set in the interface font, not mono.\n */\nexport function PathText({ path, className, ...rest }: PathTextProps) {\n  const at = path.replace(/\\/+$/, \"\").lastIndexOf(\"/\");\n  const head = at > 0 ? path.slice(0, at) : \"\";\n  const tail = at > 0 ? path.slice(at) : path;\n  return (\n    <span className={cn(\"flex min-w-0\", className)} onMouseEnter={titleWhenCut(path, rest.title)} {...rest}>\n      {head ? <span className=\"min-w-0 truncate\">{head}</span> : null}\n      <span className=\"max-w-full shrink-0 truncate\">{tail}</span>\n    </span>\n  );\n}\n\nexport interface FactsProps extends Omit<ComponentProps<\"span\">, \"children\"> {\n  items: string[];\n}\n\n/**\n * Short facts with a dot between them, over as many lines as they need. A line breaks between two\n * facts, and no line starts or ends with a dot. For one line that is cut, use `Truncate`.\n */\nexport function Facts({ items, className, ...rest }: FactsProps) {\n  return (\n    // Each fact brings the dot before it. At the start of a line that dot is outside the box.\n    // The space between two facts is a quarter em, so the dot's own box is that much narrower and it sits in the middle.\n    <span className={cn(\"block min-w-0 overflow-x-clip\", className)} {...rest}>\n      <span className=\"-ml-2 block\">\n        {items.map((item, i) => (\n          <Fragment key={i}>\n            {i > 0 ? \" \" : null}\n            <span data-dot=\"·\" className=\"relative inline-block max-w-full pl-2 before:absolute before:left-0 before:w-[calc(0.5rem-0.25em)] before:text-center before:content-[attr(data-dot)]\">{item}</span>\n          </Fragment>\n        ))}\n      </span>\n    </span>\n  );\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "sign",
+  "type": "registry:ui",
+  "title": "Sign",
+  "description": "Icons, 16 pixels, drawn in pixels. Some of them move.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn",
+    "@dranz/signs-data"
+  ],
+  "files": [
+    {
+      "path": "src/components/Sign.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/sign.tsx",
+      "content": "import type { ComponentProps, CSSProperties } from \"react\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { ANSWER_MOVES, cellsToSvgPath, HAND_MOVES, signRows, WHILE_MOVES, type SignName } from \"@/lib/dranz/signs-data\";\n\nexport type { SignName };\n\nexport interface SignProps extends Omit<ComponentProps<\"span\">, \"children\"> {\n  name: SignName;\n  /** Keep moving, for work in progress. */\n  live?: boolean;\n  /** Move once and stay, as an answer to a press: the tick after \"Copy\". */\n  answer?: boolean;\n}\n\nconst MOTION = {\n  hand: \"motion-safe:in-[:is(a,button,summary,[role^=menuitem],[role=option]):is(:hover,:focus-visible)]:animate-[lit-film_var(--pace)_var(--steps)]\",\n  while: \"motion-safe:animate-[lit-film_var(--pace)_var(--steps)_infinite]\",\n  // It ends on its last frame, and its first one can be blank, so without motion only the last shows.\n  answer: \"motion-safe:animate-[lit-film_var(--pace)_var(--steps)_both] motion-reduce:translate-x-(--to)\",\n};\n\n/**\n * A 16px pixel icon. Every one of them moves, in steps: when its button is pointed at or focused, while `live`, or\n * once when it is an `answer`. Decoration only: put the meaning in the text or the `aria-label` beside it.\n */\nexport function Sign({ name, live = false, answer = false, className, ...rest }: SignProps) {\n  const kind = answer && ANSWER_MOVES[name] ? \"answer\" : live ? \"while\" : \"hand\";\n  const move = (kind === \"answer\" && ANSWER_MOVES[name]) || (kind === \"while\" && WHILE_MOVES[name]) || HAND_MOVES[name];\n  const base = signRows(name);\n  const frames = move.strip(base);\n  const last = frames.length - 1;\n\n  return (\n    <span\n      data-slot=\"sign\"\n      data-sign={name}\n      aria-hidden=\"true\"\n      className={cn(\"inline-block size-4 shrink-0 overflow-hidden leading-none\", className)}\n      {...rest}\n    >\n      <svg\n        className={cn(\"block h-full max-w-none fill-current [shape-rendering:crispEdges]\", MOTION[kind])}\n        viewBox={`0 0 ${frames.length * 16} 16`}\n        style={\n          {\n            width: `${frames.length * 100}%`,\n            \"--to\": `${((-100 * last) / frames.length).toFixed(4)}%`,\n            \"--pace\": `${last * move.ms}ms`,\n            \"--steps\": `steps(${last})`,\n          } as CSSProperties\n        }\n      >\n        <path d={frames.map((frame, i) => cellsToSvgPath(frame, i)).join(\"\")} />\n      </svg>\n    </span>\n  );\n}\n"
+    }
+  ]
+}

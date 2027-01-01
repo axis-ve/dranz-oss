@@ -1,0 +1,1346 @@
+[
+ {
+  "name": "bus-timetable",
+  "way": "after",
+  "n": 1,
+  "chars": 41367,
+  "cost": 0,
+  "read": 54973,
+  "cached": 842498,
+  "wrote": 11526,
+  "seconds": 246.49,
+  "looked": 4,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 41,
+  "peeked": 0
+ },
+ {
+  "name": "bus-timetable",
+  "way": "after",
+  "n": 2,
+  "chars": 41367,
+  "cost": 0,
+  "read": 61862,
+  "cached": 1016596,
+  "wrote": 12580,
+  "seconds": 186.551,
+  "looked": 4,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 36,
+  "peeked": 0
+ },
+ {
+  "name": "bus-timetable",
+  "way": "before",
+  "n": 1,
+  "chars": 16736,
+  "cost": 0,
+  "read": 32893,
+  "cached": 651146,
+  "wrote": 16147,
+  "seconds": 287.689,
+  "looked": 0,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 48,
+  "peeked": 0
+ },
+ {
+  "name": "bus-timetable",
+  "way": "before",
+  "n": 2,
+  "chars": 16736,
+  "cost": 0,
+  "read": 37259,
+  "cached": 641816,
+  "wrote": 18459,
+  "seconds": 314.854,
+  "looked": 0,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 40,
+  "peeked": 0
+ },
+ {
+  "name": "bus-timetable",
+  "way": "whole",
+  "n": 1,
+  "chars": 369935,
+  "cost": 0,
+  "read": 109721,
+  "cached": 2672815,
+  "wrote": 13344,
+  "seconds": 306.09,
+  "looked": 0,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 48,
+  "peeked": 0
+ },
+ {
+  "name": "bus-timetable",
+  "way": "whole",
+  "n": 2,
+  "chars": 369935,
+  "cost": 0,
+  "read": 115322,
+  "cached": 3253467,
+  "wrote": 14763,
+  "seconds": 266.412,
+  "looked": 0,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 52,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "after",
+  "n": 1,
+  "chars": 41397,
+  "cost": 0,
+  "read": 64032,
+  "cached": 925213,
+  "wrote": 22924,
+  "seconds": 292.909,
+  "looked": 3,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 40,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "after",
+  "n": 2,
+  "chars": 41397,
+  "cost": 0,
+  "read": 63066,
+  "cached": 1045442,
+  "wrote": 27107,
+  "seconds": 345.299,
+  "looked": 4,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 40,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "before",
+  "n": 1,
+  "chars": 16733,
+  "cost": 0,
+  "read": 28166,
+  "cached": 428484,
+  "wrote": 15885,
+  "seconds": 204.685,
+  "looked": 0,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 28,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "before",
+  "n": 2,
+  "chars": 16733,
+  "cost": 0,
+  "read": 37556,
+  "cached": 552817,
+  "wrote": 21722,
+  "seconds": 274.005,
+  "looked": 0,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 36,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "whole",
+  "n": 1,
+  "chars": 369590,
+  "cost": 0,
+  "read": 103856,
+  "cached": 640810,
+  "wrote": 13569,
+  "seconds": 172.24,
+  "looked": 0,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 16,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "whole",
+  "n": 2,
+  "chars": 369590,
+  "cost": 0,
+  "read": 112661,
+  "cached": 1357534,
+  "wrote": 17693,
+  "seconds": 229.878,
+  "looked": 0,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 27,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "after",
+  "n": 1,
+  "chars": 41297,
+  "cost": 0,
+  "read": 43425,
+  "cached": 434389,
+  "wrote": 8614,
+  "seconds": 115.839,
+  "looked": 3,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 24,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "after",
+  "n": 2,
+  "chars": 41297,
+  "cost": 0,
+  "read": 44097,
+  "cached": 557098,
+  "wrote": 9697,
+  "seconds": 130.026,
+  "looked": 3,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 31,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "before",
+  "n": 1,
+  "chars": 16709,
+  "cost": 0,
+  "read": 16367,
+  "cached": 94842,
+  "wrote": 4774,
+  "seconds": 63.533,
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 20,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "before",
+  "n": 2,
+  "chars": 16709,
+  "cost": 0,
+  "read": 20733,
+  "cached": 189294,
+  "wrote": 6090,
+  "seconds": 83.012,
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 17,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "whole",
+  "n": 1,
+  "chars": 369909,
+  "cost": 0,
+  "read": 102001,
+  "cached": 956748,
+  "wrote": 9717,
+  "seconds": 131.877,
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 25,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "whole",
+  "n": 2,
+  "chars": 369909,
+  "cost": 0,
+  "read": 112083,
+  "cached": 1166326,
+  "wrote": 8484,
+  "seconds": 114.888,
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 31,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "after",
+  "n": 1,
+  "chars": 41304,
+  "cost": 0,
+  "read": 52712,
+  "cached": 1144619,
+  "wrote": 22737,
+  "seconds": 303.275,
+  "looked": 7,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 56,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "after",
+  "n": 2,
+  "chars": 41304,
+  "cost": 0,
+  "read": 55656,
+  "cached": 697978,
+  "wrote": 20867,
+  "seconds": 268.326,
+  "looked": 8,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 45,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "before",
+  "n": 1,
+  "chars": 16706,
+  "cost": 0,
+  "read": 44026,
+  "cached": 902871,
+  "wrote": 28364,
+  "seconds": 363.345,
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 57,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "before",
+  "n": 2,
+  "chars": 16706,
+  "cost": 0,
+  "read": 38459,
+  "cached": 610010,
+  "wrote": 23855,
+  "seconds": 307.615,
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 50,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "whole",
+  "n": 1,
+  "chars": 369487,
+  "cost": 0,
+  "read": 106431,
+  "cached": 1301788,
+  "wrote": 13590,
+  "seconds": 176.17,
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 24,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "whole",
+  "n": 2,
+  "chars": 369487,
+  "cost": 0,
+  "read": 110883,
+  "cached": 1763371,
+  "wrote": 13879,
+  "seconds": 186.409,
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 51,
+  "peeked": 0
+ }
+]

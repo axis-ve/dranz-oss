@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "lamps",
+  "type": "registry:lib",
+  "title": "Lamps",
+  "description": "Status lamp colors and deterministic pixel grain helpers for dark glass surfaces.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/faces-data"
+  ],
+  "files": [
+    {
+      "path": "src/lib/lamps.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/lamps.ts",
+      "content": "import type { LitTone } from \"@/lib/dranz/faces-data\";\n\n/** Lamp colours behind glass, which is dark in both themes. */\nexport const LAMP_TONE: Record<LitTone, string> = {\n  wait: \"#f5a524\",\n  ok: \"#45de86\",\n  stop: \"#ff5f4c\",\n};\n\n/** Cloth, and a fully lit lamp. */\nexport const LAMP = { bone: \"#f5f2eb\", lit: \"#fffdf4\" };\n\n/** An unlit lamp is a trace of cloth on whatever black lies under it, so it fits every theme. */\nexport const UNLIT = 0.045;\n\n/** Order in which the lamps of a 4 by 4 block come on, from 0 to 1. */\nexport const lampGrain = (x: number, y: number) => ([0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5][(y & 3) * 4 + (x & 3)]! + 0.5) / 16;\n"
+    }
+  ]
+}

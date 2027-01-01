@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "attachments",
+  "type": "registry:lib",
+  "title": "Attachments",
+  "description": "Type definitions for message file and image attachments.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/attachments.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/attachments.ts",
+      "content": "/** A file that goes with a message. */\nexport interface MessageAttachment {\n  id: string;\n  /** The file's name. */\n  label: string;\n  /** An image with a `url` shows as a picture. */\n  mimeType?: string;\n  /** Where the file can be read. */\n  url?: string;\n  /** The size of a picture in pixels, so its place is kept while it loads. */\n  width?: number;\n  height?: number;\n}\n"
+    }
+  ]
+}

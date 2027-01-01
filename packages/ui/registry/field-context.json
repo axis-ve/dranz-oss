@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "field-context",
+  "type": "registry:lib",
+  "title": "Field Context",
+  "description": "React context linking form Field labels, hints, and errors to their input control.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/field-context.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/field-context.ts",
+      "content": "\"use client\";\n\nimport { createContext, useContext } from \"react\";\n\nexport interface FieldControl {\n  id: string;\n  \"aria-describedby\"?: string;\n  \"aria-invalid\"?: true;\n}\n\nexport const FieldContext = createContext<FieldControl | null>(null);\n\n/** Ties your own control to the `Field` around it: spread the result on the control. Empty outside a Field. */\nexport function useFieldControl(): Partial<FieldControl> {\n  return useContext(FieldContext) ?? {};\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "thread-rail",
+  "type": "registry:ui",
+  "title": "Thread Rail",
+  "description": "Sidebar of running chats: what each thread does, where, and one press to be there.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn",
+    "@dranz/lamp",
+    "@dranz/provider-icon",
+    "@dranz/surfaces",
+    "@dranz/text",
+    "@dranz/threads"
+  ],
+  "files": [
+    {
+      "path": "src/components/ThreadRail.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/thread-rail.tsx",
+      "content": "\"use client\";\n\nimport type { ComponentProps } from \"react\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { HIGHLIGHT_SURFACE, TONE_INK } from \"@/lib/dranz/surfaces\";\nimport type { ThreadListItem } from \"@/lib/dranz/threads\";\nimport { Lamp } from \"@/components/ui/dranz/lamp\";\nimport { ProviderIcon } from \"@/components/ui/dranz/provider-icon\";\nimport { Truncate } from \"@/components/ui/dranz/text\";\n\n/** The provider's icon, or a lamp once the thread works, waits for an answer or has something new. */\nexport function ThreadMark({ thread, className, ...rest }: Omit<ComponentProps<\"span\">, \"children\"> & { thread: ThreadListItem }) {\n  const { lampMode = \"off\", tone, provider } = thread;\n  return (\n    <span className={cn(\"flex size-4 shrink-0 items-center justify-center\", className)} {...rest}>\n      {lampMode === \"off\" && provider ? <ProviderIcon provider={provider} size={16} /> : <Lamp mode={lampMode} tone={lampMode === \"on\" ? tone ?? \"wait\" : tone} />}\n    </span>\n  );\n}\n\nexport interface ThreadRailProps extends Omit<ComponentProps<\"nav\">, \"children\"> {\n  /** In the order to show them. `byUrgency` puts first what needs someone. */\n  items: ThreadListItem[];\n  /** The open thread's id. */\n  value?: string | null;\n  onValueChange: (id: string) => void;\n  title?: string;\n}\n\n/** Work in progress down the side: what each thread is doing, where, and one press to be there. In a folded `AppShellRail` only their marks stay. */\nexport function ThreadRail({ items, value, onValueChange, title = \"Threads\", className, ...rest }: ThreadRailProps) {\n  if (items.length === 0) return null;\n  return (\n    <nav data-slot=\"thread-rail\" aria-label={title} className={cn(\"flex min-w-0 flex-col gap-0.5 font-sans\", className)} {...rest}>\n      <span aria-hidden className=\"flex h-(--control-compact) items-center px-2 text-xs text-muted-foreground @max-[100px]/rail:hidden\">{title}</span>\n      <span aria-hidden className=\"mx-2 mb-2 hidden h-px bg-border @max-[100px]/rail:block\" />\n      {items.map((thread) => (\n        <button\n          key={thread.id} type=\"button\" title={thread.title} aria-current={thread.id === value ? \"page\" : undefined} onClick={() => onValueChange(thread.id)}\n          className={cn(\"flex w-full min-w-0 cursor-pointer items-start gap-3 rounded-md px-2 py-1 text-left transition-colors hover:bg-muted/60 focus-visible:-outline-offset-2 @max-[100px]/rail:h-(--control-compact) @max-[100px]/rail:items-center @max-[100px]/rail:justify-center @max-[100px]/rail:px-0\", HIGHLIGHT_SURFACE.currentPage)}\n        >\n          <ThreadMark thread={thread} className=\"h-5 text-muted-foreground\" />\n          <span className=\"flex min-w-0 flex-1 flex-col @max-[100px]/rail:sr-only\">\n            <Truncate className={cn(\"text-sm leading-5\", thread.tone || thread.id === value ? \"font-medium text-foreground\" : \"text-muted-foreground\")}>{thread.title}</Truncate>\n            <span className=\"flex min-w-0 gap-1 text-xs leading-4 text-muted-foreground\">\n              {thread.stateLabel ? <span className={cn(\"shrink-0\", thread.tone && TONE_INK[thread.tone])}>{thread.stateLabel}</span> : null}\n              {thread.stateLabel && thread.place ? <span aria-hidden>·</span> : null}\n              {thread.place ? <Truncate>{thread.place}</Truncate> : null}\n            </span>\n          </span>\n        </button>\n      ))}\n    </nav>\n  );\n}\n"
+    }
+  ]
+}

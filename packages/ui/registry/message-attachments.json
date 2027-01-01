@@ -1,0 +1,24 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "message-attachments",
+  "type": "registry:ui",
+  "title": "Message Attachments",
+  "description": "The files of a message: images as pictures, everything else by name.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/attachments",
+    "@dranz/cn",
+    "@dranz/sign",
+    "@dranz/text",
+    "@dranz/urls"
+  ],
+  "files": [
+    {
+      "path": "src/components/MessageAttachments.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/message-attachments.tsx",
+      "content": "import type { ComponentProps } from \"react\";\nimport type { MessageAttachment } from \"@/lib/dranz/attachments\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { isOwnImage } from \"@/lib/dranz/urls\";\nimport { Sign } from \"@/components/ui/dranz/sign\";\nimport { Truncate } from \"@/components/ui/dranz/text\";\n\nexport interface MessageAttachmentsProps extends Omit<ComponentProps<\"ul\">, \"children\"> {\n  items: MessageAttachment[];\n  /** Makes each file a button. */\n  onOpen?: (file: MessageAttachment) => void;\n  /** Load pictures from other sites. Off by default, as in `Markdown`: such a picture is shown by name. */\n  remoteImages?: boolean;\n  /** Shows each picture whole, in its own shape. Left out, they are cut to one small size. */\n  whole?: boolean;\n}\n\n/** Images as pictures, everything else by name. */\nexport function MessageAttachments({ items, onOpen, remoteImages = false, whole = false, className, ...rest }: MessageAttachmentsProps) {\n  if (items.length === 0) return null;\n  return (\n    <ul data-slot=\"message-attachments\" className={cn(\"m-0 flex max-w-full min-w-0 list-none flex-wrap gap-2 p-0\", className)} {...rest}>\n      {items.map((file) => {\n        const picture = file.mimeType?.startsWith(\"image/\") && file.url && (remoteImages || isOwnImage(file.url));\n        const look = cn(\n          \"block max-w-full overflow-clip rounded-md border border-border text-left\",\n          !picture && \"flex h-8 items-center gap-2 bg-background px-2 text-xs text-foreground\",\n          onOpen && \"cursor-pointer transition-colors hover:border-input\",\n        );\n        const inside = picture ? (\n          <img\n            src={file.url} alt={file.label} width={file.width} height={file.height}\n            className={cn(\"block max-w-full\", whole ? \"h-auto max-h-96 w-auto\" : \"max-h-48 w-72 object-cover\")}\n          />\n        ) : (\n          <>\n            <Sign name=\"file\" />\n            <Truncate>{file.label}</Truncate>\n          </>\n        );\n        return (\n          <li key={file.id} className=\"flex max-w-full min-w-0\">\n            {onOpen ? (\n              <button type=\"button\" className={look} onClick={() => onOpen(file)}>\n                {inside}\n              </button>\n            ) : (\n              <div className={look}>{inside}</div>\n            )}\n          </li>\n        );\n      })}\n    </ul>\n  );\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "shortcut-keys",
+  "type": "registry:lib",
+  "title": "Shortcut Keys",
+  "description": "React context and hook overriding how keyboard shortcuts render per operating system.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/shortcut"
+  ],
+  "files": [
+    {
+      "path": "src/lib/shortcut-keys.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/shortcut-keys.ts",
+      "content": "\"use client\";\n\nimport { createContext, use, useSyncExternalStore } from \"react\";\nimport { isMac, shortcutLabel } from \"@/lib/dranz/shortcut\";\n\n/**\n * Sets how the parts inside write shortcuts, for an app that knows better than the browser:\n * `<ShortcutKeys value=\"other\">` for Windows and Linux. Left out, they ask the browser.\n */\nexport const ShortcutKeys = createContext<\"mac\" | \"other\" | null>(null);\n\nconst never = () => () => {};\n\n/** Returns `shortcutLabel` for this computer. A server writes the Mac way, and the page changes it once it runs. */\nexport function useShortcutLabel(): (shortcut: string) => string {\n  const chosen = use(ShortcutKeys);\n  const found = useSyncExternalStore(never, isMac, () => true);\n  const mac = chosen === null ? found : chosen === \"mac\";\n  return (shortcut) => shortcutLabel(shortcut, mac);\n}\n"
+    }
+  ]
+}

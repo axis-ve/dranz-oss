@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "mark",
+  "type": "registry:ui",
+  "title": "Mark",
+  "description": "The Cloaky logo.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn"
+  ],
+  "files": [
+    {
+      "path": "src/components/Mark.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/mark.tsx",
+      "content": "\"use client\";\n\nimport { useId, type ComponentProps } from \"react\";\nimport { cn } from \"@/lib/dranz/cn\";\n\nexport interface MarkProps extends Omit<ComponentProps<\"svg\">, \"width\" | \"height\"> {\n  /** Width in pixels. */\n  size?: number;\n  /** Accessible name. \"\" when the name stands beside it. */\n  label?: string;\n}\n\n/**\n * Cloaky's solid geometric mark (viewBox 580x440) with its two 118/290 cuts.\n * Never outlined, tilted, or put in a colour — always solid currentColor.\n */\nexport function Mark({ size = 18, label = \"Cloaky\", className, ...rest }: MarkProps) {\n  const height = Math.round((size * 440) / 580);\n  // Unique per mark: a shared id points at the first one, which may be hidden.\n  const maskId = `cloaky-mark-${useId().replace(/[^a-zA-Z0-9]/g, \"\")}`;\n  return (\n    <svg\n      data-slot=\"mark\"\n      className={cn(\"block shrink-0\", className)}\n      width={size}\n      height={height}\n      viewBox=\"0 0 580 440\"\n      {...(label ? { role: \"img\", \"aria-label\": label } : { \"aria-hidden\": true })}\n      {...rest}\n    >\n      <defs>\n        <mask id={maskId} maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"580\" height=\"440\">\n          <path fill=\"#fff\" d=\"M0 0h580v440H0z\" />\n          <path stroke=\"#000\" strokeWidth=\"58\" d=\"M306-40L188 250M274 480l118-290\" />\n        </mask>\n      </defs>\n      <path\n        fill=\"currentColor\"\n        mask={`url(#${maskId})`}\n        d=\"M137 0H443A137 160 0 0 0 580 160V280A137 160 0 0 0 443 440H137A137 160 0 0 0 0 280V160A137 160 0 0 0 137 0Z\"\n      />\n    </svg>\n  );\n}\n"
+    }
+  ]
+}

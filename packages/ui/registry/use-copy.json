@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "use-copy",
+  "type": "registry:lib",
+  "title": "Use Copy",
+  "description": "Clipboard copy hook with timed copied/failed status feedback.",
+  "dependencies": [
+    "copy-to-clipboard@^4.0.2"
+  ],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/use-copy.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/use-copy.ts",
+      "content": "\"use client\";\n\nimport { useEffect, useRef, useState } from \"react\";\nimport copyText from \"copy-to-clipboard\";\n\n/** How long \"Copied\" stays before the control reads \"Copy\" again. */\nconst SHOWN_MS = 1600;\n\nexport type CopyState = \"idle\" | \"copied\" | \"failed\";\n\n/**\n * Copies text and reports how it went for a moment, so the control itself can say so.\n * Falls back to the older browser method on plain http, where `navigator.clipboard` does not exist.\n */\nexport function useCopy(): { state: CopyState; copy: (text: string) => Promise<boolean> } {\n  const [state, setState] = useState<CopyState>(\"idle\");\n  const timer = useRef<number | undefined>(undefined);\n  const mounted = useRef(false);\n\n  useEffect(() => {\n    mounted.current = true;\n    return () => {\n      mounted.current = false;\n      window.clearTimeout(timer.current);\n    };\n  }, []);\n\n  const copy = async (text: string) => {\n    const ok = await copyText(text);\n    if (mounted.current) {\n      window.clearTimeout(timer.current);\n      setState(ok ? \"copied\" : \"failed\");\n      timer.current = window.setTimeout(() => setState(\"idle\"), SHOWN_MS);\n    }\n    return ok;\n  };\n  return { state, copy };\n}\n"
+    }
+  ]
+}

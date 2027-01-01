@@ -1,0 +1,21 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "field",
+  "type": "registry:ui",
+  "title": "Field",
+  "description": "Form field: a label, control, hint and error tied together, with FormError and FormActions.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn",
+    "@dranz/field-context"
+  ],
+  "files": [
+    {
+      "path": "src/components/Field.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/field.tsx",
+      "content": "\"use client\";\n\nimport { useId, type ComponentProps, type ReactNode } from \"react\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { FieldContext } from \"@/lib/dranz/field-context\";\n\nexport interface FieldProps extends Omit<ComponentProps<\"div\">, \"children\" | \"id\"> {\n  label: string;\n  /** Help under the control. An error takes its place. */\n  hint?: ReactNode;\n  /** What is wrong, and how to put it right. */\n  error?: string | null;\n  /** The control's id. Made for you when left out. */\n  controlId?: string;\n  /** The control: an `Input`, `Textarea` or `SelectMenu`, or your own with `useFieldControl`. */\n  children: ReactNode;\n}\n\n/** A label over its control, with a hint or an error under it. It ties them together for screen readers. */\nexport function Field({ label, hint, error, controlId, className, children, ...rest }: FieldProps) {\n  const own = useId();\n  const id = controlId ?? own;\n  const note = `${id}-note`;\n  return (\n    <div data-slot=\"field\" className={cn(\"flex min-w-0 flex-col gap-2\", className)} {...rest}>\n      <label id={`${id}-label`} htmlFor={id} className=\"text-xs font-medium text-foreground\">\n        {label}\n      </label>\n      <FieldContext\n        value={{\n          id,\n          ...(error || hint ? { \"aria-describedby\": note } : {}),\n          ...(error ? { \"aria-invalid\": true as const } : {}),\n        }}\n      >\n        {children}\n      </FieldContext>\n      {error ? (\n        <FormError id={note}>{error}</FormError>\n      ) : hint ? (\n        <p id={note} className=\"m-0 text-xs text-muted-foreground\">\n          {hint}\n        </p>\n      ) : null}\n    </div>\n  );\n}\n\n/** Why a form could not be sent. A screen reader reads it as soon as it appears. */\nexport function FormError({ className, ...rest }: ComponentProps<\"p\">) {\n  return <p data-slot=\"form-error\" role=\"alert\" className={cn(\"m-0 text-xs text-stop-ink wrap-anywhere\", className)} {...rest} />;\n}\n\n/** The buttons at the end of a form, on the right. They wrap on a phone. */\nexport function FormActions({ className, ...rest }: ComponentProps<\"div\">) {\n  return <div data-slot=\"form-actions\" className={cn(\"flex flex-wrap justify-end gap-2\", className)} {...rest} />;\n}\n"
+    }
+  ]
+}

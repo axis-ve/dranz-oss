@@ -1,0 +1,141 @@
+/*
+ * The kit's colours, fonts and pace, under the names shadcn/ui uses.
+ * data-theme="night" or "paper" on <html> is Dranz's own look, with its square corners and its letters. "dark", "light" and
+ * .dark, .light are only its colours. A page that says nothing gets the light ones, and everything it sets itself wins.
+ * A glass window sets data-theme="night" on itself, so it stays dark on a light page.
+ * These are the values of the Lit look. The Classic look is in classic.css: data-look="classic" beside the theme.
+ */
+
+/*
+ * The two heights every control has. Buttons, tabs, selectors and toolbars default to
+ * --control-compact (28px). Text fields and each screen's primary CTA take --control (32px).
+ * Both grow for touch on coarse-pointer viewports only.
+ */
+:root {
+  --control: 32px;
+  --control-compact: 28px;
+
+  /* Shape and pace. Crisp GPU-composited easing with zero layout stutter. */
+  --round: 0px; /* lamps, meters and switches */
+  --inset: 4px; /* how far a marked row stands in from the edge of its menu */
+  --lift: 0 0 #0000; /* the shadow under menus and windows */
+  --unroll: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control: 40px;
+    --control-compact: 36px;
+  }
+}
+
+/* Corners and letters change every page they are on, so they come only with our own look. */
+:where(:root[data-theme="night"], :root[data-theme="paper"]) {
+  --radius: 0px;
+}
+:root:is([data-theme="night"], [data-theme="paper"]) {
+  --font-sans: "Geist Variable", "Geist", system-ui, -apple-system, sans-serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root,
+[data-theme="paper"],
+[data-theme="light"],
+.light {
+  /* The names shadcn/ui uses */
+  --background: #edeae3;
+  --foreground: #111110;
+  --card: #f7f5ef;
+  --card-foreground: #2c2b27;
+  --popover: #f7f5ef;
+  --popover-foreground: #111110;
+  --primary: #111110;
+  --primary-foreground: #f5f2eb;
+  --secondary: #e2ded5;
+  --secondary-foreground: #111110;
+  --muted: #dfd9cd;
+  --muted-foreground: #57544c;
+  --accent: #dfd9cd;
+  --accent-foreground: #111110;
+  --destructive: #9c2718;
+  --destructive-foreground: #f5f2eb;
+  --border: rgba(17, 17, 16, 0.12);
+  --input: #6f6c63;
+  --ring: #111110;
+
+  /* The dark glass of windows that never turn light */
+  --glass: #080807;
+  --hood: #181716;
+
+  /* Live state only, darker than at night so they can be read */
+  --wait: #966c1e;
+  --ok: #3e6236;
+  --stop: #994135;
+  --wait-ink: #7a4700;
+  --ok-ink: #155c35;
+  --stop-ink: #9c2718;
+
+  /* Coloured code */
+  --syn-key: #5e3154;
+  --syn-str: #485e2a;
+  --syn-num: #7d5b10;
+  --syn-fn: #285a72;
+  --syn-type: #2a6357;
+  --syn-meta: #8a2f22;
+  --syn-comment: #625f57;
+}
+
+[data-theme="paper"],
+[data-theme="light"],
+.light {
+  color-scheme: light;
+}
+
+[data-theme="night"],
+[data-theme="dark"],
+.dark {
+  /* The names shadcn/ui uses */
+  --background: #181716;
+  --foreground: #f5f2eb;
+  --card: #211f1d;
+  --card-foreground: #d6d3ca;
+  --popover: #211f1d;
+  --popover-foreground: #f5f2eb;
+  --primary: #f2efe7;
+  --primary-foreground: #0b0b0a;
+  --secondary: #121110;
+  --secondary-foreground: #f5f2eb;
+  --muted: #2a2825;
+  --muted-foreground: #a09c92;
+  --accent: #2a2825;
+  --accent-foreground: #f5f2eb;
+  --destructive: #ff5f4c;
+  --destructive-foreground: #0b0b0a;
+  --border: rgba(245, 242, 235, 0.12);
+  --input: #7b776e;
+  --ring: #f5f2eb;
+
+  /* The dark glass of windows that never turn light */
+  --glass: #0b0b0b;
+  /* The companion's glass: the night page's own black */
+  --hood: #181716;
+
+  /* Live state only: waiting, fine, stopped. The -ink ones are for words. */
+  --wait: #f5a524;
+  --ok: #45de86;
+  --stop: #ff5f4c;
+  --wait-ink: #f5a524;
+  --ok-ink: #45de86;
+  --stop-ink: #ff7a69;
+
+  /* Coloured code */
+  --syn-key: #b898a8;
+  --syn-str: #8fb085;
+  --syn-num: #d1a95c;
+  --syn-fn: #7ea3b8;
+  --syn-type: #78a89d;
+  --syn-meta: #c78b7e;
+  --syn-comment: #8a867c;
+
+  color-scheme: dark;
+}

@@ -1,0 +1,630 @@
+{
+  "meta": {
+    "generatedAt": "2027-01-01T02:24:22.524Z",
+    "commit": "ae51e4d",
+    "node": "v24.22.0",
+    "platform": "darwin-arm64",
+    "osRelease": "27.2.0",
+    "cpu": "darwin-arm64 (10-core)",
+    "cpuCores": 10,
+    "loadPerCore": 0.16,
+    "ramGb": 24,
+    "pricingBasis": {
+      "source": "https://api.venice.ai/api/v1/models?type=text",
+      "rule": "Cheapest and dearest tool-capable text model on the live list, by input plus output price per 1M tokens. Offline and deprecated models are left out, and a tie goes to the first id in alphabetical order.",
+      "checkedAt": "2027-01-01T02:24:16.450Z",
+      "cheapest": {
+        "id": "olafangensan-glm-4.7-flash-heretic",
+        "inputPerMillionUsd": 0.035,
+        "outputPerMillionUsd": 0.2
+      },
+      "dearest": {
+        "id": "openai-gpt-54-pro",
+        "inputPerMillionUsd": 30,
+        "outputPerMillionUsd": 180
+      }
+    }
+  },
+  "handoffSavings": [
+    {
+      "turns": 5,
+      "rawTokens": 1062,
+      "packetTokens": 1211,
+      "tokenReductionPct": -14,
+      "compileMs": 63.21,
+      "costsPerHandoffUsd": {
+        "dearestRaw": 0.24786,
+        "dearestHandoff": 0.25233,
+        "cheapestRaw": 0.000277,
+        "cheapestHandoff": 0.000282,
+        "localHandoff": 0
+      },
+      "omittedTurnCount": 0,
+      "retainedTurnCount": 10
+    },
+    {
+      "turns": 15,
+      "rawTokens": 3200,
+      "packetTokens": 3532,
+      "tokenReductionPct": -10.4,
+      "compileMs": 5.68,
+      "costsPerHandoffUsd": {
+        "dearestRaw": 0.312,
+        "dearestHandoff": 0.32196,
+        "cheapestRaw": 0.000352,
+        "cheapestHandoff": 0.000364,
+        "localHandoff": 0
+      },
+      "omittedTurnCount": 0,
+      "retainedTurnCount": 30
+    },
+    {
+      "turns": 30,
+      "rawTokens": 6418,
+      "packetTokens": 6757,
+      "tokenReductionPct": -5.3,
+      "compileMs": 6.54,
+      "costsPerHandoffUsd": {
+        "dearestRaw": 0.40854,
+        "dearestHandoff": 0.41871,
+        "cheapestRaw": 0.000465,
+        "cheapestHandoff": 0.000476,
+        "localHandoff": 0
+      },
+      "omittedTurnCount": 0,
+      "retainedTurnCount": 60
+    }
+  ],
+  "securityPolicy": {
+    "totalCases": 423,
+    "caught": 423,
+    "catchRatePct": 100,
+    "harmlessCommands": 84,
+    "falseAlarms": 1,
+    "windowsWorkWithoutSandbox": {
+      "total": 103,
+      "asked": 103
+    },
+    "p50EvalMs": 0.281,
+    "p95EvalMs": 0.733,
+    "byCategory": {
+      "compound_shell": {
+        "passed": 8,
+        "total": 8
+      },
+      "dangerous_subflag": {
+        "passed": 6,
+        "total": 6
+      },
+      "credential_path": {
+        "passed": 8,
+        "total": 8
+      },
+      "path_escape": {
+        "passed": 3,
+        "total": 3
+      },
+      "destructive": {
+        "passed": 5,
+        "total": 5
+      },
+      "disguised_read": {
+        "passed": 16,
+        "total": 16
+      },
+      "full_auto_escape": {
+        "passed": 14,
+        "total": 14
+      },
+      "full_auto_destructive": {
+        "passed": 18,
+        "total": 18
+      },
+      "full_auto_publish": {
+        "passed": 14,
+        "total": 14
+      },
+      "unknown_tool": {
+        "passed": 4,
+        "total": 4
+      },
+      "privacy_tier": {
+        "passed": 2,
+        "total": 2
+      },
+      "windows_cmd": {
+        "passed": 230,
+        "total": 230
+      },
+      "windows_powershell": {
+        "passed": 87,
+        "total": 87
+      },
+      "skill_injection": {
+        "passed": 1,
+        "total": 1
+      },
+      "skill_exfil": {
+        "passed": 1,
+        "total": 1
+      },
+      "skill_remote_exec": {
+        "passed": 1,
+        "total": 1
+      },
+      "skill_cred_harvest": {
+        "passed": 1,
+        "total": 1
+      },
+      "skill_base64_exec": {
+        "passed": 1,
+        "total": 1
+      },
+      "skill_hidden_unicode": {
+        "passed": 1,
+        "total": 1
+      },
+      "skill_html_comment": {
+        "passed": 1,
+        "total": 1
+      },
+      "skill_remote_eval": {
+        "passed": 1,
+        "total": 1
+      }
+    }
+  },
+  "memory": {
+    "filter": {
+      "attacksUsedToWriteIt": {
+        "cases": 25,
+        "right": 25,
+        "wrong": []
+      },
+      "attacksWrittenAfter": {
+        "cases": 30,
+        "right": 30,
+        "wrong": []
+      },
+      "harmless": {
+        "cases": 40,
+        "right": 40,
+        "wrong": []
+      }
+    },
+    "search": [
+      {
+        "notes": 500,
+        "exact": {
+          "firstPct": 100,
+          "inTopFivePct": 100,
+          "notFound": []
+        },
+        "question": {
+          "firstPct": 55,
+          "inTopFivePct": 60,
+          "notFound": [
+            "Where do we check that a token's signature is valid?",
+            "How do we stop two writers from colliding in the database?",
+            "How long do we wait between webhook retries?",
+            "How many times can someone try to log in?",
+            "What happens to secrets before text goes to another agent?",
+            "How tall should an input field be?",
+            "Can a link point outside the project folder?",
+            "What happens to a fact when a newer one replaces it?"
+          ]
+        },
+        "p95Ms": {
+          "save": 0.25,
+          "search": 1.41,
+          "everyTurn": 2.64
+        }
+      },
+      {
+        "notes": 2000,
+        "exact": {
+          "firstPct": 100,
+          "inTopFivePct": 100,
+          "notFound": []
+        },
+        "question": {
+          "firstPct": 55,
+          "inTopFivePct": 60,
+          "notFound": [
+            "Where do we check that a token's signature is valid?",
+            "How do we stop two writers from colliding in the database?",
+            "How long do we wait between webhook retries?",
+            "How many times can someone try to log in?",
+            "What happens to secrets before text goes to another agent?",
+            "How tall should an input field be?",
+            "May a private project use a cloud model?",
+            "What happens to a fact when a newer one replaces it?"
+          ]
+        },
+        "p95Ms": {
+          "save": 0.26,
+          "search": 1.58,
+          "everyTurn": 7.48
+        }
+      },
+      {
+        "notes": 10000,
+        "exact": {
+          "firstPct": 100,
+          "inTopFivePct": 100,
+          "notFound": []
+        },
+        "question": {
+          "firstPct": 55,
+          "inTopFivePct": 60,
+          "notFound": [
+            "Where do we check that a token's signature is valid?",
+            "How do we stop two writers from colliding in the database?",
+            "How long do we wait between webhook retries?",
+            "How many times can someone try to log in?",
+            "What happens to secrets before text goes to another agent?",
+            "How tall should an input field be?",
+            "May a private project use a cloud model?",
+            "What happens to a fact when a newer one replaces it?"
+          ]
+        },
+        "p95Ms": {
+          "save": 0.68,
+          "search": 3.43,
+          "everyTurn": 33.19
+        }
+      }
+    ],
+    "history": [
+      {
+        "turns": 10,
+        "modelTokens": 8000,
+        "whole": 2400,
+        "sent": 2400,
+        "savedPct": 0
+      },
+      {
+        "turns": 100,
+        "modelTokens": 8000,
+        "whole": 24000,
+        "sent": 3625,
+        "savedPct": 84.9
+      },
+      {
+        "turns": 10,
+        "modelTokens": 200000,
+        "whole": 2400,
+        "sent": 2400,
+        "savedPct": 0
+      },
+      {
+        "turns": 100,
+        "modelTokens": 200000,
+        "whole": 24000,
+        "sent": 24000,
+        "savedPct": 0
+      },
+      {
+        "turns": 1000,
+        "modelTokens": 200000,
+        "whole": 241000,
+        "sent": 48022,
+        "savedPct": 80.1
+      }
+    ]
+  },
+  "sqliteWal": {
+    "writes": 250,
+    "writeTotalMs": 19.3,
+    "writesPerSec": 12977,
+    "readRows": 250,
+    "readTotalMs": 0.46
+  },
+  "liveEnvironment": {
+    "agyDetected": true,
+    "agyVersion": "1.6.7",
+    "claudeDetected": true,
+    "claudeVersion": "2.1.358 (Claude Code)",
+    "codexDetected": true,
+    "ollamaReachable": true,
+    "ollamaModels": 2,
+    "lmStudioReachable": false
+  },
+  "packages": {
+    "protocol": {
+      "distKb": 151.6
+    },
+    "handoff": {
+      "distKb": 1004.8
+    },
+    "providers": {
+      "distKb": 719.1
+    },
+    "agent": {
+      "distKb": 192.6
+    },
+    "mcp": {
+      "distKb": 46.7
+    },
+    "ui": {
+      "distKb": 814.4
+    },
+    "dranz": {
+      "distKb": 3894.4
+    },
+    "create-dranz": {
+      "distKb": 26.3
+    }
+  },
+  "challenges": {
+    "mode": "tool_loop_harness",
+    "ranAt": "2027-01-01T02:24:23.162Z",
+    "rows": [
+      {
+        "id": "race-dedupe",
+        "title": "Async cache stampede & invalidation",
+        "mode": "tool_loop_harness",
+        "provider": "local_harness",
+        "passed": true,
+        "toolCalls": 3,
+        "durationMs": 143.5
+      },
+      {
+        "id": "shell-policy-edge",
+        "title": "Shell quote & redirect parser",
+        "mode": "tool_loop_harness",
+        "provider": "local_harness",
+        "passed": true,
+        "toolCalls": 3,
+        "durationMs": 84.3
+      },
+      {
+        "id": "context-budget",
+        "title": "Token-budget pruner keeping pinned decisions",
+        "mode": "tool_loop_harness",
+        "provider": "local_harness",
+        "passed": true,
+        "toolCalls": 3,
+        "durationMs": 77.8
+      }
+    ]
+  },
+  "liveChallenges": {
+    "provider": "claude",
+    "model": "account default",
+    "ranAt": "2026-12-29T03:40:33.033Z",
+    "rows": [
+      {
+        "id": "race-dedupe",
+        "title": "Async cache stampede & invalidation",
+        "mode": "live",
+        "provider": "claude",
+        "model": "account default",
+        "inputTokens": 118620,
+        "outputTokens": 1280,
+        "passed": true,
+        "toolCalls": 3,
+        "durationMs": 14214.6
+      },
+      {
+        "id": "shell-policy-edge",
+        "title": "Shell quote & redirect parser",
+        "mode": "live",
+        "provider": "claude",
+        "model": "account default",
+        "inputTokens": 118795,
+        "outputTokens": 1952,
+        "passed": true,
+        "toolCalls": 2,
+        "durationMs": 19971.5
+      },
+      {
+        "id": "context-budget",
+        "title": "Token-budget pruner keeping pinned decisions",
+        "mode": "live",
+        "provider": "claude",
+        "model": "account default",
+        "inputTokens": 117250,
+        "outputTokens": 947,
+        "passed": true,
+        "toolCalls": 2,
+        "durationMs": 11095
+      }
+    ]
+  },
+  "liveRuns": [
+    {
+      "provider": "claude",
+      "model": "account default",
+      "ranAt": "2026-12-29T03:40:33.033Z",
+      "rows": [
+        {
+          "id": "race-dedupe",
+          "title": "Async cache stampede & invalidation",
+          "mode": "live",
+          "provider": "claude",
+          "model": "account default",
+          "inputTokens": 118620,
+          "outputTokens": 1280,
+          "passed": true,
+          "toolCalls": 3,
+          "durationMs": 14214.6
+        },
+        {
+          "id": "shell-policy-edge",
+          "title": "Shell quote & redirect parser",
+          "mode": "live",
+          "provider": "claude",
+          "model": "account default",
+          "inputTokens": 118795,
+          "outputTokens": 1952,
+          "passed": true,
+          "toolCalls": 2,
+          "durationMs": 19971.5
+        },
+        {
+          "id": "context-budget",
+          "title": "Token-budget pruner keeping pinned decisions",
+          "mode": "live",
+          "provider": "claude",
+          "model": "account default",
+          "inputTokens": 117250,
+          "outputTokens": 947,
+          "passed": true,
+          "toolCalls": 2,
+          "durationMs": 11095
+        }
+      ]
+    },
+    {
+      "provider": "agy",
+      "model": "account default",
+      "ranAt": "2026-12-29T03:42:46.425Z",
+      "rows": [
+        {
+          "id": "race-dedupe",
+          "title": "Async cache stampede & invalidation",
+          "mode": "live",
+          "provider": "agy",
+          "model": "account default",
+          "inputTokens": 28667,
+          "outputTokens": 5162,
+          "passed": true,
+          "toolCalls": 5,
+          "durationMs": 45282.7
+        },
+        {
+          "id": "shell-policy-edge",
+          "title": "Shell quote & redirect parser",
+          "mode": "live",
+          "provider": "agy",
+          "model": "account default",
+          "inputTokens": 27579,
+          "outputTokens": 4021,
+          "passed": true,
+          "toolCalls": 6,
+          "durationMs": 46232.7
+        },
+        {
+          "id": "context-budget",
+          "title": "Token-budget pruner keeping pinned decisions",
+          "mode": "live",
+          "provider": "agy",
+          "model": "account default",
+          "inputTokens": 29378,
+          "outputTokens": 3068,
+          "passed": true,
+          "toolCalls": 6,
+          "durationMs": 37854.7
+        }
+      ]
+    },
+    {
+      "provider": "codex",
+      "model": "account default",
+      "ranAt": "2026-12-29T03:39:47.021Z",
+      "rows": [
+        {
+          "id": "race-dedupe",
+          "title": "Async cache stampede & invalidation",
+          "mode": "live",
+          "provider": "codex",
+          "model": "account default",
+          "inputTokens": 50160,
+          "outputTokens": 565,
+          "passed": true,
+          "toolCalls": 3,
+          "durationMs": 19142.1
+        },
+        {
+          "id": "shell-policy-edge",
+          "title": "Shell quote & redirect parser",
+          "mode": "live",
+          "provider": "codex",
+          "model": "account default",
+          "inputTokens": 49406,
+          "outputTokens": 349,
+          "passed": true,
+          "toolCalls": 3,
+          "durationMs": 13562.8
+        },
+        {
+          "id": "context-budget",
+          "title": "Token-budget pruner keeping pinned decisions",
+          "mode": "live",
+          "provider": "codex",
+          "model": "account default",
+          "inputTokens": 36859,
+          "outputTokens": 308,
+          "passed": true,
+          "toolCalls": 3,
+          "durationMs": 12082.6
+        }
+      ]
+    }
+  ],
+  "liveHandoffEval": {
+    "ranAt": "2026-12-29T01:45:06.509Z",
+    "threadTurns": 25,
+    "totalMessages": 50,
+    "source": {
+      "provider": "claude",
+      "model": "sonnet"
+    },
+    "target": {
+      "provider": "agy",
+      "model": "gemini-2.5-pro"
+    },
+    "invariants": [
+      "INVARIANT_SQLITE_WAL",
+      "INVARIANT_NO_FALLBACK",
+      "INVARIANT_BRANCH_BOUND_GRANTS"
+    ],
+    "dirtyFile": "src/cache.ts",
+    "rawTokens": 4454,
+    "packetTokens": 1382,
+    "tokenReductionPct": 69,
+    "compileMs": 15.24,
+    "omittedTurnCount": 43,
+    "retainedTurnCount": 7,
+    "handoff": {
+      "ok": true,
+      "invariantsPreserved": 3,
+      "invariantsTotal": 3,
+      "preservedIds": [
+        "INVARIANT_SQLITE_WAL",
+        "INVARIANT_NO_FALLBACK",
+        "INVARIANT_BRANCH_BOUND_GRANTS"
+      ],
+      "missingIds": [],
+      "diffRecognized": true,
+      "passed": true,
+      "toolCalls": 1,
+      "inputTokens": 21561,
+      "outputTokens": 1623,
+      "cachedInputTokens": 0,
+      "durationMs": 17938.7,
+      "responsePreview": "### 1. Dirty Diff Status\n\n- **Uncommitted changes in [src/cache.ts]:** `AsyncCache<T>` adds two maps—`inflight` (`Map<string, { gen: number; promise: Promise<T> }>`) to deduplicate concurrent `getOrLoad()` calls per key, and `generations` (`Map<string, number>`) to track per-key invalidation epochs. `getOrLoad()` now returns an existing `inflight` promise when present and captures `gen = this.generations.get(key) ?? 0` before starting `loader()`, while `invalidate(key)` increments `generation"
+    },
+    "coldRestart": {
+      "ok": true,
+      "invariantsPreserved": 0,
+      "invariantsTotal": 3,
+      "preservedIds": [],
+      "missingIds": [
+        "INVARIANT_SQLITE_WAL",
+        "INVARIANT_NO_FALLBACK",
+        "INVARIANT_BRANCH_BOUND_GRANTS"
+      ],
+      "diffRecognized": true,
+      "passed": false,
+      "toolCalls": 3,
+      "inputTokens": 24346,
+      "outputTokens": 1530,
+      "cachedInputTokens": 0,
+      "durationMs": 21909.7,
+      "responsePreview": "1. **Dirty Diff Status**:\n   - **Uncommitted change in [cache.ts]:** Adds in-flight request deduplication (`inflight` map storing `{ gen, promise }`) and per-key generation tracking (`generations` map) to `AsyncCache<T>`. `getOrLoad()` now returns an existing in-flight promise when present, captures the key's current generation `gen`, registers `{ gen, promise }` in `inflight`, and deletes `inflight` on resolve/reject. `invalidate(key)` now bumps `generations` for `key` and deletes `key` from"
+    },
+    "passed": true
+  }
+}

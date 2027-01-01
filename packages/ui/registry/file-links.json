@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "file-links",
+  "type": "registry:lib",
+  "title": "File Links",
+  "description": "React context for turning inline file paths inside replies into clickable buttons.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/file-links.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/file-links.ts",
+      "content": "\"use client\";\n\nimport { createContext } from \"react\";\n\nexport interface FileLinksValue {\n  /** Whether this names a file that can be opened. Only those become buttons. */\n  isFile: (path: string) => boolean;\n  onOpen: (path: string, line?: number) => void;\n}\n\nexport const FileLinksContext = createContext<FileLinksValue | null>(null);\n\n/**\n * Lets every `Markdown` inside open the files it names: `src/cart.ts`, `src/cart.ts:42` or a link to one.\n * Keep its value the same object while nothing changes, or every message is drawn again.\n */\nexport const FileLinks = FileLinksContext;\n\n/** A file name as a model writes it, with a line when there is one. Undefined for anything else. */\nexport function readFileName(text: string): { path: string; line?: number } | undefined {\n  const found = /^(?:\\.\\/)?([^\\n\\t:*?\"<>|]+?)(?::(\\d+)(?:[:-]\\d+)?|#L(\\d+)(?:-L?\\d+)?)?$/.exec(text.trim());\n  if (!found || !/[./]/.test(found[1]!)) return undefined;\n  const line = Number(found[2] ?? found[3]);\n  return { path: found[1]!, ...(line > 0 ? { line } : {}) };\n}\n"
+    }
+  ]
+}

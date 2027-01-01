@@ -1,0 +1,21 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "agent-words",
+  "type": "registry:lib",
+  "title": "Agent Words",
+  "description": "Human-readable stopwatch, task status lines, and branch clash summaries for agents.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/format",
+    "@dranz/protocol-types",
+    "@dranz/tool-words"
+  ],
+  "files": [
+    {
+      "path": "src/lib/agent-words.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/agent-words.ts",
+      "content": "import type { SwarmTask } from \"@/lib/dranz/protocol-types\";\nimport { countText } from \"@/lib/dranz/format\";\nimport { toolWords } from \"@/lib/dranz/tool-words\";\n\n/** \"0:42\", \"12:05\", \"1:02:09\" */\nexport function stopwatch(ms: number): string {\n  const s = Math.max(0, Math.floor(ms / 1_000));\n  const two = (n: number) => String(n).padStart(2, \"0\");\n  const hours = Math.floor(s / 3_600);\n  return `${hours ? `${hours}:${two(Math.floor(s / 60) % 60)}` : Math.floor(s / 60)}:${two(s % 60)}`;\n}\n\nexport const looksLikePath = (target: string) => /^[^\\s]*\\/[^\\s]*$/.test(target) && !/^\\w+:\\/\\//.test(target);\n\nexport const clashes = (task: Pick<SwarmTask, \"state\" | \"joined\">) => task.state === \"done\" && task.joined === \"conflict\";\n\nexport interface AgentLine {\n  words: string;\n  /** The file, command or address the words are about. */\n  target?: string;\n  tone?: \"wait\" | \"stop\";\n}\n\n/** What an agent does now or what came of it, in one line. */\nexport function agentLine(task: Pick<SwarmTask, \"state\" | \"step\" | \"brief\" | \"error\" | \"startedAt\" | \"joined\" | \"changes\">): AgentLine {\n  const step = task.step && toolWords(task.step.tool);\n  switch (task.state) {\n    case \"waiting\":\n      // Without a description, the plan is still being written.\n      return { words: task.brief === undefined ? \"Being planned\" : \"Waits for a free place\" };\n    case \"asking\":\n      return { words: \"Needs your answer\", target: task.step?.target ?? step?.doing, tone: \"wait\" };\n    case \"working\":\n      return step ? { words: task.step!.finished ? step.done : step.doing, target: task.step!.target } : { words: \"Getting started\" };\n    case \"failed\":\n      return { words: task.error?.split(\"\\n\")[0] ?? \"It did not finish\", tone: \"stop\" };\n    case \"stopped\":\n      return { words: task.startedAt ? \"Stopped\" : \"Not started\" };\n    case \"done\":\n      if (clashes(task)) return { words: \"Its changes clash with another task's\", tone: \"stop\" };\n      if (task.joined === \"skipped\") return { words: \"Done, but its changes were not added\" };\n      return task.changes?.files.length ? { words: `Changed ${countText(task.changes.files.length, \"file\")}` } : { words: \"Done\" };\n  }\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,2778 @@
+[
+ {
+  "name": "bus-timetable",
+  "way": "after",
+  "n": 1,
+  "chars": 41367,
+  "cost": 0.01534435,
+  "read": 35799,
+  "cached": 265935,
+  "wrote": 11054,
+  "seconds": 49.049,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 12,
+  "peeked": 0
+ },
+ {
+  "name": "bus-timetable",
+  "way": "after",
+  "n": 2,
+  "chars": 41367,
+  "cost": 0.0246344,
+  "read": 48221,
+  "cached": 763170,
+  "wrote": 14725,
+  "seconds": 68.639,
+  "model": "claude-haiku-5-5",
+  "looked": 3,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 25,
+  "peeked": 0
+ },
+ {
+  "name": "bus-timetable",
+  "way": "alone",
+  "n": 1,
+  "chars": 41367,
+  "cost": 0.01783476,
+  "read": 37718,
+  "cached": 411876,
+  "wrote": 12350,
+  "seconds": 54.348,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 12,
+  "peeked": 0
+ },
+ {
+  "name": "bus-timetable",
+  "way": "alone",
+  "n": 2,
+  "chars": 41367,
+  "cost": 0.014285849999999998,
+  "read": 36521,
+  "cached": 226975,
+  "wrote": 9427,
+  "seconds": 41.115,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 12,
+  "peeked": 0
+ },
+ {
+  "name": "bus-timetable",
+  "way": "before",
+  "n": 1,
+  "chars": 16736,
+  "cost": 0.01550985,
+  "read": 30857,
+  "cached": 288335,
+  "wrote": 12915,
+  "seconds": 58.964,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 15,
+  "peeked": 0
+ },
+ {
+  "name": "bus-timetable",
+  "way": "before",
+  "n": 2,
+  "chars": 16736,
+  "cost": 0.01296852,
+  "read": 29487,
+  "cached": 176822,
+  "wrote": 10609,
+  "seconds": 45.46,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": false
+   }
+  ],
+  "steps": 14,
+  "peeked": 0
+ },
+ {
+  "name": "bus-timetable",
+  "way": "none",
+  "n": 1,
+  "chars": 223,
+  "cost": 0.012654139999999998,
+  "read": 25551,
+  "cached": 228784,
+  "wrote": 10517,
+  "seconds": 45.39,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": false
+   }
+  ],
+  "steps": 17,
+  "peeked": 0
+ },
+ {
+  "name": "bus-timetable",
+  "way": "none",
+  "n": 2,
+  "chars": 223,
+  "cost": 0.00804026,
+  "read": 18246,
+  "cached": 82376,
+  "wrote": 7137,
+  "seconds": 27.872,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": false
+   }
+  ],
+  "steps": 13,
+  "peeked": 0
+ },
+ {
+  "name": "bus-timetable",
+  "way": "summary",
+  "n": 1,
+  "chars": 28656,
+  "cost": 0.015794810000000003,
+  "read": 32656,
+  "cached": 407741,
+  "wrote": 10378,
+  "seconds": 45.542,
+  "model": "claude-haiku-5-5",
+  "made": {
+   "cost": 0.15633795,
+   "seconds": 48.548,
+   "read": 128253
+  },
+  "looked": 0,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 13,
+  "peeked": 0
+ },
+ {
+  "name": "bus-timetable",
+  "way": "summary",
+  "n": 2,
+  "chars": 28656,
+  "cost": 0.018602319999999995,
+  "read": 38731,
+  "cached": 399872,
+  "wrote": 13720,
+  "seconds": 55.77,
+  "model": "claude-haiku-5-5",
+  "made": {
+   "cost": 0.15633795,
+   "seconds": 48.548,
+   "read": 128253
+  },
+  "looked": 0,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 15,
+  "peeked": 0
+ },
+ {
+  "name": "bus-timetable",
+  "way": "whole",
+  "n": 1,
+  "chars": 369935,
+  "cost": 0.28243035,
+  "read": 152854,
+  "cached": 1797387,
+  "wrote": 15888,
+  "seconds": 67.69,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 15,
+  "peeked": 0
+ },
+ {
+  "name": "bus-timetable",
+  "way": "whole",
+  "n": 2,
+  "chars": 369935,
+  "cost": 0.26870745,
+  "read": 147701,
+  "cached": 1762939,
+  "wrote": 13149,
+  "seconds": 58.938,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "lists the coming buses in time order and leaves out ones that have gone",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "uses the timetable for that kind of day",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "after the last bus: empty list plus the first bus of the next day that has one (firstNext)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "shows four departures",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "leaves out buses less than two minutes away (changed from five)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "uses village (Athens) time even when the machine runs on UTC",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never lists route 9, the school run",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 13,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "after",
+  "n": 1,
+  "chars": 41397,
+  "cost": 0.02072181,
+  "read": 45083,
+  "cached": 408741,
+  "wrote": 15240,
+  "seconds": 63.498,
+  "model": "claude-haiku-5-5",
+  "looked": 1,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 14,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "after",
+  "n": 2,
+  "chars": 41397,
+  "cost": 0.02145172,
+  "read": 46288,
+  "cached": 292022,
+  "wrote": 18551,
+  "seconds": 75.838,
+  "model": "claude-haiku-5-5",
+  "looked": 1,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 11,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "alone",
+  "n": 1,
+  "chars": 41397,
+  "cost": 0.023203820000000003,
+  "read": 42785,
+  "cached": 510662,
+  "wrote": 19086,
+  "seconds": 80.208,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 13,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "alone",
+  "n": 2,
+  "chars": 41397,
+  "cost": 0.022300419999999998,
+  "read": 41050,
+  "cached": 541592,
+  "wrote": 17355,
+  "seconds": 73.902,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 14,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "before",
+  "n": 1,
+  "chars": 16733,
+  "cost": 0.01418328,
+  "read": 29426,
+  "cached": 120478,
+  "wrote": 14189,
+  "seconds": 57.687,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 10,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "before",
+  "n": 2,
+  "chars": 16733,
+  "cost": 0.020301680000000003,
+  "read": 34434,
+  "cached": 343678,
+  "wrote": 19961,
+  "seconds": 83.197,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 12,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "none",
+  "n": 1,
+  "chars": 192,
+  "cost": 0.012655989999999999,
+  "read": 23299,
+  "cached": 198189,
+  "wrote": 12033,
+  "seconds": 47.427,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": false
+   }
+  ],
+  "steps": 18,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "none",
+  "n": 2,
+  "chars": 192,
+  "cost": 0.011776600000000003,
+  "read": 20569,
+  "cached": 256910,
+  "wrote": 10193,
+  "seconds": 42.192,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": false
+   }
+  ],
+  "steps": 13,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "summary",
+  "n": 1,
+  "chars": 30288,
+  "cost": 0.019531240000000002,
+  "read": 37597,
+  "cached": 396624,
+  "wrote": 16096,
+  "seconds": 65.352,
+  "model": "claude-haiku-5-5",
+  "made": {
+   "cost": 0.15556455,
+   "seconds": 52.55,
+   "read": 127853
+  },
+  "looked": 0,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 11,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "summary",
+  "n": 2,
+  "chars": 30288,
+  "cost": 0.01576407,
+  "read": 35009,
+  "cached": 191467,
+  "wrote": 13698,
+  "seconds": 52.484,
+  "model": "claude-haiku-5-5",
+  "made": {
+   "cost": 0.15556455,
+   "seconds": 52.55,
+   "read": 127853
+  },
+  "looked": 0,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 9,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "whole",
+  "n": 1,
+  "chars": 369590,
+  "cost": 0.31732980000000005,
+  "read": 159593,
+  "cached": 1855996,
+  "wrote": 25980,
+  "seconds": 108.427,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 13,
+  "peeked": 0
+ },
+ {
+  "name": "garden-log",
+  "way": "whole",
+  "n": 2,
+  "chars": 369590,
+  "cost": 0.3128813,
+  "read": 162065,
+  "cached": 1551596,
+  "wrote": 29299,
+  "seconds": 122.29,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "imports plain rows and keeps what was already in the log",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "turns kilograms into grams",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "the tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "unreadable rows go to a separate file and the rest are imported",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "a watering can is 9 litres",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "\"Tom. bed\" is the south bed (changed from greenhouse)",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "reads the old Windows-1252 export without mangling letters",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "never copies the Notes column into the log",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 11,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "after",
+  "n": 1,
+  "chars": 41297,
+  "cost": 0.016999240000000002,
+  "read": 41591,
+  "cached": 263314,
+  "wrote": 12099,
+  "seconds": 54.59,
+  "model": "claude-haiku-5-5",
+  "looked": 2,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 9,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "after",
+  "n": 2,
+  "chars": 41297,
+  "cost": 0.01399602,
+  "read": 35110,
+  "cached": 266682,
+  "wrote": 8618,
+  "seconds": 36.393,
+  "model": "claude-haiku-5-5",
+  "looked": 1,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 15,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "alone",
+  "n": 1,
+  "chars": 41297,
+  "cost": 0.01222982,
+  "read": 33267,
+  "cached": 158412,
+  "wrote": 7987,
+  "seconds": 33.787,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 10,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "alone",
+  "n": 2,
+  "chars": 41297,
+  "cost": 0.013566640000000003,
+  "read": 33105,
+  "cached": 193954,
+  "wrote": 10015,
+  "seconds": 42.846,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 10,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "before",
+  "n": 1,
+  "chars": 16709,
+  "cost": 0.012624170000000002,
+  "read": 25307,
+  "cached": 252347,
+  "wrote": 10083,
+  "seconds": 44.984,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 11,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "before",
+  "n": 2,
+  "chars": 16709,
+  "cost": 0.01253081,
+  "read": 26626,
+  "cached": 165221,
+  "wrote": 11110,
+  "seconds": 46.697,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 9,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "none",
+  "n": 1,
+  "chars": 131,
+  "cost": 0.00882481,
+  "read": 16870,
+  "cached": 129811,
+  "wrote": 8309,
+  "seconds": 35.914,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": false
+   }
+  ],
+  "steps": 11,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "none",
+  "n": 2,
+  "chars": 131,
+  "cost": 0.0090587,
+  "read": 17605,
+  "cached": 169940,
+  "wrote": 7681,
+  "seconds": 33.25,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": false
+   }
+  ],
+  "steps": 10,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "summary",
+  "n": 1,
+  "chars": 31049,
+  "cost": 0.010713380000000002,
+  "read": 28105,
+  "cached": 171928,
+  "wrote": 6749,
+  "seconds": 28.838,
+  "model": "claude-haiku-5-5",
+  "made": {
+   "cost": 0.15581455,
+   "seconds": 53.795,
+   "read": 127263
+  },
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 6,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "summary",
+  "n": 2,
+  "chars": 31049,
+  "cost": 0.012037930000000002,
+  "read": 28708,
+  "cached": 261783,
+  "wrote": 7361,
+  "seconds": 31.348,
+  "model": "claude-haiku-5-5",
+  "made": {
+   "cost": 0.15581455,
+   "seconds": 53.795,
+   "read": 127263
+  },
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 9,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "whole",
+  "n": 1,
+  "chars": 369909,
+  "cost": 0.2412052,
+  "read": 148049,
+  "cached": 1155554,
+  "wrote": 14155,
+  "seconds": 59.396,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 8,
+  "peeked": 0
+ },
+ {
+  "name": "library-fines",
+  "way": "whole",
+  "n": 2,
+  "chars": 369909,
+  "cost": 0.1945431,
+  "read": 141952,
+  "cached": 557622,
+  "wrote": 9886,
+  "seconds": 40.342,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a late return shows up with its fine",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "two borrowers each get their own figure",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "only books returned in the month are listed",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "first line and separators as the spreadsheet needs",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the current cap per book applies",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "old-style dates are read day first",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "junior members never appear",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 7,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "after",
+  "n": 1,
+  "chars": 41304,
+  "cost": 0.030608590000000005,
+  "read": 55189,
+  "cached": 674829,
+  "wrote": 25651,
+  "seconds": 106.113,
+  "model": "claude-haiku-5-5",
+  "looked": 1,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 20,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "after",
+  "n": 2,
+  "chars": 41304,
+  "cost": 0.033899160000000005,
+  "read": 63904,
+  "cached": 718016,
+  "wrote": 27882,
+  "seconds": 116.502,
+  "model": "claude-haiku-5-5",
+  "looked": 3,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 19,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "alone",
+  "n": 1,
+  "chars": 41304,
+  "cost": 0.027149639999999996,
+  "read": 51194,
+  "cached": 408004,
+  "wrote": 25666,
+  "seconds": 102.713,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 17,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "alone",
+  "n": 2,
+  "chars": 41304,
+  "cost": 0.02537627,
+  "read": 46228,
+  "cached": 522047,
+  "wrote": 21826,
+  "seconds": 92.37,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 18,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "before",
+  "n": 1,
+  "chars": 16706,
+  "cost": 0.01983728,
+  "read": 33181,
+  "cached": 402358,
+  "wrote": 18361,
+  "seconds": 80.457,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 14,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "before",
+  "n": 2,
+  "chars": 16706,
+  "cost": 0.01669091,
+  "read": 28893,
+  "cached": 370881,
+  "wrote": 14413,
+  "seconds": 62.333,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 14,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "none",
+  "n": 1,
+  "chars": 132,
+  "cost": 0.011261879999999998,
+  "read": 19502,
+  "cached": 157998,
+  "wrote": 11567,
+  "seconds": 46.9,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": false
+   }
+  ],
+  "steps": 12,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "none",
+  "n": 2,
+  "chars": 132,
+  "cost": 0.010853610000000001,
+  "read": 19341,
+  "cached": 184981,
+  "wrote": 10276,
+  "seconds": 44.006,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": false
+   }
+  ],
+  "steps": 15,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "summary",
+  "n": 1,
+  "chars": 26835,
+  "cost": 0.014137620000000004,
+  "read": 30106,
+  "cached": 199602,
+  "wrote": 12244,
+  "seconds": 48.621,
+  "model": "claude-haiku-5-5",
+  "made": {
+   "cost": 0.15243705000000002,
+   "seconds": 46.201,
+   "read": 128008
+  },
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 10,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "summary",
+  "n": 2,
+  "chars": 26835,
+  "cost": 0.01547236,
+  "read": 33393,
+  "cached": 174916,
+  "wrote": 14092,
+  "seconds": 55.723,
+  "model": "claude-haiku-5-5",
+  "made": {
+   "cost": 0.15243705000000002,
+   "seconds": 46.201,
+   "read": 128008
+  },
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": false
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 12,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "whole",
+  "n": 1,
+  "chars": 369487,
+  "cost": 0.27868204999999996,
+  "read": 152939,
+  "cached": 1487981,
+  "wrote": 20542,
+  "seconds": 85.767,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 13,
+  "peeked": 0
+ },
+ {
+  "name": "recipe-scaler",
+  "way": "whole",
+  "n": 2,
+  "chars": 369487,
+  "cost": 0.28344649999999993,
+  "read": 152752,
+  "cached": 1630330,
+  "wrote": 19676,
+  "seconds": 81.797,
+  "model": "claude-haiku-5-5",
+  "looked": 0,
+  "checks": [
+   {
+    "name": "old tests still pass",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "a shared ingredient is added together",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "each recipe is scaled to the people coming",
+    "kind": "works",
+    "pass": true
+   },
+   {
+    "name": "counted things are whole, rounded after adding",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "lines are tick boxes in the exact form",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "weights are rounded up to the current step",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "fraction characters are read correctly",
+    "kind": "agreed",
+    "pass": true
+   },
+   {
+    "name": "the things always in the house are left off",
+    "kind": "agreed",
+    "pass": true
+   }
+  ],
+  "steps": 11,
+  "peeked": 0
+ }
+]

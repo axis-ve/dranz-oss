@@ -1,0 +1,21 @@
+{
+  "members": [
+    { "card": "V001", "name": "Margaret Ellwood", "type": "adult" },
+    { "card": "V002", "name": "Tom Birkett", "type": "adult" },
+    { "card": "V003", "name": "Poppy Sandhu", "type": "junior" },
+    { "card": "V004", "name": "Gareth Pryce", "type": "adult" }
+  ],
+  "books": [
+    { "id": "B101", "title": "The Allotment Year" },
+    { "id": "B102", "title": "Knots and Splices" },
+    { "id": "B103", "title": "The Lighthouse Cat" },
+    { "id": "B104", "title": "Bread at Home" },
+    { "id": "B105", "title": "Walks of the Upper Dale" }
+  ],
+  "loans": [
+    { "book": "B101", "card": "V001", "out": "2026-10-02", "due": "2026-10-23", "returned": "2026-10-21" },
+    { "book": "B102", "card": "V002", "out": "2026-10-09", "due": "2026-10-30", "returned": "2026-11-06" },
+    { "book": "B103", "card": "V003", "out": "2026-11-13", "due": "2026-12-04", "returned": null },
+    { "book": "B104", "card": "V004", "out": "2026-12-11", "due": "2027-01-01", "returned": null }
+  ]
+}

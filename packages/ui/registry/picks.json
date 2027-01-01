@@ -1,0 +1,24 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "picks",
+  "type": "registry:ui",
+  "title": "Picks",
+  "description": "Tabs, a segmented control or a toggle group: a few choices side by side, one of them taken.",
+  "dependencies": [
+    "@radix-ui/react-toggle-group@^1.2.8",
+    "@radix-ui/react-use-controllable-state@^1.3.6"
+  ],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn",
+    "@dranz/field-context"
+  ],
+  "files": [
+    {
+      "path": "src/components/Picks.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/picks.tsx",
+      "content": "\"use client\";\n\nimport type { ComponentProps, ReactNode } from \"react\";\nimport * as ToggleGroup from \"@radix-ui/react-toggle-group\";\nimport { useControllableState } from \"@radix-ui/react-use-controllable-state\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { useFieldControl } from \"@/lib/dranz/field-context\";\n\nexport interface PickOption<T extends string = string> {\n  value: T;\n  label: string;\n  /** Before the label, such as a `ProviderIcon` or a `Sign`. */\n  icon?: ReactNode;\n  /** More about it, on hover. */\n  title?: string;\n  disabled?: boolean;\n}\n\nexport interface PicksProps<T extends string = string>\n  extends Omit<ComponentProps<\"div\">, \"children\" | \"value\" | \"defaultValue\" | \"onChange\" | \"dir\"> {\n  items: ReadonlyArray<PickOption<T>>;\n  value?: T;\n  defaultValue?: T;\n  onValueChange?: (value: T) => void;\n  /** `lg` (32px) beside a text field or primary CTA. Left out, it is 28px, and 32px inside a `Field`. */\n  size?: \"default\" | \"lg\" | \"dense\";\n  disabled?: boolean;\n}\n\n/** Joined cells: pick one of a few and see them all at once. Name it with `aria-label` or a `Field`. */\nexport function Picks<T extends string>({ items, value, defaultValue, onValueChange, size, disabled, className, ...rest }: PicksProps<T>) {\n  const [current, setCurrent] = useControllableState<T | \"\">({ prop: value, defaultProp: defaultValue ?? \"\", onChange: onValueChange as (value: T | \"\") => void });\n  // In a form it is as tall as the fields around it. Anywhere else it is a compact 28px control.\n  const field = useFieldControl();\n  const resolvedSize = size ?? (field.id ? \"lg\" : \"default\");\n  return (\n    <ToggleGroup.Root\n      type=\"single\"\n      data-slot=\"picks\"\n      value={current}\n      // Pressing the chosen one would clear it, and one is always chosen.\n      onValueChange={(next) => {\n        if (next) setCurrent(next as T);\n      }}\n      disabled={disabled}\n      className={cn(\n        \"inline-flex w-fit max-w-full rounded-md divide-x divide-border overflow-x-auto border border-border bg-background [scrollbar-width:none] data-disabled:opacity-45\",\n        resolvedSize === \"lg\" ? \"h-(--control)\" : \"h-(--control-compact)\",\n        className,\n      )}\n      {...field}\n      // The words of a Field name a control the browser knows. This is a group, so it points at them itself.\n      aria-labelledby={field.id && !rest[\"aria-label\"] ? `${field.id}-label` : undefined}\n      {...rest}\n    >\n      {items.map((item) => (\n        <ToggleGroup.Item\n          key={item.value}\n          value={item.value}\n          title={item.title}\n          disabled={item.disabled}\n          className={cn(\n            resolvedSize === \"lg\" ? \"px-3\" : \"px-2\",\n            \"inline-flex h-full shrink-0 cursor-pointer items-center gap-2 font-sans text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:-outline-offset-4 disabled:cursor-default disabled:opacity-45\",\n            \"data-[state=on]:bg-foreground/12 data-[state=on]:font-medium data-[state=on]:text-foreground\",\n            \"forced-colors:data-[state=on]:bg-[Highlight] forced-colors:data-[state=on]:text-[HighlightText] forced-colors:data-[state=on]:forced-color-adjust-none\",\n          )}\n        >\n          {item.icon}\n          {item.label}\n        </ToggleGroup.Item>\n      ))}\n    </ToggleGroup.Root>\n  );\n}\n"
+    }
+  ]
+}

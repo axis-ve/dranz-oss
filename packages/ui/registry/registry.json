@@ -1,0 +1,2837 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "dranz",
+  "homepage": "https://dranz.ai",
+  "items": [
+    {
+      "name": "theme",
+      "type": "registry:item",
+      "title": "Theme",
+      "description": "Color tokens, Tailwind v4 theme variables, and shared rules used by every component. Adds only variables the project does not have.",
+      "files": []
+    },
+    {
+      "name": "classic",
+      "type": "registry:item",
+      "title": "Classic look",
+      "description": "A second look for every component: gentle corners, quieter lines and a warmer ground, by day and by night.",
+      "registryDependencies": [
+        "@dranz/theme"
+      ],
+      "files": []
+    },
+    {
+      "name": "access-matrix",
+      "type": "registry:ui",
+      "title": "Access Matrix",
+      "description": "Permissions table: roles by permission, with an edit mode that shows what changed before you save.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/card",
+        "@dranz/cn",
+        "@dranz/format",
+        "@dranz/select-menu",
+        "@dranz/sign",
+        "@dranz/text",
+        "@dranz/use-focus-heir"
+      ],
+      "files": [
+        {
+          "path": "src/components/AccessMatrix.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/access-matrix.tsx"
+        }
+      ]
+    },
+    {
+      "name": "account-panel",
+      "type": "registry:ui",
+      "title": "Account Panel",
+      "description": "Provider account panel: balance, plan usage meters, and key expiry on a dark glass card.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/faces-data",
+        "@dranz/figure",
+        "@dranz/format",
+        "@dranz/meter",
+        "@dranz/protocol-types",
+        "@dranz/surfaces",
+        "@dranz/use-hydrated"
+      ],
+      "files": [
+        {
+          "path": "src/components/AccountPanel.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/account-panel.tsx"
+        }
+      ]
+    },
+    {
+      "name": "activity-trace",
+      "type": "registry:ui",
+      "title": "Activity Trace",
+      "description": "Activity chart: what an agent did over time, printed in small squares in its own colour.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/lamps",
+        "@dranz/pace",
+        "@dranz/pixel-canvas",
+        "@dranz/protocol-types",
+        "@dranz/provider-hues",
+        "@dranz/use-both-refs",
+        "@dranz/use-pixel-canvas"
+      ],
+      "files": [
+        {
+          "path": "src/components/ActivityTrace.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/activity-trace.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-count",
+      "type": "registry:ui",
+      "title": "Agent Count",
+      "description": "Agent count stepper: choose how many agents work at once, from one to eight.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/format"
+      ],
+      "files": [
+        {
+          "path": "src/components/AgentCount.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/agent-count.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-status",
+      "type": "registry:lib",
+      "title": "Agent Status",
+      "description": "Single-line agent status row with a state lamp and truncated target.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/agent-words",
+        "@dranz/cn",
+        "@dranz/lamp",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/lib/agent-status.tsx",
+          "type": "registry:lib",
+          "target": "@lib/dranz/agent-status.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-step",
+      "type": "registry:ui",
+      "title": "Agent Step",
+      "description": "Tool call row: one thing an agent did, which opens to show what came back. Also for work it gave to another agent.",
+      "dependencies": [
+        "@radix-ui/react-collapsible@^1.2.8"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/code-block",
+        "@dranz/format",
+        "@dranz/kept-open",
+        "@dranz/lamp",
+        "@dranz/markdown",
+        "@dranz/protocol-types",
+        "@dranz/provider-icon",
+        "@dranz/providers",
+        "@dranz/sign",
+        "@dranz/text",
+        "@dranz/thinking",
+        "@dranz/tool-words"
+      ],
+      "files": [
+        {
+          "path": "src/components/AgentStep.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/agent-step.tsx"
+        },
+        {
+          "path": "src/components/AgentStep.delegated.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/agent-step.delegated.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-words",
+      "type": "registry:lib",
+      "title": "Agent Words",
+      "description": "Human-readable stopwatch, task status lines, and branch clash summaries for agents.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/format",
+        "@dranz/protocol-types",
+        "@dranz/tool-words"
+      ],
+      "files": [
+        {
+          "path": "src/lib/agent-words.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/agent-words.ts"
+        }
+      ]
+    },
+    {
+      "name": "app-shell",
+      "type": "registry:ui",
+      "title": "App Shell",
+      "description": "App layout: a sidebar with threads and views, a header, and tabs on a phone. Its parts work on their own.",
+      "dependencies": [
+        "@radix-ui/react-popover@^1.5.1"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/companion-portrait",
+        "@dranz/faces-data",
+        "@dranz/lamp",
+        "@dranz/picks",
+        "@dranz/shortcut-keys",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/use-rail"
+      ],
+      "files": [
+        {
+          "path": "src/components/AppShell.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/app-shell.tsx"
+        }
+      ]
+    },
+    {
+      "name": "approval-chain",
+      "type": "registry:ui",
+      "title": "Approval Chain",
+      "description": "Approval steps: who must approve, who has, and what is waiting, with approve and reject.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/card",
+        "@dranz/cn",
+        "@dranz/format",
+        "@dranz/hidden-text",
+        "@dranz/input",
+        "@dranz/lamp",
+        "@dranz/text",
+        "@dranz/use-focus-heir",
+        "@dranz/use-hydrated",
+        "@dranz/use-now"
+      ],
+      "files": [
+        {
+          "path": "src/components/ApprovalChain.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/approval-chain.tsx"
+        }
+      ]
+    },
+    {
+      "name": "approval-detail",
+      "type": "registry:lib",
+      "title": "Approval Detail",
+      "description": "Turns a permission approval request into a structured diff or text summary a person can judge.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/diff",
+        "@dranz/protocol-types"
+      ],
+      "files": [
+        {
+          "path": "src/lib/approval-detail.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/approval-detail.ts"
+        }
+      ]
+    },
+    {
+      "name": "ask-dock",
+      "type": "registry:ui",
+      "title": "Ask Dock",
+      "description": "Approve or deny a tool call: the question an agent asks before it acts, with what it wants to do.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/approval-detail",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/diff-view",
+        "@dranz/figure",
+        "@dranz/hidden-text",
+        "@dranz/lamp",
+        "@dranz/protocol-types",
+        "@dranz/text",
+        "@dranz/use-both-refs"
+      ],
+      "files": [
+        {
+          "path": "src/components/AskDock.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/ask-dock.tsx"
+        }
+      ]
+    },
+    {
+      "name": "attachments",
+      "type": "registry:lib",
+      "title": "Attachments",
+      "description": "Type definitions for message file and image attachments.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/attachments.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/attachments.ts"
+        }
+      ]
+    },
+    {
+      "name": "audit-log",
+      "type": "registry:ui",
+      "title": "Audit Log",
+      "description": "Log table to search and filter. It draws only the rows on screen, and can show the state of a hash chain.",
+      "dependencies": [
+        "@radix-ui/react-use-controllable-state@^1.3.6",
+        "@tanstack/react-table@^9.3.8",
+        "@tanstack/react-virtual@^3.15.5"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/card",
+        "@dranz/cn",
+        "@dranz/command-line",
+        "@dranz/format",
+        "@dranz/lamp",
+        "@dranz/select-menu",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/text",
+        "@dranz/use-hydrated"
+      ],
+      "files": [
+        {
+          "path": "src/components/AuditLog.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/audit-log.tsx"
+        }
+      ]
+    },
+    {
+      "name": "badge",
+      "type": "registry:ui",
+      "title": "Badge",
+      "description": "Label, tag or status pill.",
+      "dependencies": [
+        "class-variance-authority@^0.7.1"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/Badge.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/badge.tsx"
+        }
+      ]
+    },
+    {
+      "name": "button",
+      "type": "registry:ui",
+      "title": "Button",
+      "description": "Button, icon button, or a link that looks like one with asChild.",
+      "dependencies": [
+        "@radix-ui/react-slot@^1.5.6",
+        "class-variance-authority@^0.7.1"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/sign"
+      ],
+      "files": [
+        {
+          "path": "src/components/Button.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/button.tsx"
+        }
+      ]
+    },
+    {
+      "name": "card",
+      "type": "registry:ui",
+      "title": "Card",
+      "description": "Card, panel or box with one border. Give it a title, a note or controls, or arrange its header, content and footer yourself.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/surfaces",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/Card.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/card.tsx"
+        }
+      ]
+    },
+    {
+      "name": "checkpoint-bar",
+      "type": "registry:ui",
+      "title": "Checkpoint Bar",
+      "description": "Undo and Git toolbar: go back to a saved point, commit, push, open a pull request.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/faces-data",
+        "@dranz/lamp",
+        "@dranz/select-menu",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/CheckpointBar.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/checkpoint-bar.tsx"
+        }
+      ]
+    },
+    {
+      "name": "cn",
+      "type": "registry:lib",
+      "title": "Cn",
+      "description": "Class name merger combining clsx and tailwind-merge.",
+      "dependencies": [
+        "clsx@^2.1.1",
+        "tailwind-merge@^3.7.3"
+      ],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/cn.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/cn.ts"
+        }
+      ]
+    },
+    {
+      "name": "code-block",
+      "type": "registry:ui",
+      "title": "Code Block",
+      "description": "Code snippet with colours and a copy button, and InlineCode for a value inside a sentence.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/copy-button",
+        "@dranz/highlighter",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/CodeBlock.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/code-block.tsx"
+        }
+      ]
+    },
+    {
+      "name": "command-line",
+      "type": "registry:ui",
+      "title": "Command Line",
+      "description": "One command to copy, on one line.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/copy-button",
+        "@dranz/hidden-text",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/CommandLine.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/command-line.tsx"
+        }
+      ]
+    },
+    {
+      "name": "command-palette",
+      "type": "registry:ui",
+      "title": "Command Palette",
+      "description": "Command menu (⌘K): search and run anything.",
+      "dependencies": [
+        "@radix-ui/react-dialog@^1.3.8",
+        "@radix-ui/react-use-controllable-state@^1.3.6",
+        "cmdk@^1.1.1"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/focus-return",
+        "@dranz/shortcut-keys",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/CommandPalette.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/command-palette.tsx"
+        }
+      ]
+    },
+    {
+      "name": "companion",
+      "type": "registry:ui",
+      "title": "Companion",
+      "description": "Mascot of an agent in dark glass, open or folded to a pager. Its portrait and its pager also work alone.",
+      "dependencies": [
+        "@radix-ui/react-popover@^1.5.1",
+        "@radix-ui/react-use-controllable-state@^1.3.6"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/account-panel",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/companion-loop",
+        "@dranz/companion-portrait",
+        "@dranz/faces-data",
+        "@dranz/format",
+        "@dranz/lamp-type",
+        "@dranz/lamps",
+        "@dranz/meter",
+        "@dranz/protocol-types",
+        "@dranz/provider-hues",
+        "@dranz/provider-icon",
+        "@dranz/providers",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/text",
+        "@dranz/use-both-refs",
+        "@dranz/use-hydrated"
+      ],
+      "files": [
+        {
+          "path": "src/components/Companion.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/companion.tsx"
+        },
+        {
+          "path": "src/components/Companion.pager.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/companion.pager.tsx"
+        },
+        {
+          "path": "src/components/Companion.usage.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/companion.usage.tsx"
+        }
+      ]
+    },
+    {
+      "name": "companion-loop",
+      "type": "registry:lib",
+      "title": "Companion Loop",
+      "description": "Hue transition hook and ResizeObserver/interval loop shared by companion lamp canvases.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/companion-loop.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/companion-loop.ts"
+        }
+      ]
+    },
+    {
+      "name": "companion-portrait",
+      "type": "registry:ui",
+      "title": "Companion Portrait",
+      "description": "Hooded companion face on a wall of square lamps, with 18 moods and pointer tracking.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/companion-loop",
+        "@dranz/faces-data",
+        "@dranz/lamps",
+        "@dranz/provider-hues"
+      ],
+      "files": [
+        {
+          "path": "src/components/CompanionPortrait.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/companion-portrait.tsx"
+        }
+      ]
+    },
+    {
+      "name": "companion-state",
+      "type": "registry:lib",
+      "title": "Companion State",
+      "description": "Hook that smooths live agent events into steady companion moods.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/faces-data"
+      ],
+      "files": [
+        {
+          "path": "src/lib/companion-state.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/companion-state.ts"
+        }
+      ]
+    },
+    {
+      "name": "compliance-review",
+      "type": "registry:block",
+      "title": "Compliance Review",
+      "description": "Whole screen: where data goes, the policy with a command test, access, the audit log and an evidence export.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/access-matrix",
+        "@dranz/audit-log",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/data-boundary",
+        "@dranz/evidence-export",
+        "@dranz/lamp",
+        "@dranz/policy-table",
+        "@dranz/surfaces",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/blocks/ComplianceReview.tsx",
+          "type": "registry:component",
+          "target": "@components/dranz/compliance-review.tsx"
+        },
+        {
+          "path": "src/blocks/compliance-review-sample.ts",
+          "type": "registry:component",
+          "target": "@components/dranz/compliance-review-sample.ts"
+        }
+      ]
+    },
+    {
+      "name": "composer",
+      "type": "registry:ui",
+      "title": "Composer",
+      "description": "Chat input, the box where a person writes to a model. Plain with one prop, or with a model, a folder, a mode, attachments, voice and slash commands.",
+      "dependencies": [
+        "@radix-ui/react-popover@^1.5.1",
+        "@radix-ui/react-use-controllable-state@^1.3.6"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/agent-count",
+        "@dranz/attachments",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/delegates",
+        "@dranz/lamp",
+        "@dranz/models",
+        "@dranz/protocol-types",
+        "@dranz/provider-hues",
+        "@dranz/provider-icon",
+        "@dranz/providers",
+        "@dranz/recorder",
+        "@dranz/regexp",
+        "@dranz/select-menu",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/text",
+        "@dranz/urls",
+        "@dranz/use-both-refs"
+      ],
+      "files": [
+        {
+          "path": "src/components/Composer.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/composer.tsx"
+        },
+        {
+          "path": "src/components/Composer.mic.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/composer.mic.tsx"
+        },
+        {
+          "path": "src/components/Composer.parts.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/composer.parts.tsx"
+        }
+      ]
+    },
+    {
+      "name": "connection-list",
+      "type": "registry:ui",
+      "title": "Connection List",
+      "description": "Integrations list: connected services with their state, scopes, last sync, and what to do when one breaks.",
+      "dependencies": [
+        "@radix-ui/react-collapsible@^1.2.8"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/card",
+        "@dranz/cn",
+        "@dranz/format",
+        "@dranz/lamp",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/text",
+        "@dranz/use-now"
+      ],
+      "files": [
+        {
+          "path": "src/components/ConnectionList.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/connection-list.tsx"
+        }
+      ]
+    },
+    {
+      "name": "context-savings-strip",
+      "type": "registry:ui",
+      "title": "Context Savings Strip",
+      "description": "Context usage line: what the last turn did not have to send again.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/format",
+        "@dranz/protocol-types"
+      ],
+      "files": [
+        {
+          "path": "src/components/ContextSavingsStrip.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/context-savings-strip.tsx"
+        }
+      ]
+    },
+    {
+      "name": "copy-button",
+      "type": "registry:ui",
+      "title": "Copy Button",
+      "description": "Copy to clipboard button. It says in its own place whether that worked.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/use-copy"
+      ],
+      "files": [
+        {
+          "path": "src/components/CopyButton.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/copy-button.tsx"
+        }
+      ]
+    },
+    {
+      "name": "data-boundary",
+      "type": "registry:ui",
+      "title": "Data Boundary",
+      "description": "Data flow diagram: how far each kind of data travels, and where it is stopped.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/card",
+        "@dranz/cn",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/DataBoundary.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/data-boundary.tsx"
+        }
+      ]
+    },
+    {
+      "name": "delegates",
+      "type": "registry:lib",
+      "title": "Delegates",
+      "description": "Builds @-mention delegate presets from available providers and models.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/models",
+        "@dranz/protocol-types",
+        "@dranz/providers"
+      ],
+      "files": [
+        {
+          "path": "src/lib/delegates.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/delegates.ts"
+        }
+      ]
+    },
+    {
+      "name": "delegation-tree",
+      "type": "registry:ui",
+      "title": "Delegation Tree",
+      "description": "Tree of agents: who handed work to whom, with cost and trouble added up on every branch.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/agent-status",
+        "@dranz/agent-words",
+        "@dranz/cn",
+        "@dranz/format",
+        "@dranz/lamp",
+        "@dranz/protocol-types",
+        "@dranz/provider-hues",
+        "@dranz/provider-icon",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/text",
+        "@dranz/use-now"
+      ],
+      "files": [
+        {
+          "path": "src/components/DelegationTree.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/delegation-tree.tsx"
+        }
+      ]
+    },
+    {
+      "name": "dialog",
+      "type": "registry:ui",
+      "title": "Dialog",
+      "description": "Modal window over the page, and ConfirmDialog, an \"are you sure?\" before something that matters.",
+      "dependencies": [
+        "@radix-ui/react-dialog@^1.3.8",
+        "@radix-ui/react-use-controllable-state@^1.3.6"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/field",
+        "@dranz/focus-return",
+        "@dranz/surfaces",
+        "@dranz/use-async-action"
+      ],
+      "files": [
+        {
+          "path": "src/components/Dialog.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/dialog.tsx"
+        }
+      ]
+    },
+    {
+      "name": "diff",
+      "type": "registry:lib",
+      "title": "Diff",
+      "description": "Parses unified git diffs and computes structured line patches between two texts.",
+      "dependencies": [
+        "diff@^8.0.4",
+        "parse-diff@^0.15.0"
+      ],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/diff.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/diff.ts"
+        }
+      ]
+    },
+    {
+      "name": "diff-view",
+      "type": "registry:ui",
+      "title": "Diff View",
+      "description": "Code diff, line by line, with counts, line numbers and coloured code, for one file or several.",
+      "dependencies": [
+        "@radix-ui/react-collapsible@^1.2.8"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/agent-words",
+        "@dranz/cn",
+        "@dranz/diff",
+        "@dranz/format",
+        "@dranz/hidden-text",
+        "@dranz/highlighter",
+        "@dranz/kept-open",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/DiffView.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/diff-view.tsx"
+        }
+      ]
+    },
+    {
+      "name": "dranz-mark",
+      "type": "registry:ui",
+      "title": "Dranz Mark",
+      "description": "The Dranz logo.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn"
+      ],
+      "files": [
+        {
+          "path": "src/components/DranzMark.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/dranz-mark.tsx"
+        }
+      ]
+    },
+    {
+      "name": "evidence-export",
+      "type": "registry:ui",
+      "title": "Evidence Export",
+      "description": "Export dialog: choose a period, a format and the records.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/command-line",
+        "@dranz/dialog",
+        "@dranz/field",
+        "@dranz/format",
+        "@dranz/lamp",
+        "@dranz/picks",
+        "@dranz/select-menu",
+        "@dranz/surfaces",
+        "@dranz/switch",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/EvidenceExport.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/evidence-export.tsx"
+        }
+      ]
+    },
+    {
+      "name": "eyes",
+      "type": "registry:ui",
+      "title": "Eyes",
+      "description": "Two pixel eyes that show the state of an agent.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/faces-data"
+      ],
+      "files": [
+        {
+          "path": "src/components/Eyes.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/eyes.tsx"
+        }
+      ]
+    },
+    {
+      "name": "faces-data",
+      "type": "registry:lib",
+      "title": "Faces Data",
+      "description": "18 companion mood states, pixel face matrices, and 3x5 numeral glyphs.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/faces-data.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/faces-data.ts"
+        }
+      ]
+    },
+    {
+      "name": "fact-list",
+      "type": "registry:ui",
+      "title": "Fact List",
+      "description": "Key-value fact rows: label, truncated value or path, and an optional action button.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/FactList.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/fact-list.tsx"
+        }
+      ]
+    },
+    {
+      "name": "field",
+      "type": "registry:ui",
+      "title": "Field",
+      "description": "Form field: a label, control, hint and error tied together, with FormError and FormActions.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/field-context"
+      ],
+      "files": [
+        {
+          "path": "src/components/Field.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/field.tsx"
+        }
+      ]
+    },
+    {
+      "name": "field-context",
+      "type": "registry:lib",
+      "title": "Field Context",
+      "description": "React context linking form Field labels, hints, and errors to their input control.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/field-context.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/field-context.ts"
+        }
+      ]
+    },
+    {
+      "name": "figure",
+      "type": "registry:ui",
+      "title": "Figure",
+      "description": "Big number in pixel numerals, for a stat or a price.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/faces-data",
+        "@dranz/lamp-type"
+      ],
+      "files": [
+        {
+          "path": "src/components/Figure.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/figure.tsx"
+        }
+      ]
+    },
+    {
+      "name": "file-links",
+      "type": "registry:lib",
+      "title": "File Links",
+      "description": "React context for turning inline file paths inside replies into clickable buttons.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/file-links.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/file-links.ts"
+        }
+      ]
+    },
+    {
+      "name": "flight-check",
+      "type": "registry:ui",
+      "title": "Flight Check",
+      "description": "Setup checklist: what is ready, what is missing, and a button for each.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/command-line",
+        "@dranz/lamp",
+        "@dranz/surfaces",
+        "@dranz/text",
+        "@dranz/urls"
+      ],
+      "files": [
+        {
+          "path": "src/components/FlightCheck.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/flight-check.tsx"
+        }
+      ]
+    },
+    {
+      "name": "focus-return",
+      "type": "registry:lib",
+      "title": "Focus Return",
+      "description": "Tracks where focus came from before a menu or dialog opened so closing restores it.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/focus-return.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/focus-return.ts"
+        }
+      ]
+    },
+    {
+      "name": "format",
+      "type": "registry:lib",
+      "title": "Format",
+      "description": "Cached English formatters for dates, clock times, durations, counts, and currency.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/format.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/format.ts"
+        }
+      ]
+    },
+    {
+      "name": "handoff-rule",
+      "type": "registry:ui",
+      "title": "Handoff Rule",
+      "description": "Divider in a chat that says one model handed the work to another.",
+      "dependencies": [
+        "@radix-ui/react-collapsible@^1.2.8"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/badge",
+        "@dranz/cn",
+        "@dranz/format",
+        "@dranz/kept-open",
+        "@dranz/message-attachments",
+        "@dranz/protocol-types",
+        "@dranz/provider-icon",
+        "@dranz/providers",
+        "@dranz/sign",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/HandoffRule.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/handoff-rule.tsx"
+        }
+      ]
+    },
+    {
+      "name": "hidden-text",
+      "type": "registry:lib",
+      "title": "Hidden Text",
+      "description": "Escapes BiDi overrides, control characters, and invisible Unicode before showing security-sensitive text.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/hidden-text.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/hidden-text.ts"
+        }
+      ]
+    },
+    {
+      "name": "highlight",
+      "type": "registry:lib",
+      "title": "Highlight",
+      "description": "Lowlight and highlight.js language bundle turning code into highlighted JSX.",
+      "dependencies": [
+        "hast-util-to-jsx-runtime@^2.3.7",
+        "highlight.js@~11.13.0",
+        "lowlight@^3.3.0"
+      ],
+      "registryDependencies": [
+        "@dranz/theme"
+      ],
+      "files": [
+        {
+          "path": "src/lib/highlight.tsx",
+          "type": "registry:lib",
+          "target": "@lib/dranz/highlight.tsx"
+        }
+      ]
+    },
+    {
+      "name": "highlighter",
+      "type": "registry:lib",
+      "title": "Highlighter",
+      "description": "Lazy loader for syntax highlighting so grammars load only when code appears.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/highlight",
+        "@dranz/later"
+      ],
+      "files": [
+        {
+          "path": "src/lib/highlighter.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/highlighter.ts"
+        }
+      ]
+    },
+    {
+      "name": "incident-room",
+      "type": "registry:block",
+      "title": "Incident Room",
+      "description": "Whole screen: a timeline, the proposed fix, the approval, the run queue and the sources.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/approval-chain",
+        "@dranz/button",
+        "@dranz/card",
+        "@dranz/cn",
+        "@dranz/connection-list",
+        "@dranz/diff",
+        "@dranz/diff-view",
+        "@dranz/format",
+        "@dranz/incident-timeline",
+        "@dranz/input",
+        "@dranz/lamp",
+        "@dranz/run-queue",
+        "@dranz/surfaces",
+        "@dranz/text",
+        "@dranz/use-hydrated",
+        "@dranz/use-now"
+      ],
+      "files": [
+        {
+          "path": "src/blocks/IncidentRoom.tsx",
+          "type": "registry:component",
+          "target": "@components/dranz/incident-room.tsx"
+        },
+        {
+          "path": "src/blocks/incident-room-sample.ts",
+          "type": "registry:component",
+          "target": "@components/dranz/incident-room-sample.ts"
+        }
+      ]
+    },
+    {
+      "name": "incident-timeline",
+      "type": "registry:ui",
+      "title": "Incident Timeline",
+      "description": "Timeline: alerts, runs, handoffs, changes and approvals in the order they happened.",
+      "dependencies": [
+        "@radix-ui/react-collapsible@^1.2.8"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/card",
+        "@dranz/cn",
+        "@dranz/format",
+        "@dranz/lamp",
+        "@dranz/protocol-types",
+        "@dranz/provider-icon",
+        "@dranz/providers",
+        "@dranz/sign",
+        "@dranz/text",
+        "@dranz/urls",
+        "@dranz/use-hydrated"
+      ],
+      "files": [
+        {
+          "path": "src/components/IncidentTimeline.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/incident-timeline.tsx"
+        }
+      ]
+    },
+    {
+      "name": "input",
+      "type": "registry:ui",
+      "title": "Input",
+      "description": "Text field, and Textarea, which grows with its text.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/field-context",
+        "@dranz/surfaces"
+      ],
+      "files": [
+        {
+          "path": "src/components/Input.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/input.tsx"
+        }
+      ]
+    },
+    {
+      "name": "kept-open",
+      "type": "registry:lib",
+      "title": "Kept Open",
+      "description": "React context preserving open/closed state of sections inside virtualized chat messages.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/kept-open.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/kept-open.ts"
+        }
+      ]
+    },
+    {
+      "name": "lamp",
+      "type": "registry:ui",
+      "title": "Lamp",
+      "description": "Status dot: a small square light for running, waiting, fine or stopped.",
+      "dependencies": [
+        "class-variance-authority@^0.7.1"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/faces-data"
+      ],
+      "files": [
+        {
+          "path": "src/components/Lamp.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/lamp.tsx"
+        }
+      ]
+    },
+    {
+      "name": "lamp-type",
+      "type": "registry:lib",
+      "title": "Lamp Type",
+      "description": "5-row pixel bitmap alphabet and word wrapper for companion pager text.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/faces-data"
+      ],
+      "files": [
+        {
+          "path": "src/lib/lamp-type.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/lamp-type.ts"
+        }
+      ]
+    },
+    {
+      "name": "lamps",
+      "type": "registry:lib",
+      "title": "Lamps",
+      "description": "Status lamp colors and deterministic pixel grain helpers for dark glass surfaces.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/faces-data"
+      ],
+      "files": [
+        {
+          "path": "src/lib/lamps.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/lamps.ts"
+        }
+      ]
+    },
+    {
+      "name": "later",
+      "type": "registry:lib",
+      "title": "Later",
+      "description": "Lazy module loader with SSR-safe hydration coordination for heavy optional features.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/later.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/later.ts"
+        }
+      ]
+    },
+    {
+      "name": "living-ground",
+      "type": "registry:ui",
+      "title": "Living Ground",
+      "description": "Animated background, quiet and in pixels.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/use-both-refs"
+      ],
+      "files": [
+        {
+          "path": "src/components/LivingGround.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/living-ground.tsx"
+        }
+      ]
+    },
+    {
+      "name": "mark",
+      "type": "registry:ui",
+      "title": "Mark",
+      "description": "The Cloaky logo.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn"
+      ],
+      "files": [
+        {
+          "path": "src/components/Mark.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/mark.tsx"
+        }
+      ]
+    },
+    {
+      "name": "markdown",
+      "type": "registry:ui",
+      "title": "Markdown",
+      "description": "GitHub-style Markdown with coloured, copyable code. HTML in the text is never run.",
+      "dependencies": [
+        "react-markdown@^10.1.0",
+        "remark-breaks@^4.0.0",
+        "remark-gfm@^4.0.1"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/code-block",
+        "@dranz/file-links",
+        "@dranz/later",
+        "@dranz/urls"
+      ],
+      "files": [
+        {
+          "path": "src/components/Markdown.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/markdown.tsx"
+        },
+        {
+          "path": "src/components/Markdown.body.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/markdown.body.tsx"
+        }
+      ]
+    },
+    {
+      "name": "may-window",
+      "type": "registry:ui",
+      "title": "May Window",
+      "description": "Permissions list, read-only: what an agent may do.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/lamp",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/MayWindow.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/may-window.tsx"
+        }
+      ]
+    },
+    {
+      "name": "memory",
+      "type": "registry:ui",
+      "title": "Memory",
+      "description": "Saved notes and rules that models are given, with what needs a check kept apart.",
+      "dependencies": [
+        "@radix-ui/react-toggle-group@^1.2.8",
+        "@radix-ui/react-use-controllable-state@^1.3.6"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/badge",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/dialog",
+        "@dranz/field",
+        "@dranz/format",
+        "@dranz/input",
+        "@dranz/lamps",
+        "@dranz/memory-words",
+        "@dranz/notice",
+        "@dranz/picks",
+        "@dranz/pixel-canvas",
+        "@dranz/protocol-types",
+        "@dranz/providers",
+        "@dranz/settings-shell",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/text",
+        "@dranz/use-async-action",
+        "@dranz/use-both-refs",
+        "@dranz/use-pixel-canvas"
+      ],
+      "files": [
+        {
+          "path": "src/components/Memory.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/memory.tsx"
+        },
+        {
+          "path": "src/components/Memory.bank.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/memory.bank.tsx"
+        },
+        {
+          "path": "src/components/Memory.note.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/memory.note.tsx"
+        }
+      ]
+    },
+    {
+      "name": "memory-words",
+      "type": "registry:lib",
+      "title": "Memory Words",
+      "description": "Formatting helpers and types for memory notes, anchor drift, and note relations.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/format",
+        "@dranz/protocol-types"
+      ],
+      "files": [
+        {
+          "path": "src/lib/memory-words.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/memory-words.ts"
+        }
+      ]
+    },
+    {
+      "name": "merge-stream",
+      "type": "registry:ui",
+      "title": "Merge Stream",
+      "description": "Branches going into one, drawn in the colours of the agents that worked on them, with conflicts to resolve.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/format",
+        "@dranz/lamp",
+        "@dranz/pixel-canvas",
+        "@dranz/protocol-types",
+        "@dranz/provider-hues",
+        "@dranz/provider-icon",
+        "@dranz/providers",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/text",
+        "@dranz/use-pixel-canvas"
+      ],
+      "files": [
+        {
+          "path": "src/components/MergeStream.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/merge-stream.tsx"
+        }
+      ]
+    },
+    {
+      "name": "message",
+      "type": "registry:ui",
+      "title": "Message",
+      "description": "Chat bubble: one message of a conversation, with its byline, steps, files and actions as separate parts.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/agent-step",
+        "@dranz/attachments",
+        "@dranz/cn",
+        "@dranz/copy-button",
+        "@dranz/kept-open",
+        "@dranz/lamp",
+        "@dranz/markdown",
+        "@dranz/message-attachments",
+        "@dranz/protocol-types",
+        "@dranz/provider-icon",
+        "@dranz/providers",
+        "@dranz/text",
+        "@dranz/thinking"
+      ],
+      "files": [
+        {
+          "path": "src/components/Message.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/message.tsx"
+        }
+      ]
+    },
+    {
+      "name": "message-attachments",
+      "type": "registry:ui",
+      "title": "Message Attachments",
+      "description": "The files of a message: images as pictures, everything else by name.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/attachments",
+        "@dranz/cn",
+        "@dranz/sign",
+        "@dranz/text",
+        "@dranz/urls"
+      ],
+      "files": [
+        {
+          "path": "src/components/MessageAttachments.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/message-attachments.tsx"
+        }
+      ]
+    },
+    {
+      "name": "message-list",
+      "type": "registry:ui",
+      "title": "Message List",
+      "description": "Chat history: a conversation that stays quick with thousands of messages and follows new text while the reader is at the end.",
+      "dependencies": [
+        "react-virtuoso@^4.18.28"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/kept-open",
+        "@dranz/markdown",
+        "@dranz/message"
+      ],
+      "files": [
+        {
+          "path": "src/components/MessageList.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/message-list.tsx"
+        }
+      ]
+    },
+    {
+      "name": "meter",
+      "type": "registry:ui",
+      "title": "Meter",
+      "description": "Progress bar or quota, in cells that can be counted.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/faces-data",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/Meter.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/meter.tsx"
+        }
+      ]
+    },
+    {
+      "name": "model-catalog",
+      "type": "registry:lib",
+      "title": "Model Catalog",
+      "description": "Groups, filters, and labels live provider models and effort options for ModelPicker.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/format",
+        "@dranz/models",
+        "@dranz/protocol-types",
+        "@dranz/providers"
+      ],
+      "files": [
+        {
+          "path": "src/lib/model-catalog.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/model-catalog.ts"
+        }
+      ]
+    },
+    {
+      "name": "model-picker",
+      "type": "registry:ui",
+      "title": "Model Picker",
+      "description": "Model selector: the model in use as a button that opens a searchable list, or the list on its own.",
+      "dependencies": [
+        "@radix-ui/react-popover@^1.5.1",
+        "@radix-ui/react-use-controllable-state@^1.3.6",
+        "cmdk@^1.1.1"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/command-line",
+        "@dranz/lamp",
+        "@dranz/later",
+        "@dranz/model-catalog",
+        "@dranz/models",
+        "@dranz/notice",
+        "@dranz/protocol-types",
+        "@dranz/provider-icon",
+        "@dranz/providers",
+        "@dranz/select-menu",
+        "@dranz/shortcut-keys",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/ModelPicker.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/model-picker.tsx"
+        },
+        {
+          "path": "src/components/ModelPicker.effort.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/model-picker.effort.tsx"
+        },
+        {
+          "path": "src/components/ModelPicker.help.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/model-picker.help.tsx"
+        },
+        {
+          "path": "src/components/ModelPicker.list.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/model-picker.list.tsx"
+        },
+        {
+          "path": "src/components/ModelPicker.providers.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/model-picker.providers.tsx"
+        }
+      ]
+    },
+    {
+      "name": "models",
+      "type": "registry:lib",
+      "title": "Models",
+      "description": "Model lookup, default selection, and maker family matching helpers.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/protocol-types"
+      ],
+      "files": [
+        {
+          "path": "src/lib/models.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/models.ts"
+        }
+      ]
+    },
+    {
+      "name": "notice",
+      "type": "registry:ui",
+      "title": "Notice",
+      "description": "Alert, banner or callout inside the page, and EmptyState for a list with nothing in it.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/lamp",
+        "@dranz/surfaces"
+      ],
+      "files": [
+        {
+          "path": "src/components/Notice.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/notice.tsx"
+        }
+      ]
+    },
+    {
+      "name": "pace",
+      "type": "registry:lib",
+      "title": "Pace",
+      "description": "Log-scaled token throughput calculator for agent activity charts.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/pace.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/pace.ts"
+        }
+      ]
+    },
+    {
+      "name": "page-header",
+      "type": "registry:ui",
+      "title": "Page Header",
+      "description": "Page title bar: the title, one line on it, and its buttons.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn"
+      ],
+      "files": [
+        {
+          "path": "src/components/PageHeader.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/page-header.tsx"
+        }
+      ]
+    },
+    {
+      "name": "picks",
+      "type": "registry:ui",
+      "title": "Picks",
+      "description": "Tabs, a segmented control or a toggle group: a few choices side by side, one of them taken.",
+      "dependencies": [
+        "@radix-ui/react-toggle-group@^1.2.8",
+        "@radix-ui/react-use-controllable-state@^1.3.6"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/field-context"
+      ],
+      "files": [
+        {
+          "path": "src/components/Picks.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/picks.tsx"
+        }
+      ]
+    },
+    {
+      "name": "pixel-canvas",
+      "type": "registry:lib",
+      "title": "Pixel Canvas",
+      "description": "4px pixel-grid canvas setup that reads active CSS theme colors at device pixel ratio.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/pixel-canvas.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/pixel-canvas.ts"
+        }
+      ]
+    },
+    {
+      "name": "policy-table",
+      "type": "registry:ui",
+      "title": "Policy Table",
+      "description": "Rules table: policy rules in order, with a command test that marks the rule that decides.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/card",
+        "@dranz/cn",
+        "@dranz/format",
+        "@dranz/hidden-text",
+        "@dranz/input",
+        "@dranz/lamp",
+        "@dranz/select-menu",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/PolicyTable.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/policy-table.tsx"
+        }
+      ]
+    },
+    {
+      "name": "preset-card",
+      "type": "registry:ui",
+      "title": "Preset Card",
+      "description": "Card for a server or extension that opens to show its setup, and a grid for several.",
+      "dependencies": [
+        "@radix-ui/react-collapsible@^1.2.8",
+        "@radix-ui/react-use-controllable-state@^1.3.6"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/command-line",
+        "@dranz/faces-data",
+        "@dranz/lamp",
+        "@dranz/surfaces",
+        "@dranz/text",
+        "@dranz/use-focus-heir"
+      ],
+      "files": [
+        {
+          "path": "src/components/PresetCard.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/preset-card.tsx"
+        }
+      ]
+    },
+    {
+      "name": "protocol-types",
+      "type": "registry:lib",
+      "title": "Protocol Types",
+      "description": "Shared TypeScript protocol types extracted for standalone shadcn registry installs.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/protocol-types.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/protocol-types.ts"
+        }
+      ]
+    },
+    {
+      "name": "provider-hues",
+      "type": "registry:lib",
+      "title": "Provider Hues",
+      "description": "Brand color palettes for providers on light cards and dark companion glass.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/faces-data",
+        "@dranz/protocol-types"
+      ],
+      "files": [
+        {
+          "path": "src/lib/provider-hues.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/provider-hues.ts"
+        }
+      ]
+    },
+    {
+      "name": "provider-icon",
+      "type": "registry:ui",
+      "title": "Provider Icon",
+      "description": "Logos of AI providers: Claude, OpenAI, Gemini, Ollama and more, in one colour.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/protocol-types"
+      ],
+      "files": [
+        {
+          "path": "src/components/ProviderIcon.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/provider-icon.tsx"
+        }
+      ]
+    },
+    {
+      "name": "providers",
+      "type": "registry:lib",
+      "title": "Providers",
+      "description": "Provider display labels, hostname parsing, and local vs. Venice endpoint checks.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/protocol-types"
+      ],
+      "files": [
+        {
+          "path": "src/lib/providers.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/providers.ts"
+        }
+      ]
+    },
+    {
+      "name": "recorder",
+      "type": "registry:lib",
+      "title": "Recorder",
+      "description": "Browser microphone recorder hook that encodes 16 kHz WAV audio with live input levels.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/recorder.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/recorder.ts"
+        }
+      ]
+    },
+    {
+      "name": "regexp",
+      "type": "registry:lib",
+      "title": "Regexp",
+      "description": "Escapes arbitrary strings for safe use inside regular expressions.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/regexp.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/regexp.ts"
+        }
+      ]
+    },
+    {
+      "name": "report",
+      "type": "registry:lib",
+      "title": "Report",
+      "description": "Summarizes model report card leads, tie states, losses, and typical run durations.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/format",
+        "@dranz/protocol-types"
+      ],
+      "files": [
+        {
+          "path": "src/lib/report.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/report.ts"
+        }
+      ]
+    },
+    {
+      "name": "report-card",
+      "type": "registry:ui",
+      "title": "Report Card",
+      "description": "Model comparison: how each model has done on your own work, as a card, a small bar or a grade.",
+      "dependencies": [
+        "@radix-ui/react-popover@^1.5.1"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/card",
+        "@dranz/cn",
+        "@dranz/companion-portrait",
+        "@dranz/protocol-types",
+        "@dranz/provider-hues",
+        "@dranz/provider-icon",
+        "@dranz/providers",
+        "@dranz/report",
+        "@dranz/surfaces",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/ReportCard.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/report-card.tsx"
+        },
+        {
+          "path": "src/components/ReportCard.bar.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/report-card.bar.tsx"
+        },
+        {
+          "path": "src/components/ReportCard.cells.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/report-card.cells.tsx"
+        },
+        {
+          "path": "src/components/ReportCard.grade.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/report-card.grade.tsx"
+        }
+      ]
+    },
+    {
+      "name": "resizable",
+      "type": "registry:ui",
+      "title": "Resizable",
+      "description": "Split view with panes people can drag wider or narrower: side by side or stacked, foldable, by mouse, touch and keyboard, with sizes that are remembered.",
+      "dependencies": [
+        "react-resizable-panels@^4.28.2"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/surfaces"
+      ],
+      "files": [
+        {
+          "path": "src/components/Resizable.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/resizable.tsx"
+        }
+      ]
+    },
+    {
+      "name": "run-queue",
+      "type": "registry:ui",
+      "title": "Run Queue",
+      "description": "Job queue: running, held and waiting runs, with stop, cancel and run next.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/card",
+        "@dranz/cn",
+        "@dranz/format",
+        "@dranz/lamp",
+        "@dranz/protocol-types",
+        "@dranz/provider-icon",
+        "@dranz/surfaces",
+        "@dranz/text",
+        "@dranz/use-now"
+      ],
+      "files": [
+        {
+          "path": "src/components/RunQueue.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/run-queue.tsx"
+        }
+      ]
+    },
+    {
+      "name": "select-menu",
+      "type": "registry:ui",
+      "title": "Select Menu",
+      "description": "Select or dropdown, instead of the browser's own <select>.",
+      "dependencies": [
+        "@radix-ui/react-select@^2.5.3",
+        "@radix-ui/react-use-controllable-state@^1.3.6",
+        "class-variance-authority@^0.7.1"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/faces-data",
+        "@dranz/field-context",
+        "@dranz/lamp",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/SelectMenu.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/select-menu.tsx"
+        }
+      ]
+    },
+    {
+      "name": "settings-shell",
+      "type": "registry:ui",
+      "title": "Settings Shell",
+      "description": "Settings page: categories as tabs or a side list, with search, groups and rows.",
+      "dependencies": [
+        "@radix-ui/react-collapsible@^1.2.8",
+        "@radix-ui/react-tabs@^1.2.8"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/input",
+        "@dranz/surfaces",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/SettingsShell.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/settings-shell.tsx"
+        }
+      ]
+    },
+    {
+      "name": "shell-window",
+      "type": "registry:ui",
+      "title": "Shell Window",
+      "description": "List of commands and addresses in a dark window, each on one line with a copy button.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/command-line"
+      ],
+      "files": [
+        {
+          "path": "src/components/ShellWindow.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/shell-window.tsx"
+        }
+      ]
+    },
+    {
+      "name": "shimmer",
+      "type": "registry:lib",
+      "title": "Shimmer",
+      "description": "Tailwind utility classes for reduced-motion-safe shimmering text while an agent works.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/shimmer.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/shimmer.ts"
+        }
+      ]
+    },
+    {
+      "name": "shortcut",
+      "type": "registry:lib",
+      "title": "Shortcut",
+      "description": "Platform detection and formatting converting Mac shortcut symbols for Windows and Linux.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/shortcut.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/shortcut.ts"
+        }
+      ]
+    },
+    {
+      "name": "shortcut-keys",
+      "type": "registry:lib",
+      "title": "Shortcut Keys",
+      "description": "React context and hook overriding how keyboard shortcuts render per operating system.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/shortcut"
+      ],
+      "files": [
+        {
+          "path": "src/lib/shortcut-keys.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/shortcut-keys.ts"
+        }
+      ]
+    },
+    {
+      "name": "sign",
+      "type": "registry:ui",
+      "title": "Sign",
+      "description": "Icons, 16 pixels, drawn in pixels. Some of them move.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/signs-data"
+      ],
+      "files": [
+        {
+          "path": "src/components/Sign.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/sign.tsx"
+        }
+      ]
+    },
+    {
+      "name": "signs-data",
+      "type": "registry:lib",
+      "title": "Signs Data",
+      "description": "16x16 pixel icon path definitions and animation frames for Sign.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/faces-data"
+      ],
+      "files": [
+        {
+          "path": "src/lib/signs-data.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/signs-data.ts"
+        }
+      ]
+    },
+    {
+      "name": "spend-and-usage",
+      "type": "registry:block",
+      "title": "Spend And Usage",
+      "description": "Whole screen: spend by day, spend by provider or team against caps, a cap request and held runs.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/approval-chain",
+        "@dranz/cn",
+        "@dranz/run-queue",
+        "@dranz/select-menu",
+        "@dranz/spend-panel",
+        "@dranz/surfaces",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/blocks/SpendAndUsage.tsx",
+          "type": "registry:component",
+          "target": "@components/dranz/spend-and-usage.tsx"
+        },
+        {
+          "path": "src/blocks/spend-and-usage-sample.ts",
+          "type": "registry:component",
+          "target": "@components/dranz/spend-and-usage-sample.ts"
+        }
+      ]
+    },
+    {
+      "name": "spend-panel",
+      "type": "registry:ui",
+      "title": "Spend Panel",
+      "description": "Usage and cost panel: spend against caps by provider, model or team, and by day. Says when a price is unknown.",
+      "dependencies": [
+        "@radix-ui/react-use-controllable-state@^1.3.6"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/card",
+        "@dranz/cn",
+        "@dranz/faces-data",
+        "@dranz/format",
+        "@dranz/lamp",
+        "@dranz/meter",
+        "@dranz/protocol-types",
+        "@dranz/provider-icon",
+        "@dranz/select-menu",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/SpendPanel.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/spend-panel.tsx"
+        }
+      ]
+    },
+    {
+      "name": "status-hud",
+      "type": "registry:ui",
+      "title": "Status Hud",
+      "description": "Status bar: one line of facts, each of which opens to say more.",
+      "dependencies": [
+        "@radix-ui/react-popover@^1.5.1"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/faces-data",
+        "@dranz/fact-list",
+        "@dranz/lamp",
+        "@dranz/meter",
+        "@dranz/surfaces",
+        "@dranz/text"
+      ],
+      "files": [
+        {
+          "path": "src/components/StatusHud.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/status-hud.tsx"
+        }
+      ]
+    },
+    {
+      "name": "surfaces",
+      "type": "registry:lib",
+      "title": "Surfaces",
+      "description": "Shared Tailwind v4 surface, list, table, and focus-ring class constants.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/faces-data"
+      ],
+      "files": [
+        {
+          "path": "src/lib/surfaces.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/surfaces.ts"
+        }
+      ]
+    },
+    {
+      "name": "swarm",
+      "type": "registry:ui",
+      "title": "Swarm",
+      "description": "Several agents on one job, a multi-agent view: what each does now, when it needs you, and what came of it.",
+      "dependencies": [
+        "@radix-ui/react-collapsible@^1.2.8",
+        "@radix-ui/react-use-controllable-state@^1.3.6"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/activity-trace",
+        "@dranz/agent-count",
+        "@dranz/agent-status",
+        "@dranz/agent-words",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/format",
+        "@dranz/input",
+        "@dranz/lamp",
+        "@dranz/markdown",
+        "@dranz/pace",
+        "@dranz/pixel-canvas",
+        "@dranz/protocol-types",
+        "@dranz/provider-hues",
+        "@dranz/provider-icon",
+        "@dranz/providers",
+        "@dranz/shimmer",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/text",
+        "@dranz/use-now",
+        "@dranz/use-pixel-canvas"
+      ],
+      "files": [
+        {
+          "path": "src/components/Swarm.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/swarm.tsx"
+        },
+        {
+          "path": "src/components/Swarm.bar.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/swarm.bar.tsx"
+        }
+      ]
+    },
+    {
+      "name": "switch",
+      "type": "registry:ui",
+      "title": "Switch",
+      "description": "Toggle, on or off, with its label.",
+      "dependencies": [
+        "@radix-ui/react-switch@^1.4.8"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/field-context"
+      ],
+      "files": [
+        {
+          "path": "src/components/Switch.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/switch.tsx"
+        }
+      ]
+    },
+    {
+      "name": "terminal",
+      "type": "registry:ui",
+      "title": "Terminal",
+      "description": "Terminal in the page, on xterm.js. It talks to whatever you connect it to.",
+      "dependencies": [
+        "@xterm/addon-fit@^0.11.0",
+        "@xterm/xterm@^6.0.0"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/watch-theme"
+      ],
+      "files": [
+        {
+          "path": "src/components/Terminal.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/terminal.tsx"
+        }
+      ]
+    },
+    {
+      "name": "text",
+      "type": "registry:ui",
+      "title": "Text",
+      "description": "Truncate cuts long text at the end with an ellipsis. PathText cuts a path in the middle and keeps the file name.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn"
+      ],
+      "files": [
+        {
+          "path": "src/components/Text.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/text.tsx"
+        }
+      ]
+    },
+    {
+      "name": "thinking",
+      "type": "registry:ui",
+      "title": "Thinking",
+      "description": "Live reasoning of a model: its topic with a shimmer, a clock and its words as they come, folded to one line when it is done.",
+      "dependencies": [
+        "@radix-ui/react-collapsible@^1.2.8"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/agent-words",
+        "@dranz/cn",
+        "@dranz/kept-open",
+        "@dranz/markdown",
+        "@dranz/regexp",
+        "@dranz/shimmer",
+        "@dranz/sign",
+        "@dranz/text",
+        "@dranz/use-now"
+      ],
+      "files": [
+        {
+          "path": "src/components/Thinking.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/thinking.tsx"
+        }
+      ]
+    },
+    {
+      "name": "thread-inbox",
+      "type": "registry:ui",
+      "title": "Thread Inbox",
+      "description": "Inbox-style thread sidebar: shows only what needs you, is running, pinned or active, with a collapsed Settled shelf.",
+      "dependencies": [
+        "@radix-ui/react-collapsible@^1.2.8",
+        "@radix-ui/react-dropdown-menu@^2.3.3",
+        "@radix-ui/react-use-controllable-state@^1.3.6"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/text",
+        "@dranz/thread-rail",
+        "@dranz/threads"
+      ],
+      "files": [
+        {
+          "path": "src/components/ThreadInbox.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/thread-inbox.tsx"
+        }
+      ]
+    },
+    {
+      "name": "thread-rail",
+      "type": "registry:ui",
+      "title": "Thread Rail",
+      "description": "Sidebar of running chats: what each thread does, where, and one press to be there.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/lamp",
+        "@dranz/provider-icon",
+        "@dranz/surfaces",
+        "@dranz/text",
+        "@dranz/threads"
+      ],
+      "files": [
+        {
+          "path": "src/components/ThreadRail.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/thread-rail.tsx"
+        }
+      ]
+    },
+    {
+      "name": "thread-switcher",
+      "type": "registry:ui",
+      "title": "Thread Switcher",
+      "description": "Chat list behind a button: search and open an older conversation.",
+      "dependencies": [
+        "@radix-ui/react-dropdown-menu@^2.3.3",
+        "@radix-ui/react-popover@^1.5.1",
+        "@radix-ui/react-use-controllable-state@^1.3.6",
+        "cmdk@^1.1.1"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/button",
+        "@dranz/cn",
+        "@dranz/dialog",
+        "@dranz/field",
+        "@dranz/input",
+        "@dranz/lamp",
+        "@dranz/shortcut-keys",
+        "@dranz/sign",
+        "@dranz/surfaces",
+        "@dranz/text",
+        "@dranz/thread-rail",
+        "@dranz/threads",
+        "@dranz/use-async-action"
+      ],
+      "files": [
+        {
+          "path": "src/components/ThreadSwitcher.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/thread-switcher.tsx"
+        }
+      ]
+    },
+    {
+      "name": "threads",
+      "type": "registry:lib",
+      "title": "Threads",
+      "description": "Types and urgency sorting helpers for conversation lists and thread rails.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/faces-data",
+        "@dranz/protocol-types"
+      ],
+      "files": [
+        {
+          "path": "src/lib/threads.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/threads.ts"
+        }
+      ]
+    },
+    {
+      "name": "toaster",
+      "type": "registry:ui",
+      "title": "Toaster",
+      "description": "Toast notifications: toast(\"Saved\") anywhere, on Sonner.",
+      "dependencies": [
+        "sonner@^2.0.3"
+      ],
+      "registryDependencies": [
+        "@dranz/theme",
+        "@dranz/cn",
+        "@dranz/lamp",
+        "@dranz/sign"
+      ],
+      "files": [
+        {
+          "path": "src/components/Toaster.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dranz/toaster.tsx"
+        }
+      ]
+    },
+    {
+      "name": "tool-words",
+      "type": "registry:lib",
+      "title": "Tool Words",
+      "description": "Maps raw agent tool names into plain-English labels and icons.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/signs-data"
+      ],
+      "files": [
+        {
+          "path": "src/lib/tool-words.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/tool-words.ts"
+        }
+      ]
+    },
+    {
+      "name": "urls",
+      "type": "registry:lib",
+      "title": "Urls",
+      "description": "Browser-consistent URL parser that classifies safe, relative, and cross-origin addresses.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/urls.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/urls.ts"
+        }
+      ]
+    },
+    {
+      "name": "use-async-action",
+      "type": "registry:lib",
+      "title": "Use Async Action",
+      "description": "Hook that guards async actions against double submits and captures error messages.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/use-async-action.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/use-async-action.ts"
+        }
+      ]
+    },
+    {
+      "name": "use-both-refs",
+      "type": "registry:lib",
+      "title": "Use Both Refs",
+      "description": "Merges an internal ref and a forwarded consumer ref onto one DOM element.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/use-both-refs.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/use-both-refs.ts"
+        }
+      ]
+    },
+    {
+      "name": "use-copy",
+      "type": "registry:lib",
+      "title": "Use Copy",
+      "description": "Clipboard copy hook with timed copied/failed status feedback.",
+      "dependencies": [
+        "copy-to-clipboard@^4.0.2"
+      ],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/use-copy.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/use-copy.ts"
+        }
+      ]
+    },
+    {
+      "name": "use-focus-heir",
+      "type": "registry:lib",
+      "title": "Use Focus Heir",
+      "description": "Ref hook that moves focus to a fallback element when a focused control unmounts.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/use-focus-heir.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/use-focus-heir.ts"
+        }
+      ]
+    },
+    {
+      "name": "use-hydrated",
+      "type": "registry:lib",
+      "title": "Use Hydrated",
+      "description": "SSR-safe hydration flag using useSyncExternalStore for clock and locale-dependent UI.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/use-hydrated.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/use-hydrated.ts"
+        }
+      ]
+    },
+    {
+      "name": "use-now",
+      "type": "registry:lib",
+      "title": "Use Now",
+      "description": "Hydration-safe ticking clock hook for live elapsed timers.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/use-hydrated"
+      ],
+      "files": [
+        {
+          "path": "src/lib/use-now.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/use-now.ts"
+        }
+      ]
+    },
+    {
+      "name": "use-pixel-canvas",
+      "type": "registry:lib",
+      "title": "Use Pixel Canvas",
+      "description": "Hook keeping a pixel-grid canvas sized to its box and synced with theme or look changes.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/pixel-canvas",
+        "@dranz/watch-theme"
+      ],
+      "files": [
+        {
+          "path": "src/lib/use-pixel-canvas.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/use-pixel-canvas.ts"
+        }
+      ]
+    },
+    {
+      "name": "use-rail",
+      "type": "registry:lib",
+      "title": "Use Rail",
+      "description": "Hook managing foldable, draggable sidebar rail width, keyboard toggle, and persistence.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/shortcut"
+      ],
+      "files": [
+        {
+          "path": "src/lib/use-rail.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/use-rail.ts"
+        }
+      ]
+    },
+    {
+      "name": "use-thread-inbox",
+      "type": "registry:lib",
+      "title": "Use Thread Inbox",
+      "description": "Hook managing inbox state for threads: settle, reopen, pin, mark unread, auto-wake on activity, and browser persistence.",
+      "dependencies": [],
+      "registryDependencies": [
+        "@dranz/threads"
+      ],
+      "files": [
+        {
+          "path": "src/lib/use-thread-inbox.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/use-thread-inbox.ts"
+        }
+      ]
+    },
+    {
+      "name": "watch-theme",
+      "type": "registry:lib",
+      "title": "Watch Theme",
+      "description": "MutationObserver helper notifying canvas drawings when theme or look attributes change.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/lib/watch-theme.ts",
+          "type": "registry:lib",
+          "target": "@lib/dranz/watch-theme.ts"
+        }
+      ]
+    }
+  ]
+}

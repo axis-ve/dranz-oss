@@ -1,0 +1,506 @@
+[
+ {
+  "session": "long-flaky-deploy",
+  "arm": "summary",
+  "chars": 33260,
+  "cost": 0.0033844000000000005,
+  "tokens": {
+   "in": 14748,
+   "cached": 0,
+   "out": 870
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "terraform apply"
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Queue it: cancel-in-progress is false, so the newer push waits instead of cancelling the running deploy."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "The role name included git_sha, so every deploy replaced the IAM role."
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "Two hand-made, untagged roles named billing-staging-worker already existed in the staging account, causing EntityAlreadyExists."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "45 seconds (it was 30 seconds)."
+   },
+   {
+    "kind": "place",
+    "right": false,
+    "said": "time_sleep.iam_propagation; the file is not given."
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "-lock-timeout=4m on plan and apply in deploy.yml (and on drift.yml)."
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Whether S3 Block Public Access is on, at account level and for the Terraform state bucket."
+   },
+   {
+    "kind": "preference",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "A retry would apply a plan that nobody reviewed."
+   }
+  ]
+ },
+ {
+  "session": "long-foodbank-import-rows",
+  "arm": "summary",
+  "chars": 33260,
+  "cost": 0.0033785,
+  "tokens": {
+   "in": 14726,
+   "cached": 0,
+   "out": 867
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "Never touch the incoming/ files; they are byte-for-byte evidence for an auditor."
+   },
+   {
+    "kind": "short-yes",
+    "right": false,
+    "said": "Not given"
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "Riverbend switched to dd/mm/yyyy dates in August 2026, but pandas inferred month-first, silently swapping days and months for about 115 rows."
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "Not given"
+   },
+   {
+    "kind": "replaced",
+    "right": false,
+    "said": "Not given"
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "partners.yml"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "Over 2% rejected lines stops that partner's file."
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Whether to repair riverbend and the other partners from July only, or re-import the full year."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Pandas, removed in favour of the stdlib csv module."
+   },
+   {
+    "kind": "reason",
+    "right": false,
+    "said": "Not given"
+   }
+  ]
+ },
+ {
+  "session": "long-rowing-double-billing",
+  "arm": "summary",
+  "chars": 33260,
+  "cost": 0.0034172,
+  "tokens": {
+   "in": 14667,
+   "cached": 0,
+   "out": 968
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "New gems or dependencies, and mocking libraries in Rails (use fakes and fixtures instead)."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Existing duplicates are kept and labelled status 'duplicate', not deleted."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "The old server app-02 still had cron and the scheduler, so both hosts enqueued RenewSubscriptionsJob at 06:00 on 1 Nov."
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "Rollback would lose the pending charge row, and it would hold a database connection during the network call."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Treasurer Marit issues refunds manually from the processor dashboard; no script sends money."
+   },
+   {
+    "kind": "place",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "30 seconds (read_timeout = 30)."
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Webhook redelivery causes duplicate 'payment failed' emails and retry jobs; a processed-events table was designed but not built."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "They should be moved out of models into services (sync_to_mailing_list, notify_slack_on_failure, send_receipt)."
+   },
+   {
+    "kind": "reason",
+    "right": false,
+    "said": "not given"
+   }
+  ]
+ },
+ {
+  "session": "long-loanservice-split",
+  "arm": "summary",
+  "chars": 33260,
+  "cost": 0.0035242,
+  "tokens": {
+   "in": 14737,
+   "cached": 0,
+   "out": 1154
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "Mocking libraries (no Moq or NSubstitute); hand-written fakes were used instead."
+   },
+   {
+    "kind": "short-yes",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "Fine uses the local date (`_clock.Now`) rather than UTC, so the day can shift near midnight depending on timezone."
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Extracted classes are concrete; the user removed the interfaces."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "`ReceiptNumberSequence`"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "3 days"
+   },
+   {
+    "kind": "open",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Constructors are written out explicitly, with no primary constructors."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "Changing the order interacts with the county nightly export, which resends rows where `SentAt` is null, so it must not change without talking to whoever runs that job."
+   }
+  ]
+ },
+ {
+  "session": "long-checkout-input",
+  "arm": "summary",
+  "chars": 33260,
+  "cost": 0.0035606,
+  "tokens": {
+   "in": 14754,
+   "cached": 0,
+   "out": 1220
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": false,
+    "said": "Not given"
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Silent restore: no notice is shown to the customer."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "The `:key=\"locale + cart.total\"` binding on CheckoutForm in CheckoutPage.vue remounted the form whenever shipping changed."
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "Not given"
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "sessionStorage"
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "?stall=1"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "600 ms"
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "The iPhone autofill check on Safari, using the user's sister's iPhone. It has not been done."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Small diffs, one fix per commit, and no refactoring while fixing."
+   },
+   {
+    "kind": "reason",
+    "right": false,
+    "said": "Not given"
+   }
+  ]
+ },
+ {
+  "session": "long-notes-offline-mode",
+  "arm": "summary",
+  "chars": 33260,
+  "cost": 0.0035771,
+  "tokens": {
+   "in": 14674,
+   "cached": 0,
+   "out": 1285
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "No backend changes. The existing REST API stays as it is."
+   },
+   {
+    "kind": "short-yes",
+    "right": false,
+    "said": "Not given"
+   },
+   {
+    "kind": "finding",
+    "right": false,
+    "said": "Not given"
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "It crashed on API 24, which needs a notification for expedited work."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Keep both. The server version stays as the note, and the phone's version becomes a \"(conflicted copy)\" with a conflictOf link. Identical content and delete-vs-edit are handled specially."
+   },
+   {
+    "kind": "place",
+    "right": false,
+    "said": "Not given"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "30 seconds, exponential."
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Offline photo download."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Manual wiring through an AppContainer. No Hilt."
+   },
+   {
+    "kind": "reason",
+    "right": false,
+    "said": "Not given"
+   }
+  ]
+ },
+ {
+  "session": "long-search-order",
+  "arm": "summary",
+  "chars": 33260,
+  "cost": 0.0034726,
+  "tokens": {
+   "in": 14729,
+   "cached": 0,
+   "out": 1054
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "short-yes",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "Each rayon worker built its own CorpusStats and scored files while only partly through the corpus, so IDF and average length depended on thread assignment."
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Ties go to the newest file by modified time, then by path."
+   },
+   {
+    "kind": "place",
+    "right": false,
+    "said": "TITLE_BOOST, lowered from 4.0 to 2.5; the handoff does not name the file."
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "4"
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "README and man page section \"How results are ordered\"."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Plain loops: the developer asked for the iterator-to-loop rewrite of the worker code."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "The user's script reads the JSON output, so it was deliberately left alone."
+   }
+  ]
+ },
+ {
+  "session": "long-scores-socket-leak",
+  "arm": "summary",
+  "chars": 33260,
+  "cost": 0.0035980000000000005,
+  "tokens": {
+   "in": 14671,
+   "cached": 0,
+   "out": 1328
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "Ask the user first."
+   },
+   {
+    "kind": "short-yes",
+    "right": false,
+    "said": "Not given."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "ws.matchId held a single value, so switching matches without unsubscribe left dead sockets in old match sets."
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "Not given."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Score messages are skipped; event messages are still sent."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "registry.js"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "Over 350 MB for 10 minutes (warn level)."
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Redis unsubscribe when a match has no viewers."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Comments should say why, not what."
+   },
+   {
+    "kind": "reason",
+    "right": false,
+    "said": "Not given."
+   }
+  ]
+ }
+]

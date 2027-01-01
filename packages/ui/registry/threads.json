@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "threads",
+  "type": "registry:lib",
+  "title": "Threads",
+  "description": "Types and urgency sorting helpers for conversation lists and thread rails.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/faces-data",
+    "@dranz/protocol-types"
+  ],
+  "files": [
+    {
+      "path": "src/lib/threads.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/threads.ts",
+      "content": "import type { ProviderId } from \"@/lib/dranz/protocol-types\";\nimport type { LitTone } from \"@/lib/dranz/faces-data\";\n\n/** One conversation in a list of them. */\nexport interface ThreadListItem {\n  id: string;\n  title: string;\n  /** Where it belongs, such as its project. Give it when there is more than one. */\n  place?: string;\n  /** How it stands, in a word or two: \"Working\", \"Needs you\", \"2 h ago\". */\n  stateLabel?: string;\n  costLabel?: string;\n  /** Off when left out. \"busy\" while it works. */\n  lampMode?: \"on\" | \"off\" | \"busy\" | \"hollow\";\n  provider?: ProviderId;\n  tone?: LitTone;\n  seen?: boolean;\n  /** Kept in the active inbox until unpinned, even when idle or cleared. */\n  pinned?: boolean;\n  /** Tucked into the collapsed Settled shelf until reopened or woken by new activity. */\n  settled?: boolean;\n  /** ISO timestamp of the latest activity, used to wake a settled thread when new work happens. */\n  updatedAt?: string;\n}\n\n/** A tone means that something happened there that nobody has looked at. The most pressing comes first. */\nconst PRESSING: Record<LitTone, number> = { wait: 0, stop: 1, ok: 2 };\n\n/** The most pressing thing in the threads that are not open: a question, then a failure, then a result. */\nexport function pressingTone(items: readonly ThreadListItem[], openId?: string | null): LitTone | undefined {\n  const tones = items.flatMap((thread) => (thread.id !== openId && thread.tone ? [thread.tone] : []));\n  return tones.sort((a, b) => PRESSING[a] - PRESSING[b])[0];\n}\n\n/** What needs someone first, then what is running, then the rest. Within each the order stays as it was given. */\nexport function byUrgency(items: readonly ThreadListItem[]): ThreadListItem[] {\n  const rank = ({ tone, lampMode }: ThreadListItem) => (tone ? PRESSING[tone] : lampMode === \"busy\" ? 3 : 4);\n  return [...items].sort((a, b) => rank(a) - rank(b));\n}\n\n/** True when a thread is running or has an unseen question, failure or finished result. */\nexport function needsAttention(thread: Pick<ThreadListItem, \"tone\" | \"lampMode\">): boolean {\n  return Boolean(thread.tone || thread.lampMode === \"busy\");\n}\n\n/** True when a single thread may be settled out of the inbox. Running or approval-waiting threads stay put. */\nexport function canSettle(thread: Pick<ThreadListItem, \"tone\" | \"lampMode\">): boolean {\n  return thread.lampMode !== \"busy\" && thread.tone !== \"wait\";\n}\n\n/** True when bulk \"Clear\" may settle this thread: never clears pinned, working, waiting or failed threads. */\nexport function canClear(thread: Pick<ThreadListItem, \"tone\" | \"lampMode\" | \"pinned\">): boolean {\n  return !thread.pinned && thread.lampMode !== \"busy\" && thread.tone !== \"wait\" && thread.tone !== \"stop\";\n}\n\n/** Splits threads into the live inbox (urgent/working, then pinned, then active) and the collapsed Settled shelf. */\nexport function partitionInbox(items: readonly ThreadListItem[]): {\n  inbox: ThreadListItem[];\n  settled: ThreadListItem[];\n  clearableIds: string[];\n} {\n  const live: ThreadListItem[] = [];\n  const pinned: ThreadListItem[] = [];\n  const active: ThreadListItem[] = [];\n  const settled: ThreadListItem[] = [];\n  for (const item of items) {\n    if (needsAttention(item)) live.push(item);\n    else if (item.pinned) pinned.push(item);\n    else if (item.settled) settled.push(item);\n    else active.push(item);\n  }\n  const inbox = [...byUrgency(live), ...pinned, ...active];\n  return {\n    inbox,\n    settled,\n    clearableIds: inbox.filter(canClear).map((item) => item.id),\n  };\n}\n"
+    }
+  ]
+}

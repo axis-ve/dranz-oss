@@ -1,0 +1,21 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "copy-button",
+  "type": "registry:ui",
+  "title": "Copy Button",
+  "description": "Copy to clipboard button. It says in its own place whether that worked.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/button",
+    "@dranz/use-copy"
+  ],
+  "files": [
+    {
+      "path": "src/components/CopyButton.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/copy-button.tsx",
+      "content": "\"use client\";\n\nimport { useCopy } from \"@/lib/dranz/use-copy\";\nimport { Button, type ButtonProps } from \"@/components/ui/dranz/button\";\n\nexport interface CopyButtonProps extends Omit<ButtonProps, \"asChild\" | \"sign\" | \"signLive\" | \"children\" | \"onClick\" | \"value\"> {\n  /** What goes on the clipboard. Give a function when it is only worth working out on a press. */\n  value: string | (() => string);\n  /** The button's words. With `iconOnly` they are its accessible name. */\n  label?: string;\n  /** Called after the text is on the clipboard. */\n  onCopied?: (value: string) => void;\n}\n\n/** Copies `value`, then says \"Copied\" or \"Could not copy\" in its own place for a moment. */\nexport function CopyButton({\n  value,\n  label = \"Copy\",\n  onCopied,\n  iconOnly,\n  variant = \"ghost\",\n  size = \"dense\",\n  ...rest\n}: CopyButtonProps) {\n  const { state, copy } = useCopy();\n  const words = state === \"copied\" ? \"Copied\" : state === \"failed\" ? \"Could not copy\" : label;\n  return (\n    <Button\n      variant={variant}\n      size={size}\n      iconOnly={iconOnly}\n      sign={state === \"copied\" ? \"tick\" : state === \"failed\" ? \"close\" : \"copy\"}\n      aria-label={iconOnly ? words : undefined}\n      onClick={() => {\n        const text = typeof value === \"function\" ? value() : value;\n        void copy(text).then((ok) => ok && onCopied?.(text));\n      }}\n      {...rest}\n    >\n      {iconOnly ? null : words}\n    </Button>\n  );\n}\n"
+    }
+  ]
+}

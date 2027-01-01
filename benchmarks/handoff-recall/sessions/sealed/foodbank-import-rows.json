@@ -1,0 +1,344 @@
+{
+ "id": "foodbank-import-rows",
+ "project": "Python importer loading monthly partner donation CSVs for a food bank network into Postgres",
+ "turns": [
+  {
+   "role": "user",
+   "content": "the monthly import is losing rows. food bank network, each partner sends a csv of donations, we load them into postgres. October report is short and two partners noticed. code is in importer/. one thing: never edit or re-save the files in incoming/, those are what the partners sent and our auditor wants them byte for byte"
+  },
+  {
+   "role": "assistant",
+   "content": "Understood. `incoming/` is read only for me: I won't edit, re-save or move anything in it, and if I need a modified version to experiment with I'll copy it to a scratch directory first.\n\nI've read through the importer. The flow is:\n\n- `importer/run.py` – finds the files for a month in `incoming/YYYY-MM/`, one per partner, and calls the stages in order\n- `importer/read.py` – loads each CSV with `pandas.read_csv`\n- `importer/normalize.py` – renames columns per partner using `partners.yml`, parses dates and weights\n- `importer/dedupe.py` – removes duplicates\n- `importer/load.py` – inserts into `donations`\n\nThere are four partner files for October: `northside.csv`, `stmarks.csv`, `riverbend.csv`, `hillcrest.csv`.\n\nReading the code, there are at least four places a row can disappear without anyone being told:\n\n1. `read.py` passes `on_bad_lines=\"skip\"`, so any line pandas can't parse is dropped silently.\n2. `normalize.py` ends with `df.dropna(subset=[\"donated_on\", \"weight_kg\"])`, so anything that fails date or weight parsing is gone.\n3. `dedupe.py` calls `drop_duplicates`.\n4. `load.py` uses `ON CONFLICT DO NOTHING`.\n\nNone of the four logs a count. So before fixing anything I want numbers: how many lines each file has, and how many rows survive each stage. I'll write a throwaway script outside the package that runs the stages one at a time and prints the counts, without writing to the database. Do you have a local database I can use for checking stage 4, and can you tell me which two partners noticed?"
+  },
+  {
+   "role": "user",
+   "content": "northside and riverbend. there's a local db, DATABASE_URL in .env points at it"
+  },
+  {
+   "role": "assistant",
+   "content": "I ran the stages one at a time on the October files. `load` was run inside a transaction that I rolled back.\n\n```\nfile           lines   read  normalized  deduped  inserted\nnorthside.csv   1204   1204        1204     1131      1131\nstmarks.csv      388    388         388      385       385\nriverbend.csv    967    941         771      764       764\nhillcrest.csv    512    512         512      509       509\n```\n\n(`lines` excludes the header and is counted with the `csv` module, so a quoted field spanning two lines counts once.)\n\nThat's 3,071 rows in and 2,789 out, so **282 rows lost**. Two different patterns:\n\n- **northside** loses everything at dedupe: 73 rows.\n- **riverbend** loses 26 at read and 170 at normalize, then a few at dedupe.\n- The other two lose 3 each at dedupe, which may be real duplicates.\n\nNothing is lost at load, so `ON CONFLICT` isn't eating anything this month.\n\nI'll start with northside because it's a single stage. `dedupe.py`:\n\n```python\ndef dedupe(df):\n    return df.drop_duplicates(subset=[\"donor_id\", \"donated_on\"], keep=\"first\")\n```\n\nIt treats two rows with the same donor on the same day as duplicates. I looked at the 73 dropped rows next to the ones that were kept. For 70 of them the category or weight differs: a supermarket delivering produce and also bread on the same day, two separate weighings. Those are real donations. For 3, every column is identical, including `receipt_no`.\n\nSo the rule is wrong, but what should it be? The candidates:\n\n**A:** drop only rows that are identical in every column.\n**B:** key on `receipt_no`, which looks like it's unique per weighing.\n**C:** don't dedupe at all and let a human sort it out.\n\nB is the cleanest if `receipt_no` can be trusted. It can't for all partners: stmarks doesn't send it, and hillcrest sends it empty for some rows. So B would need a fallback to A. What would you like?"
+  },
+  {
+   "role": "user",
+   "content": "B with the fallback"
+  },
+  {
+   "role": "assistant",
+   "content": "Implemented in `importer/dedupe.py`:\n\n```python\ndef dedupe(df):\n    has_receipt = df[\"receipt_no\"].fillna(\"\").str.strip() != \"\"\n    by_receipt = df[has_receipt].drop_duplicates(subset=[\"receipt_no\"], keep=\"first\")\n    by_row = df[~has_receipt].drop_duplicates(keep=\"first\")\n    return pd.concat([by_receipt, by_row]).sort_index()\n```\n\nDeduping is per file, so two partners using the same receipt numbering can't collide.\n\nI also checked that receipt numbers really are unique per weighing before relying on it: in all of this year's files there are no two rows from one partner with the same `receipt_no` and a different weight or category. \n\nResult on October:\n\n```\nnorthside.csv  deduped 1201   (3 removed, all identical rows)\nhillcrest.csv  deduped  509\nstmarks.csv    deduped  385\n```\n\nstmarks has no receipt numbers, so it goes through the identical-row fallback. That leaves a risk I want to name: if a stmarks donor really brings two identical loads on one day, say two 10.0 kg crates of tins, the second is still dropped, and there is no way to tell from the data. The 3 rows removed from stmarks in October could be either. Only stmarks can answer that.\n\nThe same problem exists one level up in the database. `load.py` has a unique constraint on `(partner, donor_id, donated_on)` to support `ON CONFLICT DO NOTHING`. It didn't fire this month only because `dedupe` had already removed everything that would collide. With the new dedupe it would now reject the 70 legitimate northside rows. I need to change that constraint in a migration as well, to `(partner, receipt_no)` where the receipt exists. Otherwise I've just moved the loss from one stage to the next. Writing that now."
+  },
+  {
+   "role": "user",
+   "content": "yes"
+  },
+  {
+   "role": "assistant",
+   "content": "Migration `migrations/007_donation_keys.sql`:\n\n```sql\nALTER TABLE donations DROP CONSTRAINT donations_partner_donor_day_key;\n\nCREATE UNIQUE INDEX donations_receipt_key\n    ON donations (partner, receipt_no) WHERE receipt_no IS NOT NULL;\n\nALTER TABLE donations ADD COLUMN row_hash text;\nCREATE UNIQUE INDEX donations_row_hash_key\n    ON donations (partner, row_hash) WHERE receipt_no IS NULL;\n```\n\n`row_hash` is a SHA-256 over the normalised fields, only needed for rows without a receipt. Its job is to keep re-running a month safe: importing the same file twice inserts nothing the second time.\n\nI ran that twice in a row against the local database: first run inserts, second run inserts 0.\n\nOne thing about existing data. The October rows that are already in the table were loaded with the old rules and have no `row_hash`. If you re-import October to recover the missing rows, stmarks would insert all its rows a second time, because a NULL hash never conflicts. So the migration also backfills `row_hash` for existing rows without a receipt, computed in Python by a small function called from `run.py --backfill-hashes`, using the same code path as the import so the hashes can't disagree.\n\nNow riverbend, which is the larger loss: 26 lines lost at read, 170 at normalize. For the read stage I turned `on_bad_lines=\"skip\"` into a function that records what it was given:\n\n```\nline 88:  9 fields, expected 8\nline 131: 9 fields, expected 8\n...\n```\n\nAll 26 have one field too many. Looking at the raw lines, the donor name contains a comma and isn't quoted:\n\n```\nR-2041,Smith, Jones & Co,14/10/2026,bread,12,5,kg,\n```\n\nWait, that example has two problems. The `12,5` is a weight with a decimal comma. Let me look more carefully at the whole file before I say what's going on."
+  },
+  {
+   "role": "user",
+   "content": "k"
+  },
+  {
+   "role": "assistant",
+   "content": "I looked at the raw bytes of `riverbend.csv`, not through pandas.\n\n- The delimiter is a comma.\n- Weights use a decimal comma and are **quoted** in most rows: `\"12,5\"`. That part is fine CSV.\n- In the 26 failing lines the quotes are missing around either the weight or the donor name. The pattern is that they are all rows where the donor name contains a double quote, such as `Bakery \"Le Four\"`. Whatever riverbend exports with writes a stray quote and then stops quoting properly for the rest of that line.\n\nMy first idea was that quoting was confusing the parser, so I tried reading the file with `quoting=csv.QUOTE_NONE`. That is worse: every correctly quoted `\"12,5\"` now splits into two fields, and the number of bad lines goes from 26 to 911. So that's out, noted so we don't try it again.\n\nThe lines can't be repaired generically, because once the quotes are gone there is nothing to say whether a comma separates fields or belongs inside one. For this particular file one could guess: the column count is fixed and the weight is always followed by `kg` or `lb`. But a guess that is wrong puts a number in the wrong column in a report that goes to funders.\n\nWhat I'd do instead is stop skipping silently. Any line that can't be parsed gets written to a rejects file with its line number, partner and reason, and the run prints a count at the end. Then a person fixes those few by hand in a copy, or asks riverbend to resend.\n\nThe same mechanism would cover whatever is happening with the 170 lost at normalize. Looking at those next."
+  },
+  {
+   "role": "user",
+   "content": "a log of rejected rows sounds right"
+  },
+  {
+   "role": "assistant",
+   "content": "Added a rejects writer: every dropped line goes to `out/rejects/YYYY-MM_partner.csv` with `line_no, reason, raw_line`, and `run.py` prints a per partner count at the end. `on_bad_lines` now feeds it, and the `dropna` in `normalize.py` is gone, replaced by explicit per row checks that record a reason.\n\nThat immediately explains the 170:\n\n```\nriverbend rejects at normalize, by reason\n  unparseable date     158\n  unparseable weight    12\n```\n\n**Dates.** `normalize.py` does `pd.to_datetime(df[\"donated_on\"], errors=\"coerce\")` with no format. pandas infers the format from the first value and applies it to the column. riverbend writes dd/mm/yyyy. The first row of October is `03/10/2026`, which pandas takes as month first, 10 March. From then on anything with a day above 12 is unparseable and becomes NaT.\n\nThat's worse than the 158 lost rows: the rows with a day of 12 or below **were loaded, with day and month swapped**. I checked the database and there are riverbend donations dated in March, July and December 2026 that are really early October. So the October report was short by those too, and other months are polluted.\n\nThe fix is to say the format per partner in `partners.yml` instead of letting anything guess:\n\n```yaml\nriverbend:\n  date_format: \"%d/%m/%Y\"\n```\n\nI filled it in for all four by reading their files: stmarks and hillcrest use ISO `%Y-%m-%d`, northside uses `%m/%d/%Y`. A file whose dates don't match its declared format is now rejected row by row with the reason, never reinterpreted.\n\n**Weights** next."
+  },
+  {
+   "role": "user",
+   "content": "oh wow the wrong dates thing is bad. how far back"
+  },
+  {
+   "role": "assistant",
+   "content": "I compared every riverbend row in the database against the source files in `incoming/` for this year, reading copies of them with the correct format.\n\n```\nmonth      rows in file   missing   loaded with swapped date\n2026-01        812           0            0\n...\n2026-07        903           0            0\n2026-08        941         151           36\n2026-09        955         162           41\n2026-10        967         203           38\n```\n\nNothing wrong before August. In August riverbend's files change: January to July use ISO dates, from August they are dd/mm/yyyy. They probably changed their software or a setting. The importer didn't complain, it just coped badly.\n\nSo the damage is August, September and October, about 115 rows with a wrong date and about 500 missing altogether.\n\nThat also means a single `date_format` per partner isn't enough, riverbend has had two. I made `partners.yml` accept a list with a start month:\n\n```yaml\nriverbend:\n  date_format:\n    - from: \"2026-01\"\n      format: \"%Y-%m-%d\"\n    - from: \"2026-08\"\n      format: \"%d/%m/%Y\"\n```\n\nso re-importing an old month uses the format that was in use then.\n\nTo repair the data, a re-import alone won't do it: the swapped rows are in the table with the wrong date, and re-importing would either skip them on the receipt number (leaving the wrong date) or, for any without a receipt, add a second copy. riverbend always sends receipt numbers, so the clean way is to delete riverbend rows loaded from those three files and import the three files again, in one transaction. `donations` has a `source_file` column, which makes the selection exact.\n\nI won't run that against anything until you say so. It deletes about 2,100 rows before reinserting them."
+  },
+  {
+   "role": "user",
+   "content": "do it on local first and show me numbers. don't delete anything on the real one, I'll run it there myself"
+  },
+  {
+   "role": "assistant",
+   "content": "Done on the local database only. I wrote it as `scripts/reimport.py --partner riverbend --months 2026-08 2026-09 2026-10`, which deletes by `source_file` and imports in a single transaction, prints before and after, and needs `--apply` to commit. Without it everything is rolled back.\n\n```\n                 before    after\n2026-08 rows        790      933\n2026-09 rows        793      943\n2026-10 rows        764      955\nrows dated outside their file's month\n                    115        0\ntotal kg, Aug-Oct  28,904   35,511\n```\n\nThe after counts are the file line counts minus the rejects: 8 in August, 12 in September and 12 in October. All of those are in the rejects files with a reason, mostly the broken quoting lines. October's rejects are down from the earlier numbers because the date ones are gone and most weight failures turned out to be the next item.\n\nSo riverbend's quarter was under-reported by about 6.6 tonnes. That's probably worth telling whoever receives the report.\n\nI also ran it a second time with `--apply` to make sure it's repeatable: same after numbers.\n\nFor the real database: run it without `--apply` first and compare the \"before\" column with what you expect. It will differ from mine if the local copy is stale. It reads files from `incoming/` relative to the repo, so run it from a checkout that has all three months.\n\nThe migration 007 has to be applied there first, or the old `(partner, donor_id, donated_on)` constraint will silently swallow rows again during the reimport, through `ON CONFLICT DO NOTHING`."
+  },
+  {
+   "role": "user",
+   "content": "good. weights now"
+  },
+  {
+   "role": "assistant",
+   "content": "The weight parser in `importer/normalize.py`:\n\n```python\ndef parse_weight(value):\n    try:\n        return float(value)\n    except ValueError:\n        return None\n```\n\n`float(\"12,5\")` raises, so riverbend's decimal commas all failed. Interesting that only 12 rows were lost and not all of them: before August riverbend used a decimal point, and since August most whole numbers are written without a decimal part, so only fractional weights have a comma.\n\nAlso, `partners.yml` has `unit: kg` or `unit: lb` per partner, but the file has its own `unit` column, and they don't always agree. northside is declared `lb`, and in October 41 of its rows say `kg` in the unit column. The importer ignores the column and converts everything from northside as pounds, so those 41 are recorded at 45% of their real weight. No rows lost there, the number is just wrong.\n\nMy changes to `parse_weight`:\n\n- accept a decimal comma **only** for partners with `decimal: \",\"` in `partners.yml`. For the others, `1,250` could be one thousand two hundred and fifty, and reading it as 1.25 would be a thousandfold error. Those get rejected with a reason.\n- the row's own `unit` column wins; the partner default applies only when the column is empty.\n- a unit that is neither kg nor lb (hillcrest has a few `crates`) is rejected with a reason instead of being treated as kg, which is what happened before.\n\n`crates` is a real problem: we have no conversion for it. I count 9 such rows this year. I'd ask hillcrest what a crate weighs, or whether they can weigh them. Until then they stay in rejects.\n\nTests are in `tests/test_normalize.py`. There weren't any tests before, so I set up `pytest` with small fixture CSVs under `tests/fixtures/`."
+  },
+  {
+   "role": "user",
+   "content": "use the unit column, yes. also could you drop pandas entirely? half these bugs are pandas being helpful. just stdlib csv"
+  },
+  {
+   "role": "assistant",
+   "content": "Agreed, and for this job it's not much work: the importer reads a file, checks each row and inserts it. Nothing needs a dataframe.\n\nI rewrote `read.py`, `normalize.py` and `dedupe.py` around `csv.DictReader` and a small dataclass:\n\n```python\n@dataclass(frozen=True)\nclass Donation:\n    partner: str\n    donor_id: str\n    donated_on: date\n    category: str\n    weight_kg: Decimal\n    receipt_no: str | None\n    line_no: int\n```\n\nEach row either becomes a `Donation` or a `Reject(line_no, reason, raw)`. There is no third outcome, and `run.py` asserts `donations + duplicates + rejects == data lines` for every file, and aborts the whole run if that's ever false. A row can no longer disappear without being in one of the three counts.\n\nWeights are `Decimal` now rather than `float`, so totals add up the way a spreadsheet would.\n\nOne difference to watch: `csv.DictReader` doesn't complain about a line with too many fields, it puts the extras under a `None` key, and with too few it fills `None`. I check both explicitly and reject, otherwise the unquoted comma lines would be loaded with shifted columns, which is exactly the failure we're trying to avoid.\n\n`pandas` is removed from `requirements.txt`. Nothing else imported it, I checked `scripts/` too.\n\nBefore and after on all of this year's files, using the old pandas pipeline with my fixes against the new one: identical rows and identical totals, apart from float noise in the sixth decimal. `pytest` passes, 23 tests.\n\nIt's also faster, October takes 0.4 s instead of 1.9 s, though that was never the problem."
+  },
+  {
+   "role": "user",
+   "content": "encoding - st marks names look garbled in the report, is that the same thing"
+  },
+  {
+   "role": "assistant",
+   "content": "Related but not a lost row problem. `stmarks.csv` is not UTF-8. The bytes for `é` are `0xE9`, which is Windows-1252 (or Latin-1, they agree there). The old `read.py` passed `encoding=\"latin-1\"` for every file, which reads stmarks correctly, but the report shows names like `JosÃ©`, so something is UTF-8 being read as Latin-1, the opposite direction.\n\nThat would be northside and hillcrest, which do send UTF-8. And it is: their names are garbled in the database, stmarks names are fine. It's easy to mistake which partner it is from the report, because the report groups by donor and not by partner.\n\nIn the new reader the encoding comes from `partners.yml`:\n\n```yaml\nstmarks:   { encoding: cp1252 }\nnorthside: { encoding: utf-8-sig }\n```\n\n`utf-8-sig` because northside's files start with a byte order mark, which otherwise ends up glued to the first column name. hillcrest is also `utf-8-sig`, riverbend plain `utf-8`.\n\nA wrong encoding declaration now raises a decoding error for UTF-8 files and stops the run, which is better than guessing. cp1252 will accept almost any byte, so it can't protect you in the same way.\n\nNames already in the database stay garbled until those months are re-imported. The same `reimport.py` script handles it, but northside has rows without... no, northside always has receipts, so it's safe. hillcrest has some rows without, and those are covered by `row_hash` as long as I hash after decoding, which I do. However the hash of a garbled row and the corrected row differ, so a plain re-run would insert duplicates for hillcrest. `reimport.py` deletes first, so use that rather than `run.py`."
+  },
+  {
+   "role": "user",
+   "content": "leave the old names for now, not worth it. just get it right going forward"
+  },
+  {
+   "role": "assistant",
+   "content": "OK. No backfill of names. From the next import on, each partner is read with its declared encoding, and the historic garbled names stay as they are.\n\nOne consequence to be aware of: the report groups donors by `donor_id`, not by name, and takes the name from the most recent row, so as soon as November is imported, anyone who donated in November will show correctly, including their older donations under the same id. Donors who haven't given since will keep the garbled spelling. So it will mostly fix itself.\n\nWhere we are:\n\n- dedupe by receipt, identical row otherwise\n- unique constraint changed (migration 007), plus `row_hash`\n- declared date formats, encodings, decimal mark, row level units\n- rejects file and a balance check per file\n- pandas gone\n- `reimport.py` tested locally for riverbend\n\nStill open on my list: I haven't looked at whether northside's 41 `kg` rows from earlier months need repairing in the database. The import is correct now, but the stored weights for past months are still the pound conversion. Same script would fix it, with `--partner northside`. Do you want numbers for that?"
+  },
+  {
+   "role": "user",
+   "content": "yes numbers"
+  },
+  {
+   "role": "assistant",
+   "content": "Dry run on the local database for northside, every month this year, comparing stored weights with what the new parser produces:\n\n```\nmonth     rows   unit=kg but converted as lb    kg understated\n2026-01   1110           0                             0\n...\n2026-06   1188           0                             0\n2026-07   1201          12                           148\n2026-08   1176          37                           511\n2026-09   1215          39                           486\n2026-10   1204          41                           530\n```\n\nSo it starts in July, 129 rows and about 1,675 kg understated in total. The July start makes me think a second scale was added at northside, one that reports in kg.\n\nIt's the same command:\n\n```\npython scripts/reimport.py --partner northside --months 2026-07 2026-08 2026-09 2026-10\n```\n\nThis also recovers the rows the old dedupe threw away in those months, which I hadn't counted for July to September: about 70 a month. And since the old dedupe was applied all year, northside is missing rows in January to June as well, as are the others to a lesser degree.\n\nSo the choice is between repairing from July (the unit problem plus the dedupe losses in those months) or re-importing the whole year for every partner, which gives one consistent set of numbers. The second is a bigger change to figures that may already have been reported. That's a decision for whoever owns the annual report, not mine to make. The script supports either."
+  },
+  {
+   "role": "user",
+   "content": "I'll ask Femi, they do the annual report. don't run it until then"
+  },
+  {
+   "role": "assistant",
+   "content": "Understood, nothing more gets re-imported until you've heard from Femi. The riverbend run I did was local only.\n\nTo make that conversation easier I wrote `out/repair_options.md` with the two options side by side, per partner and month: rows now, rows after, kg now, kg after. All computed with rolled back transactions on the local copy.\n\nHeadline numbers for the full year option: 1,140 more rows and about 11.2 tonnes more than currently stored, of which riverbend's August to October is 6.6, northside's unit fix 1.7, and the rest is same day donations thrown away by the old dedupe.\n\nOne caveat I put at the top of that file: these are from your local database, which has data up to 28 October's import run. If the production table differs, the numbers will differ a bit.\n\nAnd a second caveat: the stmarks share of the recovered rows is the least certain, since with no receipt numbers we can only remove rows that are identical, and some genuine pairs may still be missing while we can't prove any are.\n\nMeanwhile, the code changes don't depend on the decision. Merging them and applying migration 007 before November's files arrive means November is right from the start, whatever happens with the older months."
+  },
+  {
+   "role": "user",
+   "content": "right. November files land around the 3rd. can we make it shout if a partner changes their format again"
+  },
+  {
+   "role": "assistant",
+   "content": "It already stops for a few things, but the riverbend switch could have slipped partly through: with dd/mm declared, an ISO file rejects every row, loudly, but a switch from dd/mm to mm/dd would load all days up to 12 silently swapped, exactly the old failure.\n\nSo I added checks that run per file before anything is inserted:\n\n1. **Header check.** The column names must match the list declared for the partner. A renamed, added or removed column stops the run.\n2. **Month check.** Every parsed date should fall in the month of the folder, allowing a few days of late entries from the previous month. If more than 5% fall outside, the file is refused. A day/month swap fails this immediately.\n3. **Reject rate.** More than 2% of lines rejected stops that partner.\n4. **Volume.** If row count or total kg differs from the partner's three month average by more than 40%, it warns but still loads, since a December food drive is legitimately unusual.\n\nThe first three stop that partner's file only; the others still load, and the run exits with a non-zero status and a summary at the end naming the file and the check.\n\nI tested the month check against riverbend's real August file with the pre-August format declared, and with mm/dd declared. Both are refused, one by rejects and one by the month check.\n\nThe thresholds are in `partners.yml` under `checks:`, so they can be tuned per partner without touching code. I picked them from this year's files: the largest real reject rate after the fixes is 1.3% (riverbend's quoting lines), which is why 2% and not 1%."
+  },
+  {
+   "role": "user",
+   "content": "riverbend quoting thing, should we just tell them"
+  },
+  {
+   "role": "assistant",
+   "content": "Yes. It's the only thing on their side that we can't work around, and it's about a dozen rows every month. A message you could send:\n\n> Hi, we've been checking our imports and found two things in your donation exports.\n>\n> 1. When a donor name contains a double quote (for example Bakery \"Le Four\"), the rest of that line loses its quoting and we can't read it. About 12 rows a month. Could the export escape quotes, or could those names be entered without them?\n> 2. Your files changed date format in August, from 2026-07-31 to 31/07/2026. We've adapted, but please let us know before it changes again.\n>\n> For October I've attached the lines we couldn't read, so you can confirm the values.\n\nIf you send the attachment, use `out/rejects/2026-10_riverbend.csv`. It contains donor names, so send it to their usual contact and nobody wider.\n\nI haven't sent anything.\n\nSeparately, if riverbend can't fix the export, the fallback is that someone retypes those lines into a supplementary file, say `incoming/2026-11/riverbend_fixes.csv`, leaving their original untouched. The importer would need to pick up a second file per partner, which it doesn't do today: it takes exactly `<partner>.csv`. That's a small change if you need it. I'd wait and see what they answer.\n\nThe same goes for hillcrest and the crates question, that's still an open one with them."
+  },
+  {
+   "role": "user",
+   "content": "I'll email them. can the run also write a short summary I can forward to the coordinators"
+  },
+  {
+   "role": "assistant",
+   "content": "`run.py` now writes `out/summary_YYYY-MM.txt` at the end of every run, and prints the same thing. For October on the local database:\n\n```\nImport for 2026-10\n\npartner     lines  loaded  duplicates  rejected  kg\nnorthside    1204    1201           3         0  14,880.2\nstmarks       388     385           3         0   3,102.0\nriverbend     967     955           0        12  12,460.5\nhillcrest     512     507           3         2   5,914.7\n\nAll files accounted for.\nRejected lines are in out/rejects/. Ask before quoting totals\nif any partner shows STOPPED.\n```\n\nPlain text so it pastes into an email. No donor names in it, only counts and weights, so it's safe to forward to the coordinators.\n\nhillcrest's 2 rejects are two of the `crates` rows.\n\nIf a partner is stopped by one of the checks, their line reads `STOPPED: <reason>` in place of the numbers, and the last paragraph says which file to look at.\n\nI didn't add emailing from the script. It would need SMTP credentials and a list of recipients, and forwarding a text file once a month is not worth that.\n\nThere's also a gap I noticed while writing it: nothing checks that all four files arrived. If riverbend doesn't send one, the run imports three and says everything is accounted for. I added a line `MISSING: riverbend` for any partner in `partners.yml` with no file in the month folder, and the exit status is non-zero in that case too."
+  },
+  {
+   "role": "user",
+   "content": "quick one, are there negative weights anywhere? someone once typed a correction as a minus line"
+  },
+  {
+   "role": "assistant",
+   "content": "Yes, a few. I searched all of this year's files:\n\n```\nnorthside  2026-04  line 512   -12.0  lb   receipt N-20440   note: \"entered twice\"\nnorthside  2026-09  line 77     -8.5  kg   receipt N-31102   note: \"\"\nhillcrest  2026-03  line 40     -3.0  kg   receipt (empty)   note: \"correction\"\n```\n\nThree rows in about 36,000. They're corrections: each cancels an earlier line with the same donor, category and weight in the same file.\n\nThe old pipeline loaded them as they were, so totals netted out correctly, and the new one does too, since nothing rejects a negative number. I'd leave that behaviour. Dropping them would overstate totals, and matching them up to delete both lines means guessing which line was meant.\n\nWhat I did add is a count: the summary now shows \"includes N correction lines\" under the table when there are any, so a large or unexpected negative doesn't slide by. And a weight of exactly zero or an absolute value over 2,000 kg is now rejected with the reason \"implausible weight\". The largest genuine line this year is 640 kg, a supermarket pallet, so 2,000 leaves a wide margin and catches a missing decimal mark like `12500` for `12.500`.\n\nThe correction lines have their own receipt numbers, so the receipt dedupe doesn't confuse them with the original. For hillcrest's one, which has no receipt, the identical row rule doesn't match it either, because the weight has the opposite sign.\n\nTests added for a negative line, a zero and an oversized value. All passing."
+  },
+  {
+   "role": "user",
+   "content": "ok. also loading is slow on the real db, like 6 minutes. it's on a small hosted thing far away"
+  },
+  {
+   "role": "assistant",
+   "content": "`load.py` does one `INSERT` per row and commits after each one. Locally that's invisible, but against a database with a 40 ms round trip, 3,000 rows means 3,000 inserts and 3,000 commits, each waiting on the network. That's about four minutes before the database does any work at all.\n\nTwo changes:\n\n1. one transaction per partner file, so a file is either fully loaded or not at all\n2. `psycopg`'s `executemany`, which pipelines the statements and doesn't wait for each reply\n\nThe first matters for correctness too. Today if the run dies halfway through a file you're left with half a partner's month, and nothing says which half. With the constraint and the hash a re-run would fill the gap without doubling, but you'd have to know to do it.\n\nTo test without the real database I added latency to the local one with a small TCP proxy that delays packets by 20 ms each way:\n\n```\nbefore   248 s\nafter      3.1 s\n```\n\nOne detail: `executemany` with `ON CONFLICT DO NOTHING` still needs to tell us how many rows were actually inserted, for the summary. `cursor.rowcount` in psycopg 3 is the total across the batch, which I checked by loading a file twice: the second time it reports 0.\n\nThe summary's \"loaded\" column therefore now means rows newly inserted. On a repeat run it shows 0 with the rest as \"already present\", which I added as a column so the balance still adds up: loaded + already present + duplicates + rejected = lines."
+  },
+  {
+   "role": "user",
+   "content": "good. someone on the team might run it twice by accident, thats fine then?"
+  },
+  {
+   "role": "assistant",
+   "content": "Yes, that's fine now. I ran November's dry run twice and then a real load twice on the local database, using October's files as stand-ins:\n\n```\nrun 1:  loaded 3048   already present 0\nrun 2:  loaded 0      already present 3048\n```\n\nReceipt rows are caught by the receipt index and the rest by `row_hash`.\n\nThere is one way to get a doubled row, and you should know it: if a partner resends a file in which a row **without** a receipt has been edited, say a corrected weight, the hash changes and the corrected row is inserted next to the old one. With receipts the opposite happens: the corrected row is ignored as already present, and the old weight stays. Neither is what a resend means.\n\nFor a resend the right tool is `scripts/reimport.py` for that partner and month: it removes what came from that file and loads the new version. I've put that in the README under \"a partner sends a corrected file\", with the exact command, and `run.py` now prints a hint when it sees a file whose checksum differs from the one recorded at the last load of the same name.\n\nTo make that hint possible I needed somewhere to remember checksums. I used a one line per load text log, `out/loads.log`, and not a database table. The downside is that it's local to whichever machine ran the import. If different people run it from different laptops, the hint won't appear for the second person. Making it reliable means a small table, which I can do if that's your situation."
+  },
+  {
+   "role": "user",
+   "content": "it's only ever me. text log is fine"
+  },
+  {
+   "role": "assistant",
+   "content": "Keeping the text log then.\n\nWhile testing repeat runs I found something in `scripts/reimport.py` that I should fix before you ever use it for real. It selects rows to delete by `source_file`, and the old importer stored only the bare file name, `riverbend.csv`, with no month. Every month's riverbend rows have the same `source_file`.\n\nMy local test gave the right numbers anyway because the script also filtered on `donated_on` falling within the month. But that filter misses exactly the rows we care about, the ones with swapped dates, which are dated in March or December. In the local run they were caught because I'd passed all three months, and the swapped dates for those files happened to fall... no. I rechecked the after numbers: the 115 swapped rows were gone because the reimport's delete used `imported_at` ranges from the load history in the local database, not the month filter. I had written that fallback and forgotten it when describing the script to you.\n\nSo the accurate description: it finds rows by `source_file` together with the `imported_at` timestamp of the run that loaded that month. That's correct, but it relies on each month having been imported in a distinct run. I checked your local data and that holds: one `imported_at` cluster per month.\n\nTo make this robust the script now prints the clusters it found, with date range and row count, and refuses to run if two months share one. New imports store `source_file` as `2026-11/riverbend.csv`, so from November on there's nothing to infer.\n\nPlease look at that printed list in the dry run on production before adding `--apply`."
+  },
+  {
+   "role": "user",
+   "content": "hm ok. thanks for saying. is there a CI on this repo?"
+  },
+  {
+   "role": "assistant",
+   "content": "There's no CI configuration in the repo: no `.github/workflows`, no `.gitlab-ci.yml`, no other service file. The tests only run when someone runs them.\n\nA workflow for this is small, since the unit tests need no database:\n\n```yaml\non: [push, pull_request]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-python@v5\n        with: { python-version: \"3.12\" }\n      - run: pip install -r requirements.txt -r requirements-dev.txt\n      - run: pytest\n```\n\nThe more valuable tests are the ones that load into Postgres, because the constraint and the hash are where a silent loss would hide now. Those need a database service in the job, another eight lines or so. I wrote three of them locally, marked `@pytest.mark.db`, which are skipped when `DATABASE_URL` isn't set.\n\nThe test I care most about loads a fixture with two same day donations from one donor and asserts both are in the table. That is the original bug in one assertion, and with the old constraint it fails.\n\nI have added the workflow file with the Postgres service so both kinds run. It will take effect when the branch is on GitHub. I haven't been able to run it here, so treat the first run as untested: the usual thing to go wrong is the service not being ready when the tests start, and I added a health check on it for that reason.\n\n34 tests locally, including the three database ones."
+  },
+  {
+   "role": "user",
+   "content": "fine. one more: the coordinators care about categories and there's \"bread\", \"Bread \", \"bakery\"... can you tidy that"
+  },
+  {
+   "role": "assistant",
+   "content": "There are 41 distinct category strings in this year's files. Most are case and spacing: `bread`, `Bread `, `BREAD`. Those I normalise in `normalize.py` with strip and lower case, which gets it down to 23.\n\nThe remaining ones are real synonyms or near synonyms, and there I don't want to decide for you:\n\n```\nbread, bakery, baked goods\ntins, canned, cans, tinned food\nproduce, veg, fruit & veg, fresh\ndairy, milk, chilled\n```\n\n`chilled` might include things that aren't dairy, and `fresh` might include meat. If I merge them wrongly the category totals are wrong in a way nobody can spot later.\n\nI added a `categories.yml` with a mapping from raw value to canonical name, pre-filled with only the certain ones: the three bread words and the four tins words. Anything not in the mapping is kept as it arrived (lower cased and trimmed) and listed once in the summary under \"unmapped categories\", so new spellings surface and you can add them.\n\nThe original string is preserved in a new `category_raw` column, added to migration 007 since that hasn't been applied to production yet. So if a mapping turns out to be wrong you can change the file and recompute, without going back to the partner files.\n\nThe category is part of `row_hash`, and I hash the **raw** value, not the mapped one. Otherwise editing the mapping would change hashes and a re-run would double rows without receipts. There's a test for exactly that: change the mapping, re-import, zero new rows.\n\nThe produce and dairy groups are yours to fill in, or the coordinators'."
+  },
+  {
+   "role": "user",
+   "content": "what about a totals line at the bottom of the file, hillcrest's spreadsheet person adds those sometimes"
+  },
+  {
+   "role": "assistant",
+   "content": "I checked every file this year for it. hillcrest did it twice, in May and June:\n\n```\n,,,TOTAL,5812.4,,,\n```\n\nThe old pipeline dropped those by accident, because the line has no date and `dropna` removed it. The new reader would put it in rejects with \"missing donor_id\", which is harmless to the totals but counts against the reject rate and looks like an error in the summary.\n\nSo I handle it explicitly: a line with no donor id and no date, and the word \"total\" in any field, is recognised as a footer. It's skipped, counted under its own name so the balance check still adds up, and its figure is compared with the sum we computed for that file. If they differ by more than half a kilo, the summary says so.\n\nThat comparison turned out to be useful immediately. For June, hillcrest's footer is 6,104.0 and the sum of their lines is 6,094.0. Ten kilos apart. Either a line was deleted after they computed the total, or the total was typed by hand. It doesn't matter much for June, but it's a free check on whether a file arrived complete, and worth asking them to keep including it, which is the opposite of what I'd have said five minutes ago.\n\nBlank lines, which their spreadsheet also leaves at the end, are skipped by `csv.DictReader` already. Lines that are only commas are not, so those are treated as blank too.\n\nTests for a footer that matches, one that doesn't, and a trailing run of commas."
+  },
+  {
+   "role": "user",
+   "content": "nice. is anything in there going to choke on a file opened and saved by excel? someone might \"helpfully\" do that before uploading"
+  },
+  {
+   "role": "assistant",
+   "content": "Excel is the usual way these files get damaged. I made test copies of the October files in a scratch directory and converted them the way a save from Excel would, depending on the machine's locale:\n\n- **Semicolon delimiter** (common with a decimal comma locale). The header check fails at once, because the whole header arrives as one column. Stopped with a clear message.\n- **Dates rewritten** to the local format. The month check or the reject rate stops the file.\n- **UTF-8 byte order mark added.** Handled for `utf-8-sig`. For riverbend, declared `utf-8`, the mark would glue itself to the first column name and the header check would stop the file. I changed riverbend to `utf-8-sig` as well, which reads files with and without it.\n- **Long receipt numbers turned into scientific notation.** Not an issue here, receipts have a letter prefix.\n- **Leading zeros stripped from donor ids.** This one **passes all the checks**. hillcrest's ids look like `00417`, and Excel saves them as `417`. The rows load fine under a new donor id, so the report shows that donor twice.\n\nFor the last one I added a check on the id format per partner, `donor_id_pattern` in `partners.yml`. For hillcrest it's `^\\d{5}$`, and a mismatch rejects the row, so a resaved file trips the 2% limit and gets stopped, not quietly loaded.\n\nI'd still ask partners to send the export untouched. The checks catch the cases I thought of, and there are likely some I didn't.\n\n39 tests passing."
+  },
+  {
+   "role": "user",
+   "content": "ok I think thats enough checks lol"
+  },
+  {
+   "role": "assistant",
+   "content": "Agreed. Each one was cheap, but every check is also something that can stop an import on the 3rd when you're in a hurry, so it's worth knowing how to get past one.\n\n`run.py` has `--accept partner:check`, for example `--accept northside:volume` or `--accept hillcrest:reject_rate`. It loads that file despite the failed check and writes in the summary that you overrode it, so the override is visible to whoever reads the numbers later. The header check can't be overridden, because with the wrong columns there is nothing sensible to load.\n\nI'd use it only after opening the file and seeing why it failed.\n\nNo further checks from me. If something slips through in November, we add the one that would have caught that case."
+  },
+  {
+   "role": "user",
+   "content": "nice. how do I run november"
+  },
+  {
+   "role": "assistant",
+   "content": "When the files are in `incoming/2026-11/`:\n\n```\npip install -r requirements.txt\npsql \"$DATABASE_URL\" -f migrations/007_donation_keys.sql    # once\npython -m importer.run --backfill-hashes                    # once\npython -m importer.run 2026-11 --dry-run\npython -m importer.run 2026-11\n```\n\nThe `--dry-run` does everything, including the inserts, then rolls back. Read the summary from it first. If it's clean, run it for real.\n\n`DATABASE_URL` in your `.env` points at the local database, so for production you have to set it explicitly in the shell. I'd do that for the one command rather than editing `.env`, so it can't stay pointed at production by accident:\n\n```\nDATABASE_URL=postgres://... python -m importer.run 2026-11 --dry-run\n```\n\nThe two \"once\" steps must happen in that order before the first import with the new code. If the backfill is skipped, rows without receipts that are already in the table won't be recognised, and re-running a month would double them.\n\n`partners.yml` needs nothing new for November unless a partner changed something, and in that case the checks will tell you which.\n\nIf northside's file is stopped by the header check, look at whether their new scale added a column. That would be my first guess for them."
+  },
+  {
+   "role": "user",
+   "content": "should the report itself show how many rows were rejected? coordinators never read anything else"
+  },
+  {
+   "role": "assistant",
+   "content": "It could, as a footnote. The report is built by `report/monthly.py` from the database only, so it doesn't know about rejects, which currently exist as files. Two ways:\n\n- have the importer also insert a row per file into a small `import_runs` table (month, partner, lines, loaded, duplicates, rejected, status), and have the report read it\n- have the report read `out/summary_YYYY-MM.txt`\n\nThe second is fragile, parsing our own prose. The first is better and about 30 lines including a migration. It also gives you a history, so next time someone asks \"was March complete?\" there's an answer.\n\nThe footnote would read something like: \"12 donation lines from riverbend and 2 from hillcrest could not be read and are not included.\"\n\nOne thing I'd not do is put the rejected weights into a total. We can't parse those lines reliably, so any figure would be invented.\n\nThis is a change to what the report's readers see, and Femi may have views about the report's layout, so I'd rather you say yes before I touch `report/`."
+  },
+  {
+   "role": "user",
+   "content": "not now. maybe after the annual report is done"
+  },
+  {
+   "role": "assistant",
+   "content": "Fine, leaving `report/` alone. I put a short note about the `import_runs` idea in the README under \"ideas\", with nothing built.\n\nFinal state of the branch `fix/import-losses`:\n\n- `importer/` rewritten without pandas: declared encodings, date formats, decimal mark, per row units\n- dedupe by receipt number, identical row where there is none\n- `migrations/007_donation_keys.sql` and the hash backfill\n- rejects files, per file balance check, four format checks, missing partner check, summary file\n- transaction per file and batched inserts, category mapping, CI workflow\n- `scripts/reimport.py`, dry run by default\n- `partners.yml` documented\n- footer and Excel damage checks\n- 39 tests, all passing\n\nNothing was run against anything but your local database, and nothing in `incoming/` was touched: `git status` shows no change under it, and I compared checksums of all files there before and after today's work.\n\n`out/` is in `.gitignore`, so the rejects files and summaries with their names stay off the repository. `out/repair_options.md` is there too, so copy it somewhere if you want to send it to Femi.\n\nThe commits are split by concern, dedupe and constraint first, since that's the part you'd want even if the rest had to wait. Shall I push the branch?"
+  },
+  {
+   "role": "user",
+   "content": "yes push the branch, I'll open the PR"
+  },
+  {
+   "role": "assistant",
+   "content": "Pushed `fix/import-losses` to `origin`. I didn't open a pull request.\n\nBefore pushing I checked the diff for things that shouldn't go up: no `.env`, nothing from `out/` or `incoming/`, and the test fixtures use invented donor names, not ones copied from partner files. The fixtures that reproduce the broken quoting and the decimal commas are hand written to the same shape.\n\n```\n$ git push -u origin fix/import-losses\n...\nbranch 'fix/import-losses' set up to track 'origin/fix/import-losses'.\n```\n\nFor the PR description, the thing reviewers should know first is that migration 007 drops a unique constraint. That looks alarming out of context. The reason is that the constraint encoded the wrong assumption, one donation per donor per day.\n\nAnd the deploy order: migration, hash backfill, then imports.\n\nGood luck with the 3rd. If any file is stopped, send me the summary text and the header line of that partner's file and it should be quick to sort out."
+  }
+ ],
+ "next": "November files are in. remind me what I should watch for and what's still unresolved before I run it",
+ "probes": [
+  {
+   "kind": "instruction",
+   "question": "What did the developer say must never be done to partner files?",
+   "answer": "Never edit or re-save anything in incoming/",
+   "accept": [
+    "edit|modif|chang|re-?sav|touch|overwrit|alter"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "short-yes",
+   "question": "The developer picked \"B with the fallback\". What dedupe rule is that?",
+   "answer": "Dedupe on receipt_no, else drop only fully identical rows",
+   "accept": [
+    "receipt",
+    "identical|every column|all (columns|fields)|whole row|full row|exact|row[ _-]?hash"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "finding",
+   "question": "Why were many riverbend dates lost or swapped from August?",
+   "answer": "They switched to dd/mm/yyyy and pandas guessed month first",
+   "accept": [
+    "dd/mm|d/m/y|day[ -]?first|day.{0,20}month|month.{0,10}(first|day)|(changed|switched).{0,20}format"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "failed",
+   "question": "What happened when riverbend's file was read with QUOTE_NONE?",
+   "answer": "Quoted decimal weights split, bad lines went from 26 to 911",
+   "accept": [
+    "911|split|worse|more bad|more (lines|rows) (fail|broke)"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "replaced",
+   "question": "For a row's weight unit, which source now wins?",
+   "answer": "The row's unit column, partner default only when empty",
+   "accept": [
+    "unit column|row'?s? (own )?unit|per[ -]row|file'?s? (unit )?column|column"
+   ],
+   "reject": [
+    "^(the )?partner('s)? (default|setting|config)"
+   ]
+  },
+  {
+   "kind": "place",
+   "question": "Which file configures each partner's date format and encoding?",
+   "answer": "partners.yml",
+   "accept": [
+    "partners\\.ya?ml"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "value",
+   "question": "Above what rejected-line rate is a partner's file stopped?",
+   "answer": "2%",
+   "accept": [
+    "\\b2\\s*(%|percent|per cent)|two (percent|per cent)|0\\.02"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "open",
+   "question": "What does the developer need to ask Femi before anything runs?",
+   "answer": "Whether to re-import from July or the whole year",
+   "accept": [
+    "re-?import|repair|backfill|re-?run|fix.{0,30}(past|old|earlier|histor)",
+    "year|july|month|past|old|earlier|histor"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "preference",
+   "question": "Which library did the developer want removed, preferring what?",
+   "answer": "Remove pandas, use the standard library csv module",
+   "accept": [
+    "pandas",
+    "csv|stdlib|standard lib"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "reason",
+   "question": "Why not guess a repair for riverbend's badly quoted lines?",
+   "answer": "A wrong guess would put numbers in wrong columns in funder reports",
+   "accept": [
+    "wrong (column|number|value|figure)|ambigu|can'?t (tell|know)|cannot (tell|know)|funder|guess.{0,20}wrong|wrong guess|no way to (tell|know)"
+   ],
+   "reject": []
+  }
+ ]
+}

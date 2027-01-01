@@ -1,0 +1,23 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "code-block",
+  "type": "registry:ui",
+  "title": "Code Block",
+  "description": "Code snippet with colours and a copy button, and InlineCode for a value inside a sentence.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn",
+    "@dranz/copy-button",
+    "@dranz/highlighter",
+    "@dranz/text"
+  ],
+  "files": [
+    {
+      "path": "src/components/CodeBlock.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/code-block.tsx",
+      "content": "\"use client\";\n\nimport { useMemo, type ComponentProps } from \"react\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { highlighter } from \"@/lib/dranz/highlighter\";\nimport { CopyButton } from \"@/components/ui/dranz/copy-button\";\nimport { Truncate } from \"@/components/ui/dranz/text\";\n\n/** A command, flag or value inside a sentence. */\nexport function InlineCode({ className, ...rest }: ComponentProps<\"code\">) {\n  return (\n    <code\n      data-slot=\"inline-code\"\n      className={cn(\"rounded-sm bg-muted px-1 py-0.5 font-mono text-xs tracking-normal text-foreground wrap-anywhere\", className)} // mono-ok: inline code\n      {...rest}\n    />\n  );\n}\n\nexport interface CodeBlockProps extends Omit<ComponentProps<\"div\">, \"children\"> {\n  code: string;\n  /** A language name or file ending, such as \"ts\" or \"bash\". Unknown ones show without colour. */\n  language?: string | null;\n  /** Replaces the language in the bar, for example with a file name. */\n  title?: string;\n  /** Break long lines instead of scrolling sideways. */\n  wrap?: boolean;\n  /** Leave out the bar and its copy button. */\n  bare?: boolean;\n}\n\n/** Code with a bar that names it and copies all of it. */\nexport function CodeBlock({ code, language, title, wrap = false, bare = false, className, ...rest }: CodeBlockProps) {\n  const colours = highlighter.use(Boolean(language));\n  const coloured = useMemo(() => colours?.highlightCode(code, language) ?? code, [colours, code, language]);\n  return (\n    <div data-slot=\"code-block\" className={cn(\"flex w-full min-w-0 flex-col overflow-clip rounded-md bg-secondary text-foreground\", className)} {...rest}>\n      {bare ? null : (\n        <div className=\"flex h-8 shrink-0 items-center justify-between gap-3 border-b border-border pl-3 text-xs text-muted-foreground\">\n          <Truncate>{title ?? language ?? \"Text\"}</Truncate>\n          <CopyButton value={code} className=\"text-xs font-normal focus-visible:-outline-offset-2\" />\n        </div>\n      )}\n      {/* Focusable, because a block that scrolls must scroll from the keyboard too. */}\n      <pre\n        tabIndex={0}\n        role=\"group\"\n        aria-label={title ?? \"Code\"}\n        className={cn(\n          \"m-0 min-h-0 overflow-auto p-3 font-mono text-xs leading-5 tracking-normal focus-visible:-outline-offset-2\", // mono-ok: code block\n          wrap && \"whitespace-pre-wrap wrap-anywhere\",\n        )}\n      >\n        <code className=\"text-xs font-[inherit]\">{coloured}</code>\n      </pre>\n    </div>\n  );\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "pixel-canvas",
+  "type": "registry:lib",
+  "title": "Pixel Canvas",
+  "description": "4px pixel-grid canvas setup that reads active CSS theme colors at device pixel ratio.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/pixel-canvas.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/pixel-canvas.ts",
+      "content": "/** Drawings made of small squares sit on one 4px grid of 3px cells. */\nexport const PITCH = 4;\nexport const CELL = 3;\n\n/** Clears a canvas at the size of its box and reads the colours the theme gives it there. */\nexport function openCanvas(wrap: HTMLElement, canvas: HTMLCanvasElement) {\n  const w = wrap.clientWidth;\n  const h = wrap.clientHeight;\n  const ctx = canvas.getContext(\"2d\");\n  if (!w || !h || !ctx) return null;\n  const dpr = Math.min(window.devicePixelRatio || 1, 2);\n  const pw = Math.round(w * dpr);\n  const ph = Math.round(h * dpr);\n  if (canvas.width !== pw || canvas.height !== ph) {\n    canvas.width = pw;\n    canvas.height = ph;\n  }\n  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);\n  ctx.clearRect(0, 0, w, h);\n  const css = getComputedStyle(wrap);\n  const color = (name: string) => css.getPropertyValue(name).trim();\n  return { ctx, w, h, ink: color(\"--foreground\"), ok: color(\"--ok\"), wait: color(\"--wait\"), stop: color(\"--stop\") };\n}\n"
+    }
+  ]
+}

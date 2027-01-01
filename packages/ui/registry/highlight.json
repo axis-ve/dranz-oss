@@ -1,0 +1,50 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "highlight",
+  "type": "registry:lib",
+  "title": "Highlight",
+  "description": "Lowlight and highlight.js language bundle turning code into highlighted JSX.",
+  "dependencies": [
+    "hast-util-to-jsx-runtime@^2.3.7",
+    "highlight.js@~11.13.0",
+    "lowlight@^3.3.0"
+  ],
+  "registryDependencies": [
+    "@dranz/theme"
+  ],
+  "files": [
+    {
+      "path": "src/lib/highlight.tsx",
+      "type": "registry:lib",
+      "target": "@lib/dranz/highlight.tsx",
+      "content": "import { Fragment, jsx, jsxs } from \"react/jsx-runtime\";\nimport type { ReactNode } from \"react\";\nimport { toJsxRuntime } from \"hast-util-to-jsx-runtime\";\nimport { createLowlight } from \"lowlight\";\nimport bash from \"highlight.js/lib/languages/bash\";\nimport css from \"highlight.js/lib/languages/css\";\nimport diff from \"highlight.js/lib/languages/diff\";\nimport go from \"highlight.js/lib/languages/go\";\nimport ini from \"highlight.js/lib/languages/ini\";\nimport javascript from \"highlight.js/lib/languages/javascript\";\nimport json from \"highlight.js/lib/languages/json\";\nimport markdown from \"highlight.js/lib/languages/markdown\";\nimport python from \"highlight.js/lib/languages/python\";\nimport rust from \"highlight.js/lib/languages/rust\";\nimport sql from \"highlight.js/lib/languages/sql\";\nimport typescript from \"highlight.js/lib/languages/typescript\";\nimport xml from \"highlight.js/lib/languages/xml\";\nimport yaml from \"highlight.js/lib/languages/yaml\";\n\nconst lowlight = createLowlight({ bash, css, diff, go, ini, javascript, json, markdown, python, rust, sql, typescript, xml, yaml });\n// Every grammar brings its own short names (ts, py, yml). These are the few it leaves out.\nlowlight.registerAlias({ bash: [\"shell\"], css: [\"scss\"], ini: [\"env\", \"conf\", \"cfg\"], json: [\"jsonc\"], markdown: [\"mdx\"], xml: [\"htm\"] });\n\ntype Tree = ReturnType<typeof lowlight.highlight>;\ntype Nodes = Tree[\"children\"];\n\n/** The language of a file by its name, or null when the kit has no grammar for it. */\nexport function languageOf(path: string): string | null {\n  const name = path.trim().toLowerCase().split(\"/\").pop() ?? \"\";\n  const ext = name.startsWith(\".env\") ? \"env\" : name.slice(name.lastIndexOf(\".\") + 1);\n  return name.includes(\".\") && lowlight.registered(ext) ? ext : null;\n}\n\nconst render = (children: Nodes): ReactNode => toJsxRuntime({ type: \"root\", children } satisfies Tree, { Fragment, jsx, jsxs });\n\n/** Cuts the tree at every line break, so a comment or string that runs over several lines keeps its colour on each. */\nfunction splitLines(nodes: Nodes): Nodes[] {\n  const lines: Nodes[] = [[]];\n  for (const node of nodes) {\n    const parts: Nodes[] =\n      node.type === \"text\"\n        ? node.value.split(\"\\n\").map((value) => (value ? [{ type: \"text\", value }] : []))\n        : node.type === \"element\"\n          ? splitLines(node.children as Nodes).map((children) => (children.length > 0 ? [{ ...node, children } as Nodes[number]] : []))\n          : [[]];\n    parts.forEach((part, i) => {\n      if (i > 0) lines.push([]);\n      lines.at(-1)!.push(...part);\n    });\n  }\n  return lines;\n}\n\n/** Coloured code as React nodes. Code in a language without a grammar comes back as it is. */\nexport function highlightCode(code: string, language?: string | null): ReactNode {\n  return language && lowlight.registered(language) ? render(lowlight.highlight(language, code).children) : code;\n}\n\n/** The same, one entry per line. */\nexport function highlightLines(lines: string[], language?: string | null): ReactNode[] {\n  if (!language || !lowlight.registered(language) || lines.length === 0) return lines;\n  return splitLines(lowlight.highlight(language, lines.join(\"\\n\")).children).map(render);\n}\n"
+    }
+  ],
+  "css": {
+    "@layer dranz-highlight": {
+      "@layer components": {
+        ".hljs-keyword, .hljs-selector-tag, .hljs-literal": {
+          "color": "var(--syn-key)"
+        },
+        ".hljs-string, .hljs-attr, .hljs-template-variable": {
+          "color": "var(--syn-str)"
+        },
+        ".hljs-number, .hljs-symbol": {
+          "color": "var(--syn-num)"
+        },
+        ".hljs-title, .hljs-function .hljs-title": {
+          "color": "var(--syn-fn)"
+        },
+        ".hljs-type, .hljs-built_in, .hljs-class .hljs-title": {
+          "color": "var(--syn-type)"
+        },
+        ".hljs-meta, .hljs-variable, .hljs-params": {
+          "color": "var(--syn-meta)"
+        },
+        ".hljs-comment, .hljs-quote": {
+          "color": "var(--syn-comment)"
+        }
+      }
+    }
+  }
+}

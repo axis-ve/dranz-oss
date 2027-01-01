@@ -1,0 +1,27 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "activity-trace",
+  "type": "registry:ui",
+  "title": "Activity Trace",
+  "description": "Activity chart: what an agent did over time, printed in small squares in its own colour.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn",
+    "@dranz/lamps",
+    "@dranz/pace",
+    "@dranz/pixel-canvas",
+    "@dranz/protocol-types",
+    "@dranz/provider-hues",
+    "@dranz/use-both-refs",
+    "@dranz/use-pixel-canvas"
+  ],
+  "files": [
+    {
+      "path": "src/components/ActivityTrace.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/activity-trace.tsx",
+      "content": "\"use client\";\n\nimport { useCallback, useRef, type ComponentProps } from \"react\";\nimport type { ProviderId } from \"@/lib/dranz/protocol-types\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { lampGrain } from \"@/lib/dranz/lamps\";\nimport { paceBetween } from \"@/lib/dranz/pace\";\nimport { CELL, PITCH } from \"@/lib/dranz/pixel-canvas\";\nimport { providerHues } from \"@/lib/dranz/provider-hues\";\nimport { useBothRefs } from \"@/lib/dranz/use-both-refs\";\nimport { usePixelCanvas, type PixelView } from \"@/lib/dranz/use-pixel-canvas\";\n\nexport interface ActivityTraceProps extends Omit<ComponentProps<\"div\">, \"children\"> {\n  /** About how many tokens the agent sent in each stretch of time. */\n  activity: readonly number[];\n  /** How long one stretch lasts, in ms. */\n  activityMs: number;\n  /** Colours the trace. Without one it takes the colour of the text. */\n  provider?: ProviderId;\n  /** When the agent started, in ms from the left edge. Give several traces one `span` and they share a clock. */\n  offsetMs?: number;\n  /** How long the agent has worked, or did. */\n  durationMs?: number;\n  /** How much time the full width stands for. */\n  spanMs?: number;\n  /** Marks the newest end: `live` for one that works, `wait` for one that waits for a person, `stop` for one that failed. */\n  end?: \"live\" | \"wait\" | \"stop\";\n}\n\nconst ROWS = 6;\n\n/** What an agent did over time, printed in small squares: tall where it wrote a lot, a thin line where it was quiet. */\nexport function ActivityTrace({\n  activity,\n  activityMs,\n  provider,\n  offsetMs = 0,\n  durationMs = activity.length * activityMs,\n  spanMs = offsetMs + durationMs,\n  end,\n  className,\n  ref,\n  ...rest\n}: ActivityTraceProps) {\n  const boxRef = useRef<HTMLDivElement | null>(null);\n  const canvasRef = useRef<HTMLCanvasElement | null>(null);\n\n  const draw = useCallback(\n    ({ ctx, w, h, ink, wait, stop }: PixelView) => {\n      const hues = providerHues(provider);\n      const columns = Math.floor((w + PITCH - CELL) / PITCH);\n      const columnMs = Math.max(1, spanMs) / columns;\n      const floor = h - CELL;\n      const first = Math.floor(offsetMs / columnMs);\n      const last = Math.min(columns - 1, Math.floor((offsetMs + durationMs) / columnMs));\n      const dot = (x: number, y: number, color: string, alpha: number) => {\n        ctx.fillStyle = color;\n        ctx.globalAlpha = alpha;\n        ctx.fillRect(x * PITCH, floor - y * PITCH, CELL, CELL);\n      };\n      for (let x = 0; x < columns; x++) {\n        if (durationMs <= 0 || x < first || x > last) {\n          if (x % 2 === 0) dot(x, 0, ink, 0.16);\n          continue;\n        }\n        const height = paceBetween(activity, activityMs, x * columnMs - offsetMs, (x + 1) * columnMs - offsetMs) * ROWS;\n        const color = hues.length ? hues[Math.floor(x / 3) % hues.length]! : ink;\n        dot(x, 0, color, height > 0.3 ? 1 : 0.55);\n        for (let y = 1; y < ROWS; y++) if (height - y > lampGrain(x, y)) dot(x, y, color, 1);\n      }\n      if (end && durationMs > 0) {\n        const color = end === \"wait\" ? wait : end === \"stop\" ? stop : hues[0] ?? ink;\n        for (let y = 0; y < ROWS; y++) dot(last, y, color, 1);\n      }\n    },\n    [activity, activityMs, provider, offsetMs, durationMs, spanMs, end],\n  );\n  usePixelCanvas(boxRef, canvasRef, draw);\n\n  return (\n    <div ref={useBothRefs(boxRef, ref)} data-slot=\"activity-trace\" aria-hidden className={cn(\"relative h-6 w-full min-w-0\", className)} {...rest}>\n      <canvas ref={canvasRef} className=\"absolute inset-0 size-full\" />\n    </div>\n  );\n}\n"
+    }
+  ]
+}

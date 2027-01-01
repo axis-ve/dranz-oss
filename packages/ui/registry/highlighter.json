@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "highlighter",
+  "type": "registry:lib",
+  "title": "Highlighter",
+  "description": "Lazy loader for syntax highlighting so grammars load only when code appears.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/highlight",
+    "@dranz/later"
+  ],
+  "files": [
+    {
+      "path": "src/lib/highlighter.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/highlighter.ts",
+      "content": "import { later } from \"@/lib/dranz/later\";\n\n/** Colours for code. The grammars come with the first code on the page; until then it stands without colour. */\nexport const highlighter = later(() => import(\"@/lib/dranz/highlight\"));\n"
+    }
+  ]
+}

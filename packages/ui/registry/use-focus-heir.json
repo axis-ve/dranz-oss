@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "use-focus-heir",
+  "type": "registry:lib",
+  "title": "Use Focus Heir",
+  "description": "Ref hook that moves focus to a fallback element when a focused control unmounts.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/use-focus-heir.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/use-focus-heir.ts",
+      "content": "\"use client\";\n\nimport { useCallback, useRef, type RefCallback } from \"react\";\n\n/**\n * For a piece of a part that comes and goes: put the result on it as its `ref`. When it leaves while it has the focus,\n * the focus goes to what `heir` gives. Without that it falls to the page, and a keyboard starts again at the top.\n */\nexport function useFocusHeir(heir: () => HTMLElement | null | undefined): RefCallback<HTMLElement> {\n  const next = useRef(heir);\n  next.current = heir;\n  return useCallback((piece: HTMLElement) => {\n    return () => {\n      if (!piece.contains(document.activeElement)) return;\n      // What takes its place is not on the page yet.\n      queueMicrotask(() => {\n        if (!piece.isConnected) next.current()?.focus();\n      });\n    };\n  }, []);\n}\n"
+    }
+  ]
+}

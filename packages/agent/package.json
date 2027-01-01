@@ -1,0 +1,80 @@
+{
+  "name": "@dranz-oss/agent",
+  "version": "0.2.0",
+  "private": true,
+  "description": "The part between an agent and its screen: a small server with streaming, approvals and handoff, and React hooks that feed @dranz-oss/ui.",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/axis-ve/dranz-oss.git",
+    "directory": "packages/agent"
+  },
+  "homepage": "https://github.com/axis-ve/dranz-oss#readme",
+  "bugs": {
+    "url": "https://github.com/axis-ve/dranz-oss/issues"
+  },
+  "keywords": [
+    "ai",
+    "agent",
+    "claude-code",
+    "codex",
+    "ollama",
+    "react",
+    "hono",
+    "dranz-oss"
+  ],
+  "exports": {
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "import": "./dist/server/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tests"
+  },
+  "peerDependencies": {
+    "react": ">=19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@dranz-oss/handoff": "workspace:*",
+    "@dranz-oss/mcp": "workspace:*",
+    "@dranz-oss/protocol": "workspace:*",
+    "@dranz-oss/providers": "workspace:*",
+    "@hono/node-server": "^2.1.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "eventsource": "5.1.9",
+    "hono": "^5.0.7",
+    "p-limit": "^7.3.3",
+    "papaparse": "^5.7.2",
+    "write-file-atomic": "^6.0.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@dranz-oss/ui": "workspace:*",
+    "@types/papaparse": "^5.5.3",
+    "@types/write-file-atomic": "^4.0.3"
+  }
+}

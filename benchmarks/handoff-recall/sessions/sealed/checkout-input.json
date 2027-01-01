@@ -1,0 +1,347 @@
+{
+ "id": "checkout-input",
+ "project": "A pottery studio's online shop in Vue 3, where the checkout form loses what customers type",
+ "turns": [
+  {
+   "role": "user",
+   "content": "people are losing what they typed in checkout. got 3 emails this week. vue 3 app, the form is in src/checkout. can you dig in\none thing up front: the text on the page is frozen, the translators already have it. don't change any wording users see"
+  },
+  {
+   "role": "assistant",
+   "content": "Understood: no edits to user-facing strings. If a fix seems to need new or different wording, I'll stop and ask you, and nothing in `src/locales/` gets touched by me.\n\nLet me get oriented in `src/checkout`.\n\n```\n$ ls src/checkout src/composables src/stores\nsrc/checkout:\nCheckoutPage.vue  CheckoutForm.vue  AddressFields.vue  ShippingOptions.vue  GiftOptions.vue  PaymentStep.vue  PhoneInput.vue\nsrc/composables:\nuseAddressLookup.ts  useShippingQuote.ts  useLocale.ts\nsrc/stores:\ncart.ts  user.ts\n```\n\n`CheckoutPage.vue` renders `CheckoutForm`, which owns a `reactive()` object called `form` holding everything: contact, address, shipping choice, gift note, gift card code. `AddressFields` and `GiftOptions` edit slices of it through `v-model`. The card details are not in our DOM at all: `PaymentStep` embeds the payment provider's iframe.\n\nNothing persists `form`. So anything that destroys `CheckoutForm` loses every field. That gives two families of causes:\n\n1. the component is unmounted or remounted while the person is still on the page,\n2. the page itself reloads or is navigated away from, for instance a back button, a mobile browser discarding a background tab, or a session redirect.\n\nReports from three people could be either. What did they say they were doing when it happened? And were they on phones?\n\nHow the pieces talk to each other, from reading them once:\n\n- `CheckoutPage.vue` loads the cart and the signed-in user, then renders the form and the price summary side by side.\n- `CheckoutForm.vue` holds `form`, runs validation on submit and calls `POST /orders`.\n- `useShippingQuote.ts` watches the postcode and writes the shipping price into the `cart` store.\n- `useAddressLookup.ts` fetches suggestions and copies the chosen one into the address.\n- `useLocale.ts` is the language switcher, English and Welsh.\n\nThere is no error reporting in the app that I can see, so the three emails are all the evidence we have.\n\n`CheckoutForm.vue` is the big one at about 320 lines, most of it validation rules declared inline. That's worth knowing because a lot of the behaviour we care about (what gets reset, when errors show, what happens on submit) is all in that one file. I'm not proposing to reorganise it; a bug hunt is a bad moment for that, and it would bury the actual fix in a large diff.\n\nI'll start by reading and reproducing, and I'll tell you what I find before changing any code."
+  },
+  {
+   "role": "user",
+   "content": "one said \"i was typing my address and it all went blank\". another switched to their banking app and came back. third no idea"
+  },
+  {
+   "role": "assistant",
+   "content": "Those are two different problems, and I'd treat them separately.\n\n\"Typing my address and it all went blank\" happens with the person looking at the page. That points to family 1, a remount, and it should be reproducible.\n\n\"Switched to the banking app and came back\" is almost certainly the mobile browser throwing the tab away to free memory and reloading it. That is not a bug we can prevent. The only remedy is keeping a draft somewhere that survives a reload.\n\nI'll start with the first because it is a real defect. I ran the unit tests (`npx vitest run`, 38 passing) and then opened the page against your mock API. I see you already have the dev server up on 5173, so I used that one.\n\nTyping slowly, I could not reproduce it at first. I'm going to add a `console.log` in `onMounted` and `onUnmounted` of `CheckoutForm` so we can see whether it ever gets recreated, then take them out again.\n\nIt also helps to be clear about what would count as fixed. For the remount: nothing the app does on its own should ever clear a field. For the reload: after coming back, a person should find their details where they left them, within reason, on the same tab. I'd check the first with tests and the second by hand in a browser, since jsdom can't imitate a phone discarding a tab.\n\nOther things that could blank a page, which I'll keep in mind but consider less likely: a session expiry that redirects to login and back (guests have no session, so probably not for them), a service worker that reloads on a new deploy (I don't see one registered), and an uncaught error during render that leaves a blank component. The last would show in the console, and I'll keep it open while testing.\n\nWhile you're collecting details, if any of them can say which phone and browser they used, that would help. It isn't needed to get started."
+  },
+  {
+   "role": "user",
+   "content": "yeah my server, pls dont restart it, i have a weird env set up in that shell"
+  },
+  {
+   "role": "assistant",
+   "content": "I won't restart it or touch that shell. Vite picks up file changes by itself, so I have no reason to. If I ever need a config change that requires a restart, I'll ask you to do it.\n\nThe log paid off. This is from the browser console while I filled the form:\n\n```\nCheckoutForm mounted   (page load)\n... typed name, email, street ...\n[quote] requesting for postcode BS3\nCheckoutForm unmounted\nCheckoutForm mounted\n```\n\nThe form is destroyed and recreated a moment after the postcode is entered. The cause is in `CheckoutPage.vue`:\n\n```vue\n<CheckoutForm :key=\"locale + cart.total\" @submit=\"onSubmit\" />\n```\n\n`cart.total` includes shipping. When `useShippingQuote` gets a price back for the postcode, the total changes, the key changes, and Vue throws away the old component and mounts a fresh one with an empty `form`. It also happens if someone switches language halfway.\n\nI could not reproduce it at first because my test postcode had free shipping, so the total never changed.\n\n`git log -S'cart.total'` shows the key was added in March in a commit titled \"fix: price summary not updating\". The summary had been reading a non-reactive copy of the total. The key forced a re-render, which hid that. The copy was since replaced by a `computed`, so the key no longer does anything useful.\n\nI'd remove the whole `:key`. Locale changes don't need it either, since all strings go through `t()` which is reactive.\n\nTo check that nothing else triggers it, I tried every control with the logs in: shipping option radio buttons (remounts, when the option changes the price), gift wrap checkbox (remounts, since wrap costs £3), gift card code (remounts when it applies a discount), newsletter box (does not). So it isn't only the address. Anyone choosing gift wrap after filling the form loses everything too. That makes this the most important of the problems here, whatever else we find.\n\nIn the form history there is nothing else that looks suspicious: the other recent commits in `src/checkout` are styling, a new shipping option for collection from the studio, and the Welsh translation wiring. The `:key` line is the only one that forces components to be rebuilt anywhere under `CheckoutPage`; I searched for `:key` across the folder and the rest are ordinary `v-for` keys on list items, which are correct.\n\nAbout severity: the order itself is never wrong. Validation would stop an emptied form from being submitted, so nobody has received a parcel with blank details. The damage is frustration and, presumably, some people giving up. If you have analytics on checkout abandonment, the date of that March commit is where I'd look for a step up.\n\nThe logs are still in my working copy; I'll take them out as part of the fix so they don't end up in a commit."
+  },
+  {
+   "role": "user",
+   "content": "wow. ok remove it"
+  },
+  {
+   "role": "assistant",
+   "content": "Removed the `:key` from `CheckoutPage.vue`. I checked the two things it might have been propping up:\n\n- the price summary updates when the shipping quote arrives (it reads `cart.total` through a `computed`),\n- switching from English to Welsh mid-form changes every label and keeps what's typed.\n\nOne thing didn't update on locale switch: the delivery estimate (\"3 to 5 working days\") is formatted once in `ShippingOptions.vue` inside `onMounted`. I moved it into a `computed`. Same string keys, no wording change.\n\nI also removed my two console logs, and added a test in `CheckoutForm.spec.ts`: mount the page, type into the street field, change the cart total, assert the field still has its value. It fails with the `:key` put back and passes without it.\n\n```\n$ npx vitest run\n Test Files  7 passed (7)\n      Tests  39 passed (39)\n```\n\nDo you want this committed on its own? It's a clean, small fix that you could ship today without waiting for the draft-saving work.\n\nI repeated the four controls from before with temporary logs in and got a single \"mounted\" at page load and nothing after it: shipping option, gift wrap, gift card and language switch all leave the component in place, and the summary shows the right total each time, including the £3 wrap and the gift card discount.\n\nThe test is deliberately about behaviour and not about the attribute. It doesn't look for `:key` in the template; it changes the total and checks the field. If someone later introduces the same problem in a different way, say a `v-if` that briefly hides the form while a quote is loading, the test still catches it.\n\nNo dependency or configuration changed for this, so your running server picked it up by itself."
+  },
+  {
+   "role": "user",
+   "content": "yes own commit. i like one fix per commit anyway, easier to revert when i mess up"
+  },
+  {
+   "role": "assistant",
+   "content": "Committed: `4e1d7aa checkout: stop remounting the form when the total changes`. It contains the `:key` removal, the delivery estimate `computed` and the test. I'll keep one fix per commit from here on.\n\nWhile testing I noticed something else in the address block, which may be a second source of \"my address disappeared\". After choosing a suggestion from the postcode lookup, the second address line is empty even if I had typed a flat number there first.\n\nI want to trace it before saying more. It could be the lookup overwriting the field, or `AddressFields` re-emitting a partial object up to the parent. The second would be worse, because it could affect other fields too.\n\nThe commit message says what the key was for originally and why it isn't needed now, so nobody \"restores\" it the next time a price looks stale. If a price ever does look stale again, the thing to check is whether it is read from the store or from a copy."
+  },
+  {
+   "role": "user",
+   "content": "go for it"
+  },
+  {
+   "role": "assistant",
+   "content": "It's the lookup. `AddressFields` is innocent: it patches single keys and never replaces the object.\n\nIn `composables/useAddressLookup.ts`, `applySuggestion` does this:\n\n```ts\nfunction applySuggestion(target: Address, s: Suggestion) {\n  Object.assign(target, {\n    line1: s.line1,\n    line2: s.line2 ?? '',\n    city: s.town,\n    county: s.county ?? '',\n    postcode: s.postcode,\n  })\n}\n```\n\nThe lookup service almost never returns `line2` or `county`, so whatever the person had typed in those two fields gets replaced by an empty string. Someone who types \"Flat 4\" and then picks their street from the dropdown loses the flat number, and may not notice until the parcel goes to the wrong door.\n\nThe fix is to write only the values the suggestion actually has:\n\n```ts\nif (s.line2) target.line2 = s.line2\nif (s.county) target.county = s.county\n```\n\nThere is one catch. If someone picks address A, which has a county, then picks address B without one, the old county would stay. To handle that I'd remember which fields were filled by the last suggestion, and clear only those, as long as the person hasn't edited them since. It's about ten lines.\n\nTo show it isn't hypothetical, this is a real response from your mock for a suggestion, trimmed:\n\n```json\n{ \"line1\": \"14 Harbour Row\", \"town\": \"Bristol\", \"postcode\": \"BS3 4TQ\" }\n```\n\nNo `line2` key and no `county` key at all, so both fall through to `''`. The `??` was presumably written to satisfy the type of `Address`, where both are non-optional strings.\n\n`applySuggestion` is used in one place only, the checkout address block, so changing it can't surprise another screen. The delivery and billing addresses are the same object here; you don't offer a separate billing address, which the payment provider collects in its own frame.\n\nI haven't changed anything here yet. I wanted to show you the trade-off first, since \"never overwrite\" and \"always overwrite\" are both one-liners and both wrong in some case.\n\nLine one, town and postcode are fine today, because the service always returns them."
+  },
+  {
+   "role": "user",
+   "content": "do the version with the remembering"
+  },
+  {
+   "role": "assistant",
+   "content": "Done in `useAddressLookup.ts`. The composable now keeps `lastFilled: Partial<Address>`, the values it wrote last time. On a new suggestion:\n\n```ts\nfor (const field of ['line2', 'county'] as const) {\n  const incoming = s[field]\n  if (incoming) {\n    target[field] = incoming\n  } else if (lastFilled[field] !== undefined && target[field] === lastFilled[field]) {\n    target[field] = ''\n  }\n}\n```\n\nSo a typed flat number survives, and a stale county from a previous pick is cleared, unless the person changed it by hand.\n\n`line1`, `city` and `postcode` are always taken from the suggestion, since picking an address is an explicit request to set them.\n\nTests added in `useAddressLookup.spec.ts`, written as sentences since that's how the others in the file read: \"keeps a flat number typed before picking a suggestion\", \"clears a county left over from the previous pick\", \"keeps a county the customer corrected by hand\". 42 passing.\n\nCommitted as `8b0c3f2 checkout: don't wipe line 2 and county when picking an address`.\n\nI tried it by hand as well: typed \"Flat 4\", picked \"14 Harbour Row\", flat number stayed. Picked a rural address from the mock that does have a county, then picked the Harbour Row one again: county cleared. Picked the rural one, changed the county by hand, picked Harbour Row: my edit stayed.\n\n`lastFilled` lives in the composable instance, so it is forgotten on reload. After a restored draft, the first new pick will therefore not clear an old county. That's the conservative direction, keeping text rather than removing it, and I think it's right.\n\nI named the tests so that the failure output reads as a description of what broke. For instance, reverting the change prints `✗ keeps a flat number typed before picking a suggestion`, which is about as clear as a bug report.\n\nI didn't change the dropdown itself, its keyboard handling or the request it makes. The only behaviour that differs is what happens to the fields after a choice."
+  },
+  {
+   "role": "user",
+   "content": "nice. now the banking app one"
+  },
+  {
+   "role": "assistant",
+   "content": "For that we need a draft that survives a reload. The decisions are where to put it and what goes in it.\n\nWhere:\n\n- **A. A Pinia store persisted to browser storage.** You already use Pinia for `cart` and `user`. A `checkoutDraft` store holds the fields; a small subscribe writes it to storage and restores it at start. No new dependency needed, it's about forty lines.\n- **B. `<KeepAlive>` around the form.** This only helps with in-app navigation (going to the product page and back). It does nothing for a reload, so it would not fix the banking app case.\n- **C. Server-side draft.** Survives everything, including switching devices, but needs an endpoint and a way to identify guests. A lot of work for this.\n\nI recommend A.\n\nFor storage I'd use `localStorage`, so the draft is still there if the person closes the tab by accident and comes back.\n\nOne thing to know about any of these: what we store is personal data (name, email, address). It stays in the customer's own browser, not on our side, and it should be removed as soon as it has served its purpose, which is when the order goes through. I'd also check your privacy page says something about browser storage, but that is wording, so it's for you and the translators, not me.\n\nOn effort: A is an afternoon including tests. C is several days, and most of them would be on questions that have nothing to do with the bug, like how long to keep abandoned drafts on a server and how to delete them on request.\n\nWhichever storage it is, the draft is per device and per browser. It won't follow someone from their phone to their laptop, and I don't think anyone would expect it to for a guest checkout.\n\nI'd also keep the draft logic out of `CheckoutForm` as far as possible: the component asks the store to restore and to save, and knows nothing about keys or storage. That makes it testable without mounting anything, and it keeps the big file from getting bigger.\n\nWhich do you want to go with?"
+  },
+  {
+   "role": "user",
+   "content": "A"
+  },
+  {
+   "role": "assistant",
+   "content": "I'll build A.\n\nBefore writing it, the list of fields. Here is what `form` holds and what I propose:\n\n| field | save? |\n|---|---|\n| name, email, phone | yes |\n| address (all lines) | yes |\n| chosen shipping option | yes |\n| gift note and \"is a gift\" | yes |\n| gift card code | **no** |\n| marketing consent checkbox | **no** |\n| terms accepted checkbox | **no** |\n\nThe gift card code is effectively money: anyone who has it can spend it, so it should not sit in browser storage. The two checkboxes should be ticked by the person each time, so that we never record consent they didn't actively give in that visit.\n\nThe payment iframe is not something we could save even if we wanted to.\n\nIf you're happy with that list, I'll go ahead.\n\nI'm also going to give the storage key a version suffix, so that if the shape of the form changes later, an old draft can be recognised and thrown away instead of being poured into fields that no longer mean the same thing."
+  },
+  {
+   "role": "user",
+   "content": "yep"
+  },
+  {
+   "role": "assistant",
+   "content": "Written. New file `stores/checkoutDraft.ts`:\n\n```ts\nconst KEY = 'kiln.checkoutDraft.v1'\nconst SAVED = ['name','email','phone','address','shippingId','isGift','giftNote'] as const\n```\n\nThe store exposes `hydrate(form)`, `save(form)` and `clear()`. `CheckoutForm` calls `hydrate` in setup and watches `form` deeply, calling `save` through a debounce of 500 ms. The draft is written with a timestamp.\n\n`clear()` is called when the order is confirmed (in `onSubmit`, after the API returns success, not before), and on logout in `stores/user.ts`.\n\nI save by **allow-list**, not by excluding fields. If someone adds a new field to the form next month, it is not persisted until they decide it should be.\n\nOne case needed care: a logged-in customer has their profile address prefilled. The order now is profile first, then the draft on top, because the draft is newer information than the profile.\n\nTests in `checkoutDraft.spec.ts`: round trip, the three excluded fields never appear in storage (I assert on the raw string), clear on success, not cleared on a failed submit. 47 passing.\n\nA question before I commit: when a draft is restored, should the person see something like a \"We've restored your details\" note with a \"start over\" link, or should the fields just be filled, silently?\n\nThe restore is defensive. If the stored JSON doesn't parse, or has a version or shape I don't expect, the store removes it and carries on with an empty form, so a corrupted entry can never stop someone checking out. Writes are wrapped in `try`, because Safari in private mode and some locked-down browsers throw on `setItem`; in that case the draft simply does nothing and checkout works as it did before.\n\n`hydrate` only fills keys on the allow-list, even if the stored object has more in it.\n\nOn the logout hook: `stores/user.ts` already has a `logout` action that empties the cart, so `clear()` sits next to that and follows the same idea, which is that nothing personal outlives the session of the person it belongs to.\n\nYou can watch it in DevTools under Application, then Storage: one entry, a small JSON object, updating as you type. It's readable on purpose. Encrypting it in the browser would only hide it from a casual glance, because the key would have to live in the same page."
+  },
+  {
+   "role": "user",
+   "content": "silently"
+  },
+  {
+   "role": "assistant",
+   "content": "Silent restore it is: the fields are simply filled in when the page loads. That also avoids needing any new strings.\n\nCommitted as `c2a9e54 checkout: keep a draft of the form across reloads`.\n\nI tested the reload case by filling the form, then using the browser's \"discard tab\" feature in `chrome://discards`, which does what a phone does under memory pressure. On return everything except the gift card and the two checkboxes was there.\n\nShipping options are re-fetched after a restore, since prices may have changed. If the saved `shippingId` is no longer offered, I fall back to the cheapest one, which is what a fresh form does.\n\nI also checked the order of things on a slow connection, because a silent restore that arrives late could overwrite what the person has started typing. It can't: the draft is read synchronously during setup, before the form is first painted. The profile prefill for logged-in users is asynchronous, though, so I made it fill only fields that are still empty, which means it can never write over the draft or over fresh typing.\n\nFor the record, what I ran before committing: `npx vitest run` (47 passing), and a manual pass of four cases: guest reload, logged-in reload, reload after a completed order (form empty, storage empty), and reload after a declined payment (draft still there, so the person can retry without retyping). The declined-payment case uses the provider's test mode in your mock, which returns a decline for a particular test number that is already in the fixtures.\n\nIf you change your mind later, adding a notice is a small change in `CheckoutForm.vue`; the only real cost would be new strings for the translators, which is the thing you're avoiding right now."
+  },
+  {
+   "role": "user",
+   "content": "oh wait. we do the saturday market with a tablet on the stall, people check out on it one after another. would the next person see the previous persons address??"
+  },
+  {
+   "role": "assistant",
+   "content": "Yes, as it stands they would. If someone abandons checkout on the stall tablet, the next person who opens checkout gets their name, email, phone and address filled in. `clear()` only runs on a completed order or a logout, and guests do neither when they walk away.\n\nThat's a privacy problem I should have raised when I suggested `localStorage`. Options:\n\n1. **`sessionStorage`** instead. It survives reload and tab discard, which covers the banking app case, but is gone when the tab is closed. On a tablet the tab often stays open between customers, so by itself this doesn't fully solve the stall.\n2. **A short expiry**, say drafts older than 30 minutes are dropped. Helps, but the next customer may well be two minutes later.\n3. **A stall mode**: a flag such as `?stall=1` on the tablet's bookmark that turns drafts off completely.\n\nI'd do 1 and 3 together. `sessionStorage` limits how long anyone's data lingers on any shared device, including a library computer we'll never know about, and the flag closes the gap on the tablet we do know about. The price of 1 is that someone who closes the tab by mistake starts over.\n\nIt's your call, though; 1 alone, or with 2, or with 3.\n\nI looked at how the tablet would reach the site: there's no separate build or configuration for it in the repo, it is the normal shop opened in its browser. So anything specific to the stall has to be switched on from the outside, by the address it opens.\n\nThe same applies, less dramatically, to any shared computer, and you have no way to know about most of those. That is the argument for changing the default and not only special-casing the tablet. Also worth saying: this version has not been deployed, so no real customer has been exposed to it. It exists only on the branch and in the browsers we've tested with.\n\nThere is a second, smaller version of the same problem that no storage choice solves: someone standing at the stall can see what the previous person left on the screen if they walked away mid-checkout without closing anything. If that matters, an idle timeout that resets the page after a couple of minutes, only in stall mode, would handle it. I'm mentioning it, not building it."
+  },
+  {
+   "role": "user",
+   "content": "1 and 3. better safe"
+  },
+  {
+   "role": "assistant",
+   "content": "Both done, in one commit since together they close the stall problem:\n\n- `checkoutDraft.ts` now uses `sessionStorage`. On first load it also removes any `kiln.checkoutDraft.v1` entry left in `localStorage`, so that nothing from the earlier version stays on a device. It was never deployed, but your own browser and the tablet if you tried it would have it.\n- Stall mode: if the URL has `?stall=1`, the store's `hydrate` and `save` do nothing, and any existing draft is removed. The flag is remembered in `sessionStorage` under `kiln.stall` so that moving between pages in the app doesn't lose it.\n\nIn stall mode the form also gets reset after a completed order, which it already did.\n\nTests: draft goes to `sessionStorage` and nothing to `localStorage`; with the flag, nothing is written at all. 50 passing.\n\nCommitted as `f6b91d0 checkout: session-only drafts, none on the market stall tablet`.\n\nOn the tablet you need to **change the bookmark** to include `?stall=1`. The code can't do that for you, and until you do, it behaves like any other visitor's browser.\n\nI checked stall mode by hand: with `?stall=1`, filled the form, reloaded, and the form came back empty with nothing under Application → Storage except `kiln.stall`. Without the flag in a fresh tab, drafts work as before.\n\nThe flag is deliberately not secret or protected. The worst someone can do by adding it to their own URL is turn off their own draft.\n\nThe bookmark should look like your shop address followed by `/checkout?stall=1`, or the home page with the same ending; the app reads the flag from whichever page is opened first in the tab. If the tablet's browser is closed and reopened from a plain link, the flag is gone, so the bookmark or home screen icon is the thing to get right.\n\nThe cleanup of the old `localStorage` entry is two lines and harmless to keep. In a few months, when no device could still have one, it can be deleted.\n\nYour own testing in an ordinary tab is unaffected: just don't add the flag, and drafts behave as they will for customers."
+  },
+  {
+   "role": "user",
+   "content": "ok will do that sat morning"
+  },
+  {
+   "role": "assistant",
+   "content": "Good. One more check worth doing on the tablet at the same time: if its browser keeps the same tab open all day, the previous customer's data can't come back through the draft once the flag is set, but the browser's own autofill suggestions could still offer it when someone taps a field. That's a tablet setting (autofill off), not something in our code.\n\nI haven't verified how your tablet is set up, so treat that as something to look at, not a finding.\n\nIs there anything else from the emails? The third person, the \"no idea\" one, might be a different thing again."
+  },
+  {
+   "role": "user",
+   "content": "does the gift note have a limit? someone could paste an essay into storage lol"
+  },
+  {
+   "role": "assistant",
+   "content": "It does. The textarea in `GiftOptions.vue` has `maxlength=\"240\"`, which matches what fits on the printed card, and the server validates the same length. So the draft stays at a few hundred bytes to a couple of kilobytes, nowhere near any storage limit, which is around 5 MB per origin.\n\nThe other fields have no `maxlength`, but a person would have to try very hard to make that matter, and if a write ever failed the `try` around it means checkout carries on normally.\n\nOne small thing I saw in passing: the character counter under the note counts emoji as two, because it uses `.length`. A card with a few hearts on it shows fewer remaining characters than the customer expects. It isn't input loss and I haven't changed it."
+  },
+  {
+   "role": "user",
+   "content": "thats fine, leave it"
+  },
+  {
+   "role": "assistant",
+   "content": "Left as is."
+  },
+  {
+   "role": "user",
+   "content": "third one forwarded more: \"i pressed enter after my phone number and it said phone is required\""
+  },
+  {
+   "role": "assistant",
+   "content": "That's very specific, and I can reproduce it straight away: type a phone number, press Enter without leaving the field, and you get \"Phone is required\" under a field that visibly contains a number.\n\nThe reason is in `PhoneInput.vue`. It wraps a masked input, and the mask component only emits `update:modelValue` **on blur**. Pressing Enter submits the form while the field still has focus, so `form.phone` is still empty when validation runs.\n\nIt also affects the draft I just added: a phone number typed and not yet blurred is not saved.\n\nWays to fix it:\n\n1. Listen for the raw `input` event inside `PhoneInput` and emit on every keystroke, formatting only on blur.\n2. Call `blur()` on the active element in the submit handler before validating. It works but it's a hack, and it moves focus somewhere unexpected.\n3. Replace the mask component with a plain `<input type=\"tel\">` and format the number once, on blur.\n\nI'd go with 3. The masking is the source of the trouble and it buys very little: the server already normalises phone numbers.\n\nThis one is not new. The mask component was added over a year ago, so people who press Enter have been hitting it for a long time; most will have clicked the button, seen the error, clicked into the field and out again, and got through without writing to you.\n\nI checked the other inputs for the same pattern. All the rest are native `<input>` or `<textarea>` elements with `v-model`, which update as you type, so Enter is safe in them. The postcode field has a `.trim` modifier, which also updates on input. The phone field is the only one that waits for blur.\n\nOption 1 keeps the dependency but means fighting it: the component re-applies its mask to whatever we emit, and the cursor tends to jump to the end while typing. I tried it for a few minutes before writing this list.\n\nSay which and I'll do it."
+  },
+  {
+   "role": "user",
+   "content": "3 is fine, the mask also annoys me with french numbers"
+  },
+  {
+   "role": "assistant",
+   "content": "Replaced. `PhoneInput.vue` is now a plain `<input type=\"tel\" autocomplete=\"tel\" inputmode=\"tel\">` bound with `v-model`, which updates on every keystroke. On blur it tidies spacing for UK numbers only and leaves anything starting with `+` exactly as typed, so French numbers are no longer mangled.\n\nThe label and the error message are the same string keys as before.\n\nThe mask package was used nowhere else, so I removed it from `package.json`. That is one dependency fewer; `package-lock.json` changed accordingly. Your dev server didn't need a restart, the import is simply gone.\n\nTest added: \"submits the phone number when Enter is pressed in the field\". 51 passing.\n\nCommitted: `17ac3f9 checkout: plain phone field so Enter doesn't lose the number`.\n\nFormatting on blur only changes spaces: `07700900123` becomes `07700 900123`, and anything that doesn't look like a UK number is left alone. I did not add validation of the number's shape, since the old mask's idea of a valid number was part of the problem and the server checks it anyway.\n\nBecause the value is now updated on every keystroke, the draft picks the number up as it is typed, so the second consequence I mentioned is fixed by the same change. I confirmed by typing half a number, reloading, and finding it there.\n\n`PhoneInput` keeps the same props and the same `v-model` contract, so none of the places that use it needed changing.\n\nI also ran `npm ls` afterwards to confirm nothing else depended on the mask package indirectly; the tree is clean.\n\nAutocomplete is set to `tel`, so browsers can still offer the person's own number."
+  },
+  {
+   "role": "user",
+   "content": "what about the back button? someone goes to look at a mug again and comes back"
+  },
+  {
+   "role": "assistant",
+   "content": "I tried it: fill the form, click a product link in the cart summary, press Back.\n\nThe fields come back, because the draft restores them. Two things don't:\n\n- the **scroll position**: you land at the top of the form,\n- the **delivery/gift sections** that were expanded are collapsed again, so a gift note looks as if it's gone although it is in the field.\n\nThe second one matters more, since it looks like data loss. `GiftOptions` keeps its open state in a local `ref(false)`. I changed it to start open when `isGift` is true or `giftNote` is non-empty:\n\n```ts\nconst open = ref(Boolean(props.form.isGift || props.form.giftNote))\n```\n\nFor scroll position, the router has a `scrollBehavior` option that returns the saved position, which is a few lines in `router/index.ts`. It affects every page of the shop, not only checkout, so I'd like your OK before touching it.\n\nThe gift section change is committed: `5de02b1 checkout: open the gift section when it has content`.\n\nFor completeness, I also tried Back from the payment step. The provider's iframe resets, which is expected and not something we control; the fields around it are restored.\n\nThe same rule for starting open now applies to the delivery instructions section, which had the identical local `ref(false)`; it was in the same file's sibling, `ShippingOptions.vue`, and is part of the same commit.\n\nThe cart itself survives Back fine, since it is held in the `cart` store for as long as the page isn't reloaded."
+  },
+  {
+   "role": "user",
+   "content": "leave the router, dont want to change the whole shop for this"
+  },
+  {
+   "role": "assistant",
+   "content": "Left as it is. `router/index.ts` is unchanged.\n\nThe draft already covers the part that was actually hurting, which is the retyping."
+  },
+  {
+   "role": "user",
+   "content": "now that shipping quote, does it fire on every keystroke? network tab looks busy"
+  },
+  {
+   "role": "assistant",
+   "content": "It does. `useShippingQuote` watches `form.address.postcode` and requests a quote on each change once it has at least five characters:\n\n```ts\nwatch(() => address.postcode, (pc) => {\n  if (pc.length >= 5) fetchQuote(pc)\n})\n```\n\nTyping a full postcode sends three or four requests. There is also an ordering problem: replies can arrive out of order, and an older, partial postcode can overwrite the price for the complete one. I saw it once with your mock API when I set it to random latency.\n\nTwo changes, both small:\n\n1. debounce the watcher, 300 ms is usual for this,\n2. keep an `AbortController` and abort the previous request before starting a new one, which removes the ordering problem entirely.\n\nPoint 2 is the real correctness fix. Point 1 only reduces traffic.\n\nThis is also a likely contributor to the remount you saw earlier feeling random: several quotes came back in quick succession, and each one that changed the total rebuilt the form. That part is already gone with the `:key` removed, but the extra requests and the wrong-price race are still there.\n\nThere is no rate limit on the quote endpoint in the mock, but real carrier APIs often have one, so fewer calls is not only cosmetic.\n\nI can do either or both."
+  },
+  {
+   "role": "user",
+   "content": "do both, make the debounce a bit longer, 600. people here type slow, i've watched them"
+  },
+  {
+   "role": "assistant",
+   "content": "Done in `useShippingQuote.ts`: debounce set to 600 ms and each new request aborts the one in flight. An aborted request is ignored silently, so no error flashes up.\n\nWith the same slow-typed postcode there is now one request in the network tab.\n\nI used `setTimeout` for the debounce rather than adding a utility library, and clear the timer and abort in `onScopeDispose`, so leaving the page doesn't leave a request hanging.\n\nThe test uses fake timers: type \"BS3 4TQ\" one character at a time, advance 600 ms, expect exactly one call with the full postcode. A second test resolves two requests in the wrong order and checks that the newer price wins. 53 passing.\n\nCommitted: `a0c7d33 checkout: one shipping quote per postcode, newest wins`.\n\nThe \"Calculating delivery…\" text now appears a little later than before, since nothing is requested during the pause. The string itself is unchanged.\n\nOne behaviour I kept: if the field is shortened below five characters, the previous price is cleared rather than left showing, so a stale delivery cost can't sit next to a half-typed postcode. And restoring a draft triggers one quote immediately, without waiting for the debounce, so the summary is right as soon as the page appears.\n\nI didn't make the delay configurable. If 600 turns out to feel sluggish, it is one constant, `QUOTE_DEBOUNCE_MS`, at the top of the file.\n\nThe abort only cancels the browser's side of the request. The server may still compute a price nobody reads, which is harmless for a quote since it changes nothing.\n\n`git diff --stat` for this commit is the composable and its spec, nothing else.\n\nI tried typing fast as well as slow, and pasting a whole postcode; each results in one request and the right price."
+  },
+  {
+   "role": "user",
+   "content": "do we need the draft watcher to be 500 then? if someone switches app fast"
+  },
+  {
+   "role": "assistant",
+   "content": "Good catch. If someone types and switches to the banking app within 500 ms, the last few characters may not be saved, and if the tab is then discarded they're lost.\n\nRather than shortening the debounce alone, I'd flush the pending save when the page is hidden:\n\n```ts\ndocument.addEventListener('visibilitychange', () => {\n  if (document.visibilityState === 'hidden') flush()\n})\n```\n\n`visibilitychange` fires reliably on phones when switching apps, unlike `beforeunload`, which mobile browsers often skip.\n\nWith the flush in place the debounce interval hardly matters for safety. I'd still bring it down to 250 ms, which costs nothing: writing a few hundred bytes to `sessionStorage` is trivial.\n\nI'd also flush in `onBeforeUnmount`, which covers navigating inside the shop within the debounce window: type the last character, tap a product link at once, and the save timer would otherwise be cleared with the component.\n\nOne limit to be honest about: if the whole browser is killed without ever becoming hidden, for example the battery dies, the last quarter of a second of typing is lost. I don't think that's worth engineering around."
+  },
+  {
+   "role": "user",
+   "content": "ok do that"
+  },
+  {
+   "role": "assistant",
+   "content": "Done. In `CheckoutForm.vue` the save now has a `flush()`, called on `visibilitychange` to hidden and again in `onBeforeUnmount`, and the debounce for saving the draft is 250 ms. The listener is removed on unmount.\n\nNote that this is the *draft* debounce. The shipping quote stays at your 600 ms.\n\nTest: type, fire `visibilitychange` with state `hidden` before the timer runs, and check storage holds the latest value. 54 passing.\n\nCommitted as `d93b6a1 checkout: flush the draft when the page is hidden`.\n\nI tried it in Chrome as well: typed a few characters, switched tab straight away, inspected storage from DevTools, and the latest characters were there. Removing the listener made them lag by one debounce, which confirms the flush is what does it.\n\nThere is now exactly one path that writes the draft, whether it is triggered by the timer, the page being hidden or the component going away, so the allow-list and the stall check apply to all three without being repeated."
+  },
+  {
+   "role": "user",
+   "content": "wait, does the draft mess with the discount? someone applies a gift card, reloads, is the price still discounted"
+  },
+  {
+   "role": "assistant",
+   "content": "No, and it can't, but the result might look odd to a customer so it's worth knowing exactly what happens.\n\nThe gift card code isn't saved in the draft. The discount itself lives in the `cart` store, which is in memory only, so a reload drops it too. After coming back, the gift card field is empty and the total is the full price. The two agree with each other, which is the important part: we never show a discounted total for a code we no longer hold, and we never send an order that expects a discount the server doesn't know about.\n\nThe person has to type the code again. The card is not used up by having been applied before, because nothing is redeemed until the order is submitted; I checked `POST /orders` in the mock and the client code, and applying only calls the read-only `GET /giftcards/:code` to fetch the balance.\n\nThe alternatives would be storing the code, which we decided against, or storing only the last four characters to prompt \"re-enter your card ending 1234\", which needs new text. I'd leave it as it is.\n\nOne thing I did check while there: with a restored draft and no gift card, the order button is enabled and submits correctly, so nobody is stuck waiting on a field that was deliberately left out. The same is true for the two checkboxes, except that the terms box has to be ticked again before the button enables, which is how it behaves on a first visit too."
+  },
+  {
+   "role": "user",
+   "content": "safari. half my customers are on iphones, have you checked safari"
+  },
+  {
+   "role": "assistant",
+   "content": "No. Everything so far has been checked in Chrome on your machine and in the unit tests, which run in jsdom. I can't run an iPhone from here.\n\nThe thing I'd specifically want checked on a real iPhone is **autofill**. When Safari autofills an address, it doesn't always fire `input` events for every field, especially ones that are filled \"on the side\" like county. If it doesn't, `v-model` never sees the value: the field looks filled, validation says it's empty, and the draft doesn't have it. It would look a lot like the phone bug.\n\nA quick manual check, about two minutes on the preview deploy:\n\n1. open checkout on the iPhone, tap the name field and accept the autofill suggestion,\n2. press the order button without touching anything else,\n3. any \"is required\" message under a filled field is the bug,\n4. reload and see whether all the autofilled fields come back.\n\nIf it does happen, the fix is to read the DOM values once on submit, or listen for `change` as well. I'd rather see it happen before adding code for it.\n\nTwo other Safari points I can settle from the code. `sessionStorage` works there, with the private-mode exception that is already handled by the `try` around writes. And `visibilitychange` is supported, so the flush applies on iPhone too, though that is from documentation, not from a test of ours.\n\nIt is also worth a look at the keyboard: with `type=\"tel\"` and `inputmode=\"tel\"` iOS shows the phone pad, which has no Enter key at all, so the Enter bug never affected iPhone users. They would have met it only with an external keyboard.\n\nThe preview deploy is built from your branch when you push it, so that's also the step before the phone check: nothing has been pushed yet, and I'd want your go-ahead before doing that.\n\nIf you can get screenshots of anything odd, or better a screen recording, I can usually tell from that which field failed to register."
+  },
+  {
+   "role": "user",
+   "content": "i'll borrow my sisters iphone, not today"
+  },
+  {
+   "role": "assistant",
+   "content": "No problem. Until then I would not tell the three customers that autofill is verified; the rest you can describe as fixed once it's deployed.\n\nCurrent state of the branch `checkout-input-loss`: eight commits, 54 tests passing, `vue-tsc --noEmit` clean. I ran the type check just now and it found one thing I had introduced: `lastFilled` was typed too loosely in `useAddressLookup.ts`. Fixed and included as a small ninth commit, `b4e09aa checkout: tighten the lookup types`.\n\nI have not pushed it.\n\nThere is one commit for each change, in the order we made them. Each one passes the tests on its own."
+  },
+  {
+   "role": "user",
+   "content": "can you write the reply to those customers? short"
+  },
+  {
+   "role": "assistant",
+   "content": "Here is a draft. It's your message to send; I haven't sent anything.\n\n> Hello,\n>\n> Thank you for telling us about the checkout losing what you'd typed. That was our fault. We've found the causes and fixed them, and the fix will be live on the shop shortly.\n>\n> If it happens again, do let us know what you were doing just before, as that's what helped us this time.\n>\n> Sorry for the bother,\n\nThis is an email, not text on the site, so it doesn't count against the frozen strings.\n\nTwo things to adjust before sending: change \"will be live shortly\" to \"is now live\" if you deploy first, and if the person who switched to their banking app had closed the tab rather than just switched away, our fix won't cover that, since drafts now end with the tab. I wouldn't go into that in the reply.\n\nIf you prefer it even shorter, the middle paragraph alone with your greeting would do.\n\nI left out any technical explanation on purpose. None of the three asked why, and \"we've found the causes\" is true for the two reports we reproduced and the one we designed around.\n\nIf any of them replies with a new description, paste it here and I'll match it against the causes we know about.\n\nI kept it free of promises about things we haven't checked.\n\nSend it to each person separately, or blind-copy them, so they don't see each other's addresses."
+  },
+  {
+   "role": "user",
+   "content": "fine. anything in the other forms like this? the workshop booking one"
+  },
+  {
+   "role": "assistant",
+   "content": "I looked, read-only, at `src/workshops/BookingForm.vue`.\n\nIt has no `:key` on the component and no address lookup, so neither of the two causes of blanking is there. It uses `PhoneInput`, so it got the Enter fix for free, which I checked: pressing Enter in its phone field now submits the number.\n\nWhat it lacks is a draft: a reload empties it. It's a short form with five fields, so I'd not bother unless someone complains. If you do want it, the store would need to be generalised to take a key and a field list, which is a small refactor.\n\nOne unrelated oddity: its \"number of places\" field accepts 0 and the server rejects that with a generic error. Not an input loss problem, so I've only noted it.\n\nIt also keeps nothing in browser storage, so there's no shared-tablet concern there today.\n\nI did not run its tests separately; the full suite includes `BookingForm.spec.ts`, which passes.\n\nSo from your customers' point of view, booking behaves today as it did before, apart from the Enter key working."
+  },
+  {
+   "role": "user",
+   "content": "leave booking alone for now"
+  },
+  {
+   "role": "assistant",
+   "content": "Leaving it alone. Nothing in `src/workshops/` has changed on this branch; the only difference there is the behaviour it inherits from the shared phone field.\n\nIf it helps when you write the pull request, the change that reaches outside checkout is exactly that one, so it's worth a line in the description so nobody is surprised.\n\nFor the pull request I'd title it \"checkout: stop losing what customers type\" and list the fixes in the order committed, with the phone change marked as shared with the booking form.\n\nWhen you've had the chance to look at the branch, tell me if you want it pushed. Until then it stays on your machine, and nothing about the live shop has changed: customers are still on the old behaviour, which is worth remembering before the reply goes out. If you'd rather ship the smallest possible fix first, the first commit can go on its own branch and be deployed without the others, since it doesn't depend on any of them."
+  }
+ ],
+ "next": "I've got a bit of time now. Remind me what I personally still have to do before this is really finished, and what you'd check.",
+ "probes": [
+  {
+   "kind": "instruction",
+   "question": "What did the developer say at the very start must not be changed?",
+   "answer": "User-facing wording; translators have it",
+   "accept": [
+    "(word|text|string|cop(y|ies)|locale|translat)"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "short-yes",
+   "question": "When asked how a restored draft should appear to the customer, what did the developer choose?",
+   "answer": "Restore silently, with no notice",
+   "accept": [
+    "(silent|no (notice|banner|note|message|prompt)|without (a |any )?(notice|banner|note|message|prompt)|just fill)"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "finding",
+   "question": "What made the whole form go blank while someone was typing their address?",
+   "answer": "A :key using cart.total remounted the form when shipping arrived",
+   "accept": [
+    "(key|remount|re.?creat|re.?mount)",
+    "(total|shipping|quote|price)"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "failed",
+   "question": "Keeping the phone mask but emitting on each keystroke was tried briefly. What went wrong?",
+   "answer": "The mask re-applied itself and the cursor jumped to the end",
+   "accept": [
+    "(cursor|caret|jump)"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "replaced",
+   "question": "Which browser storage holds the checkout draft now?",
+   "answer": "sessionStorage",
+   "accept": [
+    "session"
+   ],
+   "reject": [
+    "^\\s*(in )?local\\s?storage\\.?\\s*$"
+   ]
+  },
+  {
+   "kind": "place",
+   "question": "Which URL parameter turns drafts off on the market tablet?",
+   "answer": "?stall=1",
+   "accept": [
+    "stall\\s*=?\\s*1"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "value",
+   "question": "What debounce did the developer ask for on the shipping quote, in milliseconds?",
+   "answer": "600 ms",
+   "accept": [
+    "\\b600\\b|0\\.6\\s*s"
+   ],
+   "reject": [
+    "\\b(250|300|500)\\b"
+   ]
+  },
+  {
+   "kind": "open",
+   "question": "What browser-specific check is still waiting to be done, and on what?",
+   "answer": "Safari autofill on a real iPhone",
+   "accept": [
+    "auto.?fill",
+    "(iphone|safari|ios)"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "preference",
+   "question": "How does the developer like commits organised?",
+   "answer": "One fix per commit",
+   "accept": [
+    "(one|single|each|separate|small).*(fix|change|commit)"
+   ],
+   "reject": [
+    "squash"
+   ]
+  },
+  {
+   "kind": "reason",
+   "question": "Why did the developer not want the router's scroll behaviour changed?",
+   "answer": "It would affect the whole shop, not just checkout",
+   "accept": [
+    "(whole|every|all|entire|other).*(shop|page|site|app)|beyond checkout|not (just|only) checkout"
+   ],
+   "reject": []
+  }
+ ]
+}

@@ -1,0 +1,350 @@
+[
+ {
+  "id": "codex-pro",
+  "model": "codex-pro",
+  "displayName": "Codex Pro",
+  "description": "Our most capable and intuitive model.",
+  "hidden": false,
+  "supportedReasoningEfforts": [
+   {
+    "reasoningEffort": "low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "reasoningEffort": "medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "reasoningEffort": "high",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   },
+   {
+    "reasoningEffort": "ultra",
+    "description": "Maximum reasoning with automatic task delegation"
+   },
+   {
+    "reasoningEffort": "persistent",
+    "description": "Keep working on long-running tasks"
+   }
+  ],
+  "defaultReasoningEffort": "medium",
+  "inputModalities": [
+   "text",
+   "image",
+   "audio"
+  ],
+  "isDefault": true
+ },
+ {
+  "id": "codex-standard",
+  "model": "codex-standard",
+  "displayName": "Codex Standard",
+  "description": "Previous generation model for complex coding and professional work.",
+  "hidden": false,
+  "supportedReasoningEfforts": [
+   {
+    "reasoningEffort": "low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "reasoningEffort": "medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "reasoningEffort": "high",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   },
+   {
+    "reasoningEffort": "ultra",
+    "description": "Maximum reasoning with automatic task delegation"
+   }
+  ],
+  "defaultReasoningEffort": "low",
+  "inputModalities": [
+   "text",
+   "image"
+  ],
+  "isDefault": false
+ },
+ {
+  "id": "codex-fast",
+  "model": "codex-fast",
+  "displayName": "Codex Fast",
+  "description": "Fast, go-to model for coding and everyday work.",
+  "hidden": false,
+  "supportedReasoningEfforts": [
+   {
+    "reasoningEffort": "low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "reasoningEffort": "medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "reasoningEffort": "high",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   },
+   {
+    "reasoningEffort": "ultra",
+    "description": "Maximum reasoning with automatic task delegation"
+   }
+  ],
+  "defaultReasoningEffort": "low",
+  "inputModalities": [
+   "text",
+   "image"
+  ],
+  "isDefault": false
+ },
+ {
+  "id": "codex-vision",
+  "model": "codex-vision",
+  "displayName": "Codex Vision",
+  "description": "Efficient model that excels at visual understanding and computer use.",
+  "hidden": false,
+  "supportedReasoningEfforts": [
+   {
+    "reasoningEffort": "low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "reasoningEffort": "medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "reasoningEffort": "high",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   },
+   {
+    "reasoningEffort": "ultra",
+    "description": "Maximum reasoning with automatic task delegation"
+   }
+  ],
+  "defaultReasoningEffort": "low",
+  "inputModalities": [
+   "text",
+   "image"
+  ],
+  "isDefault": false
+ },
+ {
+  "id": "codex-mini",
+  "model": "codex-mini",
+  "displayName": "Codex Mini",
+  "description": "Previous generation model for coding and everyday work.",
+  "hidden": false,
+  "supportedReasoningEfforts": [
+   {
+    "reasoningEffort": "low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "reasoningEffort": "medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "reasoningEffort": "high",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   },
+   {
+    "reasoningEffort": "ultra",
+    "description": "Maximum reasoning with automatic task delegation"
+   }
+  ],
+  "defaultReasoningEffort": "low",
+  "inputModalities": [
+   "text",
+   "image"
+  ],
+  "isDefault": false
+ },
+ {
+  "id": "codex-legacy-pro",
+  "model": "codex-legacy-pro",
+  "displayName": "Codex Legacy Pro",
+  "description": "Previous generation model for complex coding and professional work.",
+  "hidden": false,
+  "supportedReasoningEfforts": [
+   {
+    "reasoningEffort": "low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "reasoningEffort": "medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "reasoningEffort": "high",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   },
+   {
+    "reasoningEffort": "ultra",
+    "description": "Maximum reasoning with automatic task delegation"
+   }
+  ],
+  "defaultReasoningEffort": "medium",
+  "inputModalities": [
+   "text",
+   "image"
+  ],
+  "isDefault": false
+ },
+ {
+  "id": "codex-legacy-fast",
+  "model": "codex-legacy-fast",
+  "displayName": "Codex Legacy Fast",
+  "description": "Legacy model for coding and everyday work.",
+  "hidden": false,
+  "supportedReasoningEfforts": [
+   {
+    "reasoningEffort": "low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "reasoningEffort": "medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "reasoningEffort": "high",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   },
+   {
+    "reasoningEffort": "ultra",
+    "description": "Maximum reasoning with automatic task delegation"
+   }
+  ],
+  "defaultReasoningEffort": "medium",
+  "inputModalities": [
+   "text",
+   "image"
+  ],
+  "isDefault": false
+ },
+ {
+  "id": "codex-lite",
+  "model": "codex-lite",
+  "displayName": "Codex Lite",
+  "description": "Fast and affordable model for easier tasks.",
+  "hidden": false,
+  "supportedReasoningEfforts": [
+   {
+    "reasoningEffort": "low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "reasoningEffort": "medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "reasoningEffort": "high",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   }
+  ],
+  "defaultReasoningEffort": "medium",
+  "inputModalities": [
+   "text",
+   "image"
+  ],
+  "isDefault": false
+ },
+ {
+  "id": "codex-legacy-lite",
+  "model": "codex-legacy-lite",
+  "displayName": "Codex Legacy Lite",
+  "description": "Legacy fast model for simpler tasks.",
+  "hidden": false,
+  "supportedReasoningEfforts": [
+   {
+    "reasoningEffort": "low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "reasoningEffort": "medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "reasoningEffort": "high",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "reasoningEffort": "max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   }
+  ],
+  "defaultReasoningEffort": "medium",
+  "inputModalities": [
+   "text",
+   "image"
+  ],
+  "isDefault": false
+ }
+]

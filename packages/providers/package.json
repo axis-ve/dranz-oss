@@ -1,0 +1,129 @@
+{
+  "name": "@dranz-oss/providers",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Run Claude Code, Codex, Antigravity, Grok Build, Ollama, LM Studio, Venice or any OpenAI-compatible model behind one interface.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/axis-ve/dranz-oss.git",
+    "directory": "packages/providers"
+  },
+  "homepage": "https://github.com/axis-ve/dranz-oss#readme",
+  "bugs": {
+    "url": "https://github.com/axis-ve/dranz-oss/issues"
+  },
+  "keywords": [
+    "ai",
+    "venice",
+    "claude-code",
+    "codex",
+    "acp",
+    "ollama",
+    "lmstudio",
+    "dranz-oss"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./orchestrator": {
+      "types": "./dist/entries/orchestrator.d.ts",
+      "default": "./dist/entries/orchestrator.js"
+    },
+    "./claude-code": {
+      "types": "./dist/adapters/claude-code.d.ts",
+      "default": "./dist/adapters/claude-code.js"
+    },
+    "./codex": {
+      "types": "./dist/adapters/codex-app-server.d.ts",
+      "default": "./dist/adapters/codex-app-server.js"
+    },
+    "./antigravity": {
+      "types": "./dist/adapters/agy-acp.d.ts",
+      "default": "./dist/adapters/agy-acp.js"
+    },
+    "./grok": {
+      "types": "./dist/adapters/grok-acp.d.ts",
+      "default": "./dist/adapters/grok-acp.js"
+    },
+    "./acp": {
+      "types": "./dist/adapters/acp.d.ts",
+      "default": "./dist/adapters/acp.js"
+    },
+    "./ollama": {
+      "types": "./dist/adapters/ollama.d.ts",
+      "default": "./dist/adapters/ollama.js"
+    },
+    "./lmstudio": {
+      "types": "./dist/adapters/lmstudio.d.ts",
+      "default": "./dist/adapters/lmstudio.js"
+    },
+    "./venice": {
+      "types": "./dist/adapters/venice.d.ts",
+      "default": "./dist/adapters/venice.js"
+    },
+    "./speech": {
+      "types": "./dist/speech.d.ts",
+      "default": "./dist/speech.js"
+    },
+    "./openai-compatible": {
+      "types": "./dist/adapters/openai-compat.d.ts",
+      "default": "./dist/adapters/openai-compat.js"
+    },
+    "./kit": {
+      "types": "./dist/entries/kit.d.ts",
+      "default": "./dist/entries/kit.js"
+    },
+    "./discovery": {
+      "types": "./dist/discovery.d.ts",
+      "default": "./dist/discovery.js"
+    },
+    "./computer": {
+      "types": "./dist/entries/computer.d.ts",
+      "default": "./dist/entries/computer.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "^2.16.1",
+    "@ai-sdk/openai-compatible": "^3.0.112",
+    "@dranz-oss/handoff": "workspace:*",
+    "@dranz-oss/protocol": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "ai": "^7.1.22",
+    "cross-spawn": "^7.1.2",
+    "smol-toml": "^1.9.1",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.358",
+    "@types/cross-spawn": "^6.0.6"
+  },
+  "sideEffects": false,
+  "peerDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.358"
+  },
+  "peerDependenciesMeta": {
+    "@anthropic-ai/claude-agent-sdk": {
+      "optional": true
+    }
+  }
+}

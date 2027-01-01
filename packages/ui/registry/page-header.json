@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "page-header",
+  "type": "registry:ui",
+  "title": "Page Header",
+  "description": "Page title bar: the title, one line on it, and its buttons.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn"
+  ],
+  "files": [
+    {
+      "path": "src/components/PageHeader.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/page-header.tsx",
+      "content": "import type { ComponentProps, ReactNode } from \"react\";\nimport { cn } from \"@/lib/dranz/cn\";\n\nexport interface PageHeaderProps extends Omit<ComponentProps<\"header\">, \"title\" | \"children\"> {\n  title: ReactNode;\n  /** One line on what the page is for. */\n  description?: ReactNode;\n  /** Buttons, on the right. Under the text in a narrow box. */\n  actions?: ReactNode;\n  /** 1 for the page itself, 2 for a part of it. Defaults to 1. */\n  level?: 1 | 2;\n}\n\n/** The top of a page: its name, one line on it, and what you can do there. */\nexport function PageHeader({ title, description, actions, level = 1, className, ...rest }: PageHeaderProps) {\n  const Heading = level === 1 ? \"h1\" : \"h2\";\n  return (\n    <header data-slot=\"page-header\" className={cn(\"@container w-full min-w-0 font-sans\", className)} {...rest}>\n      <div className=\"flex flex-col gap-4 @lg:flex-row @lg:items-start @lg:justify-between\">\n        <div className=\"flex min-w-0 flex-col gap-1\">\n          <Heading className=\"m-0 text-xl font-semibold tracking-tight text-foreground wrap-anywhere\">{title}</Heading>\n          {description ? <p className=\"m-0 max-w-[60ch] text-sm text-muted-foreground\">{description}</p> : null}\n        </div>\n        {actions ? <div className=\"flex shrink-0 flex-wrap gap-2\">{actions}</div> : null}\n      </div>\n    </header>\n  );\n}\n"
+    }
+  ]
+}

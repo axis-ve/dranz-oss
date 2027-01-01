@@ -1,0 +1,22 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "figure",
+  "type": "registry:ui",
+  "title": "Figure",
+  "description": "Big number in pixel numerals, for a stat or a price.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn",
+    "@dranz/faces-data",
+    "@dranz/lamp-type"
+  ],
+  "files": [
+    {
+      "path": "src/components/Figure.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/figure.tsx",
+      "content": "import type { ComponentProps } from \"react\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { gridToSvgPath } from \"@/lib/dranz/faces-data\";\nimport { lampRows } from \"@/lib/dranz/lamp-type\";\n\nexport interface FigureProps extends Omit<ComponentProps<\"span\">, \"children\"> {\n  /** Digits, letters and a few signs. Anything else shows as a gap. */\n  value: string;\n  /** Pixels a cell. */\n  unit?: number;\n}\n\n/** Small figures, five cells high and mostly three wide, for key hints and counts. */\nexport function Figure({ value, unit = 2, className, ...rest }: FigureProps) {\n  const rows = lampRows(value);\n  const width = rows[0]?.length ?? 3;\n  const d = gridToSvgPath(rows);\n\n  return (\n    <span data-slot=\"figure\" role=\"img\" aria-label={value} className={cn(\"inline-block shrink-0 align-middle leading-none\", className)} {...rest}>\n      <svg\n        className=\"block fill-current [shape-rendering:crispEdges]\"\n        aria-hidden=\"true\"\n        width={width * unit}\n        height={5 * unit}\n        viewBox={`0 0 ${width} 5`}\n      >\n        <path d={d} />\n      </svg>\n    </span>\n  );\n}\n"
+    }
+  ]
+}

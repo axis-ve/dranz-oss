@@ -1,0 +1,105 @@
+/* In Tailwind's first layer, and as defaults: what a site sets itself wins, wherever this file stands in its styles. */
+@import "./tokens.css" layer(theme);
+@import "./classic.css" layer(theme);
+@import "./styles.css";
+/* Tailwind skips node_modules, so the kit names its own files here. */
+@source "./components";
+@source "./blocks";
+@source "./lib";
+
+@theme default inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-wait: var(--wait);
+  --color-ok: var(--ok);
+  --color-stop: var(--stop);
+  --color-wait-ink: var(--wait-ink);
+  --color-ok-ink: var(--ok-ink);
+  --color-stop-ink: var(--stop-ink);
+
+  /* The second value is Tailwind's own, for a page that has no other. Fonts are Tailwind's already: tokens.css sets them with our look. */
+  --radius-sm: max(0px, calc(var(--radius, 0.5rem) - 4px));
+  --radius-md: max(0px, calc(var(--radius, 0.5rem) - 2px));
+  --radius-lg: var(--radius, 0.5rem);
+}
+
+/* Stepped motion: cells jump from place to place, nothing glides. */
+@keyframes lit-busy {
+  50% {
+    transform: scaleX(-1);
+  }
+}
+
+/*
+ * An iPhone zooms the page when a field with smaller text is tapped, and the button beside it slides off the screen.
+ * Outside any layer, so that a size set on the field does not undo it. Only for the kit's own fields, which carry
+ * data-zoom="off": shadcn/ui names its fields with the same data-slot, and those belong to the site.
+ */
+@supports (-webkit-touch-callout: none) {
+  [data-zoom="off"]:not([type="checkbox"], [type="radio"], [type="range"]) {
+    font-size: max(16px, 1em);
+  }
+}
+
+/* A Sign's frames lie side by side, and this film moves past its 16px window. */
+@keyframes lit-film {
+  to {
+    translate: var(--to) 0;
+  }
+}
+
+/* A bright square runs along a line of squares. */
+@keyframes lit-run {
+  to {
+    background-position-x: 16px;
+  }
+}
+
+/* A window or a menu enters from the thing that opened it (GPU-composited transform + opacity). */
+@keyframes lit-open {
+  from {
+    opacity: 0;
+    transform: translateY(var(--from-y, -4px)) scale(0.985);
+  }
+}
+
+/* A light runs through words. */
+@keyframes lit-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+
+/* A list opens under its header and closes again. Two names, because the browser starts no animation that has not changed. */
+@keyframes lit-unfold {
+  from { height: 0; }
+  to { height: var(--radix-collapsible-content-height); }
+}
+@keyframes lit-fold {
+  from { height: var(--radix-collapsible-content-height); }
+  to { height: 0; }
+}
+
+/* A lamp that comes on. */
+@keyframes lit-on {
+  from {
+    opacity: 0.12;
+  }
+}

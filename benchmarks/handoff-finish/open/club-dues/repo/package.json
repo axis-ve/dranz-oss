@@ -1,0 +1,9 @@
+{
+  "name": "club-dues",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "bin": { "dues": "bin/dues.js" },
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=24" }
+}

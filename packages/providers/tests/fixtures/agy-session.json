@@ -1,0 +1,247 @@
+{
+ "session": {
+  "models": {
+   "currentModelId": "gemini-pro-high",
+   "availableModels": [
+    {
+     "modelId": "gemini-pro-high",
+     "name": "Gemini Pro (High)"
+    },
+    {
+     "modelId": "gemini-pro-xhigh",
+     "name": "Gemini Pro (XHigh)"
+    },
+    {
+     "modelId": "gemini-pro-medium",
+     "name": "Gemini Pro (Medium)"
+    },
+    {
+     "modelId": "gemini-pro-low",
+     "name": "Gemini Pro (Low)"
+    }
+   ]
+  },
+  "configOptions": [
+   {
+    "id": "model",
+    "name": "Model",
+    "category": "model",
+    "type": "select",
+    "currentValue": "gemini-pro",
+    "options": [
+     {
+      "value": "gemini-pro",
+      "name": "Gemini Pro"
+     },
+     {
+      "value": "gemini-flash",
+      "name": "Gemini Flash"
+     },
+     {
+      "value": "gemini-lite",
+      "name": "Gemini Lite"
+     },
+     {
+      "value": "gemini-mini",
+      "name": "Gemini Mini"
+     },
+     {
+      "value": "gemini-pro-orchestrator-pro",
+      "name": "Orchestrator (Pro)"
+     },
+     {
+      "value": "gemini-pro-orchestrator",
+      "name": "Orchestrator (Standard)"
+     },
+     {
+      "value": "claude-opus-4-6",
+      "name": "Claude Opus 4.6"
+     },
+     {
+      "value": "claude-sonnet-4-6",
+      "name": "Claude Sonnet 4.6"
+     }
+    ]
+   },
+   {
+    "id": "thought_level",
+    "name": "Thinking Level",
+    "category": "thought_level",
+    "type": "select",
+    "currentValue": "high",
+    "options": [
+     {
+      "value": "low",
+      "name": "Low"
+     },
+     {
+      "value": "medium",
+      "name": "Medium"
+     },
+     {
+      "value": "high",
+      "name": "High"
+     },
+     {
+      "value": "xhigh",
+      "name": "Extra"
+     }
+    ]
+   }
+  ]
+ },
+ "selected": {
+  "gemini-pro": [
+   {
+    "id": "thought_level",
+    "name": "Thinking Level",
+    "category": "thought_level",
+    "type": "select",
+    "currentValue": "high",
+    "options": [
+     {
+      "value": "low",
+      "name": "Low"
+     },
+     {
+      "value": "medium",
+      "name": "Medium"
+     },
+     {
+      "value": "high",
+      "name": "High"
+     },
+     {
+      "value": "xhigh",
+      "name": "Extra"
+     }
+    ]
+   }
+  ],
+  "gemini-flash": [
+   {
+    "id": "thought_level",
+    "name": "Thinking Level",
+    "category": "thought_level",
+    "type": "select",
+    "currentValue": "high",
+    "options": [
+     {
+      "value": "low",
+      "name": "Low"
+     },
+     {
+      "value": "medium",
+      "name": "Medium"
+     },
+     {
+      "value": "high",
+      "name": "High"
+     }
+    ]
+   }
+  ],
+  "gemini-lite": [
+   {
+    "id": "thought_level",
+    "name": "Thinking Level",
+    "category": "thought_level",
+    "type": "select",
+    "currentValue": "high",
+    "options": [
+     {
+      "value": "low",
+      "name": "Low"
+     },
+     {
+      "value": "medium",
+      "name": "Medium"
+     },
+     {
+      "value": "high",
+      "name": "High"
+     },
+     {
+      "value": "xhigh",
+      "name": "Extra"
+     }
+    ]
+   }
+  ],
+  "gemini-mini": [
+   {
+    "id": "thought_level",
+    "name": "Thinking Level",
+    "category": "thought_level",
+    "type": "select",
+    "currentValue": "high",
+    "options": [
+     {
+      "value": "low",
+      "name": "Low"
+     },
+     {
+      "value": "medium",
+      "name": "Medium"
+     },
+     {
+      "value": "high",
+      "name": "High"
+     },
+     {
+      "value": "xhigh",
+      "name": "Extra"
+     }
+    ]
+   }
+  ],
+  "gemini-pro-orchestrator-pro": [],
+  "gemini-pro-orchestrator": [],
+  "claude-opus-4-6": [
+   {
+    "id": "thought_level",
+    "name": "Thinking Level",
+    "category": "thought_level",
+    "type": "select",
+    "currentValue": "medium",
+    "options": [
+     {
+      "value": "low",
+      "name": "Low"
+     },
+     {
+      "value": "medium",
+      "name": "Medium"
+     },
+     {
+      "value": "high",
+      "name": "High"
+     }
+    ]
+   }
+  ],
+  "claude-sonnet-4-6": [
+   {
+    "id": "thought_level",
+    "name": "Thinking Level",
+    "category": "thought_level",
+    "type": "select",
+    "currentValue": "medium",
+    "options": [
+     {
+      "value": "low",
+      "name": "Low"
+     },
+     {
+      "value": "medium",
+      "name": "Medium"
+     },
+     {
+      "value": "high",
+      "name": "High"
+     }
+    ]
+   }
+  ]
+ }
+}

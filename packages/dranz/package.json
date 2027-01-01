@@ -1,0 +1,260 @@
+{
+  "name": "dranz",
+  "version": "0.2.0",
+  "description": "One kit for building coding agents: UI components, streaming server, React hooks, providers, handoff, permissions, and MCP.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "dranz-mcp": "dist/mcp/stdio.js"
+  },
+  "files": [
+    "dist",
+    "docs",
+    "README.md",
+    "AGENTS.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/axis-ve/dranz-oss.git",
+    "directory": "packages/dranz"
+  },
+  "homepage": "https://dranz.ai",
+  "bugs": {
+    "url": "https://github.com/axis-ve/dranz-oss/issues"
+  },
+  "keywords": [
+    "ai",
+    "agents",
+    "coding-agent",
+    "claude-code",
+    "codex",
+    "antigravity",
+    "grok",
+    "acp",
+    "ollama",
+    "venice",
+    "handoff",
+    "mcp",
+    "react",
+    "radix-ui",
+    "shadcn",
+    "dranz"
+  ],
+  "sideEffects": [
+    "**/*.css",
+    "./dist/mcp/stdio.js"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/agent/server/index.d.ts",
+      "default": "./dist/agent/server/index.js"
+    },
+    "./react": {
+      "types": "./dist/agent/react/index.d.ts",
+      "default": "./dist/agent/react/index.js"
+    },
+    "./testing": {
+      "types": "./dist/agent/testing.d.ts",
+      "default": "./dist/agent/testing.js"
+    },
+    "./ui": {
+      "types": "./dist/ui/index.d.ts",
+      "default": "./dist/ui/index.js"
+    },
+    "./ui/terminal": {
+      "types": "./dist/ui/components/Terminal.d.ts",
+      "default": "./dist/ui/components/Terminal.js"
+    },
+    "./ui/blocks": {
+      "types": "./dist/ui/blocks/index.d.ts",
+      "default": "./dist/ui/blocks/index.js"
+    },
+    "./ui/tokens.css": "./dist/ui/tokens.css",
+    "./ui/classic.css": "./dist/ui/classic.css",
+    "./ui/styles.css": "./dist/ui/styles.css",
+    "./ui/theme.css": "./dist/ui/theme.css",
+    "./ui/tokens.json": "./dist/ui/tokens.json",
+    "./ui/components.json": "./dist/ui/components.json",
+    "./ui/registry/*": "./dist/ui/registry/*",
+    "./claude": {
+      "types": "./dist/providers/adapters/claude-code.d.ts",
+      "default": "./dist/providers/adapters/claude-code.js"
+    },
+    "./codex": {
+      "types": "./dist/providers/adapters/codex-app-server.d.ts",
+      "default": "./dist/providers/adapters/codex-app-server.js"
+    },
+    "./antigravity": {
+      "types": "./dist/providers/adapters/agy-acp.d.ts",
+      "default": "./dist/providers/adapters/agy-acp.js"
+    },
+    "./grok": {
+      "types": "./dist/providers/adapters/grok-acp.d.ts",
+      "default": "./dist/providers/adapters/grok-acp.js"
+    },
+    "./acp": {
+      "types": "./dist/providers/adapters/acp.d.ts",
+      "default": "./dist/providers/adapters/acp.js"
+    },
+    "./ollama": {
+      "types": "./dist/providers/adapters/ollama.d.ts",
+      "default": "./dist/providers/adapters/ollama.js"
+    },
+    "./lmstudio": {
+      "types": "./dist/providers/adapters/lmstudio.d.ts",
+      "default": "./dist/providers/adapters/lmstudio.js"
+    },
+    "./venice": {
+      "types": "./dist/providers/adapters/venice.d.ts",
+      "default": "./dist/providers/adapters/venice.js"
+    },
+    "./speech": {
+      "types": "./dist/providers/speech.d.ts",
+      "default": "./dist/providers/speech.js"
+    },
+    "./openai-compatible": {
+      "types": "./dist/providers/adapters/openai-compat.d.ts",
+      "default": "./dist/providers/adapters/openai-compat.js"
+    },
+    "./providers": {
+      "types": "./dist/providers/index.d.ts",
+      "default": "./dist/providers/index.js"
+    },
+    "./providers/orchestrator": {
+      "types": "./dist/providers/entries/orchestrator.d.ts",
+      "default": "./dist/providers/entries/orchestrator.js"
+    },
+    "./providers/kit": {
+      "types": "./dist/providers/entries/kit.d.ts",
+      "default": "./dist/providers/entries/kit.js"
+    },
+    "./providers/discovery": {
+      "types": "./dist/providers/discovery.d.ts",
+      "default": "./dist/providers/discovery.js"
+    },
+    "./providers/computer": {
+      "types": "./dist/providers/entries/computer.d.ts",
+      "default": "./dist/providers/entries/computer.js"
+    },
+    "./handoff": {
+      "types": "./dist/handoff/index.d.ts",
+      "default": "./dist/handoff/index.js"
+    },
+    "./handoff/context": {
+      "types": "./dist/handoff/entries/context.d.ts",
+      "default": "./dist/handoff/entries/context.js"
+    },
+    "./handoff/git": {
+      "types": "./dist/handoff/entries/git.d.ts",
+      "default": "./dist/handoff/entries/git.js"
+    },
+    "./permissions": {
+      "types": "./dist/handoff/entries/permissions.d.ts",
+      "default": "./dist/handoff/entries/permissions.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp/index.d.ts",
+      "default": "./dist/mcp/index.js"
+    },
+    "./types": {
+      "types": "./dist/protocol/index.d.ts",
+      "default": "./dist/protocol/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "node scripts/build.mjs --verify",
+    "check:package": "publint --strict"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "^2.16.1",
+    "@ai-sdk/openai-compatible": "^3.0.112",
+    "@hono/node-server": "^2.1.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@radix-ui/react-collapsible": "^1.2.8",
+    "@radix-ui/react-dialog": "^1.3.8",
+    "@radix-ui/react-dropdown-menu": "^2.3.3",
+    "@radix-ui/react-popover": "^1.5.1",
+    "@radix-ui/react-select": "^2.5.3",
+    "@radix-ui/react-slot": "^1.5.6",
+    "@radix-ui/react-switch": "^1.4.8",
+    "@radix-ui/react-tabs": "^1.2.8",
+    "@radix-ui/react-toggle-group": "^1.2.8",
+    "@radix-ui/react-use-controllable-state": "^1.3.6",
+    "@secretlint/core": "15.5.0",
+    "@tanstack/react-table": "^9.3.8",
+    "@tanstack/react-virtual": "^3.15.5",
+    "ai": "^7.1.22",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
+    "copy-to-clipboard": "^4.0.2",
+    "cross-spawn": "^7.1.2",
+    "diff": "^8.0.4",
+    "eventsource": "5.1.9",
+    "hast-util-to-jsx-runtime": "^2.3.7",
+    "highlight.js": "~11.13.0",
+    "hono": "^5.0.7",
+    "image-size": "^2.4.0",
+    "lowlight": "^3.3.0",
+    "p-limit": "^7.3.3",
+    "papaparse": "^5.7.2",
+    "parse-diff": "^0.15.0",
+    "react-markdown": "^10.1.0",
+    "react-resizable-panels": "^4.28.2",
+    "react-virtuoso": "^4.18.28",
+    "remark-breaks": "^4.0.0",
+    "remark-gfm": "^4.0.1",
+    "smol-toml": "^1.9.1",
+    "sonner": "^2.0.3",
+    "tailwind-merge": "^3.7.3",
+    "write-file-atomic": "^6.0.0",
+    "zod": "^4.0.0"
+  },
+  "peerDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.358",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "react": ">=19.0.0",
+    "react-dom": ">=19.0.0",
+    "tailwindcss": "^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@anthropic-ai/claude-agent-sdk": {
+      "optional": true
+    },
+    "@xterm/addon-fit": {
+      "optional": true
+    },
+    "@xterm/xterm": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "tailwindcss": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "publint": "^0.3.25"
+  }
+}

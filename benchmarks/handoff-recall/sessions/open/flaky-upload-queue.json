@@ -1,0 +1,347 @@
+{
+ "id": "flaky-upload-queue",
+ "project": "Swift iOS app for field inspectors; photos taken on site are queued and uploaded when there is signal",
+ "turns": [
+  {
+   "role": "user",
+   "content": "so our upload queue is flaky. inspectors say photos sometimes show up twice on the server and sometimes not at all. it's in Sources/Uploads I think. have a look"
+  },
+  {
+   "role": "assistant",
+   "content": "I read through `Sources/Uploads`. The pieces are:\n\n- `UploadQueue.swift`: an `actor` holding `private var pending: [UploadItem]`, with `enqueue(_:)` and `drain()`\n- `UploadItem.swift`: id, inspection id, image `Data`, attempt count\n- `APIClient+Upload.swift`: builds a multipart request and calls `URLSession.shared.data(for:)`\n- `ConnectivityMonitor.swift`: wraps `NWPathMonitor` and calls `drain()` when the path becomes satisfied\n- `FieldNoteApp.swift`: also calls `drain()` when `scenePhase` becomes `.active`\n\nThe core loop:\n\n```swift\nfunc drain() async {\n    for item in pending {\n        do {\n            try await api.upload(item)\n            pending.removeAll { $0.id == item.id }\n        } catch {\n            print(\"upload failed: \\(error)\")\n        }\n    }\n}\n```\n\nBoth of your symptoms have a plausible explanation right here.\n\n**Twice:** `UploadQueue` is an actor, but actors are reentrant at every `await`. While the first `drain()` is suspended inside `api.upload`, a second call can start and iterate over the same `pending` array, which still contains the item being uploaded. There are two callers, and coming back from the lock screen into signal would fire both at about the same moment.\n\n**Not at all:** `pending` is only in memory. If iOS kills the app while it's in the background, which is likely when someone is taking lots of photos on a construction site, everything not yet sent is gone.\n\nI'd like to reproduce the duplicate with a test before changing anything. Is there a mock for `APIClient`?\n\nI also looked at how items get into the queue. `CameraCoordinator` calls `enqueue` with the JPEG data straight from `AVCapturePhoto`, at full quality, and `InspectionDetailView` calls it again for photos picked from the library. Neither compresses or resizes. That has nothing to do with the two symptoms, but it does mean each upload is several megabytes, which on a weak site connection makes every window for a failure longer.\n\nOne thing I can't tell from the code is what the server does with a repeated upload of the same image. It clearly stores it twice, going by what inspectors see, so it isn't deduplicating on content.\n\nFor completeness, the other files in that folder are `UploadStatusView.swift`, which only reads from the queue, and a small `UploadError` enum. The error enum has a `.server(status:)` case that nothing ever constructs, which is a hint that someone meant to check status codes and didn't get to it. I'll come back to that when we're past the duplicates."
+  },
+  {
+   "role": "user",
+   "content": "there's MockAPIClient in the test target. reproduce first yes. also don't touch UploadStatusView, Priya... sorry, our designer is redoing that screen in another branch and I don't want a merge mess"
+  },
+  {
+   "role": "assistant",
+   "content": "I'll stay out of `UploadStatusView`. If something in the queue changes in a way that view depends on, I'll keep the old interface and tell you.\n\nI added a test in `Tests/UploadQueueTests.swift` with a mock that suspends inside `upload` until released:\n\n```swift\nfunc testConcurrentDrainUploadsEachItemOnce() async {\n    let api = MockAPIClient()\n    api.holdUploads = true\n    let queue = UploadQueue(api: api)\n    await queue.enqueue(.fixture(id: \"a\"))\n\n    async let first: Void = queue.drain()\n    async let second: Void = queue.drain()\n    await api.waitForCalls(1)\n    api.releaseAll()\n    _ = await (first, second)\n\n    XCTAssertEqual(api.uploadedIDs, [\"a\"])\n}\n```\n\n```\nUploadQueueTests.testConcurrentDrainUploadsEachItemOnce: FAILED\nXCTAssertEqual failed: (\"[\"a\", \"a\"]\") is not equal to (\"[\"a\"]\")\n```\n\nReproduced on the first run. So the duplicates are confirmed: the path monitor and the scene phase handler both call `drain()`, and the second one walks into the same items while the first is suspended.\n\nThe \"not at all\" symptom is harder to show in a unit test, but it follows from the code: nothing writes the queue to disk, so there is no way for an item to survive the process ending.\n\nI'd fix these in two steps: first the reentrancy, then persistence. OK?\n\nI used `XCTest` since that's what the rest of the test target uses. The mock needed two small additions, `holdUploads` with a list of continuations, and `waitForCalls(_:)`, so the test doesn't depend on sleeping for some number of milliseconds. A sleep-based version of this test would pass or fail depending on how busy your Mac is, and we'd stop trusting it.\n\n`uploadedIDs` records at the moment of the call, before the hold, so it sees the second submission even though neither has finished."
+  },
+  {
+   "role": "user",
+   "content": "yes. one at a time"
+  },
+  {
+   "role": "assistant",
+   "content": "Step one. My first attempt was the obvious one, a lock around the body:\n\n```swift\nprivate let lock = NSLock()\n\nfunc drain() async {\n    lock.lock()\n    defer { lock.unlock() }\n    ...\n}\n```\n\nThat was a mistake and I've taken it out. The compiler warns that `lock` is unavailable from asynchronous contexts, and it's right: the task can resume on a different thread after the `await`, and unlocking from another thread is undefined. In the test it just hung, because the second call blocked a cooperative thread waiting for a lock the first could not release.\n\nWhat works is a flag that's checked and set *before* the first suspension point. In an actor that's safe without any lock:\n\n```swift\nprivate var isDraining = false\n\nfunc drain() async {\n    guard !isDraining else { return }\n    isDraining = true\n    defer { isDraining = false }\n\n    while let item = pending.first(where: { !attempted.contains($0.id) }) {\n        ...\n    }\n}\n```\n\nI also changed `for item in pending` to re-reading `pending` on each pass, so a photo enqueued while a drain is running gets picked up by that same drain instead of waiting for the next trigger. `attempted` stops a failing item from being retried in a tight loop within one pass.\n\n```\ntestConcurrentDrainUploadsEachItemOnce: passed\ntestEnqueueDuringDrainIsUploaded: passed\nExecuted 9 tests, with 0 failures\n```\n\nThe flag is deliberately a plain `Bool` on the actor and not anything cleverer. The only requirement is that there is no `await` between reading it and setting it, and I put a comment there saying exactly that, because it's the kind of line someone moves during a tidy-up.\n\nThe second test covers a trade-off of the early return: a call that arrives while a drain is running does nothing at all. That's fine for enqueue, because the loop re-reads `pending`. It would not be fine for \"network came back\" if the running drain had already marked everything as attempted while offline. To cover that, a trigger arriving during a drain sets `drainAgain = true`, and the loop does one more pass when it finishes. Without it, items could sit until the next foreground.\n\nFor reference, this is how the two triggers line up after the change. The path monitor reports `satisfied` as the radio comes back, the scene becomes active as the screen unlocks, and whichever arrives first starts the loop. The other one now returns at the guard. I added a debug line at that point, so in a device log you can see it happening rather than take my word for it: `drain skipped, already running`.\n\nI committed nothing yet; I'd like each step to be its own commit once you've looked at it."
+  },
+  {
+   "role": "user",
+   "content": "ok good. also please stop adding print() for debugging, we have Log.swift with os.Logger categories, use that. print never shows up in the device logs inspectors send us"
+  },
+  {
+   "role": "assistant",
+   "content": "Understood. I removed the two `print` lines I added, and replaced the existing `print(\"upload failed: ...\")` too:\n\n```swift\nLog.uploads.error(\"upload failed id=\\(item.id, privacy: .public) error=\\(error.localizedDescription, privacy: .public)\")\n```\n\n`Log.swift` didn't have an uploads category yet, so I added one next to `Log.sync` and `Log.camera`:\n\n```swift\nstatic let uploads = Logger(subsystem: subsystem, category: \"uploads\")\n```\n\nI marked the id and the error text as public, otherwise they show as `<private>` in a sysdiagnose, which would make the logs useless to you. Neither contains personal data: the id is a UUID.\n\nNow, step two, persistence. The options:\n\n1. **One JSON file per item** in Application Support, with the image written beside it. Adding and removing are single-file operations, and a half-written file only damages one item.\n2. **SwiftData.** Little code, querying for free.\n3. **SQLite** directly. Robust, but either hand-written C calls or a wrapper package.\n\nSwiftData is out as far as I can see: it needs iOS 17, and your project's deployment target is 16.0. Do you plan to raise it?\n\nWhile there I checked the other `print` calls in the module. There are two more, in `ConnectivityMonitor`, left over from before: one on path changes and one on start. I moved those to `Log.uploads.debug` as well, so that all of the queue's story is in one category and in order. Debug-level lines aren't kept on a device by default, so they cost nothing in the field, and Console can show them live if you turn on \"Include Debug Messages\" from the Action menu.\n\nThe camera module has a handful of `print`s too. I didn't touch those, since it isn't part of this job."
+  },
+  {
+   "role": "user",
+   "content": "no, we have a bunch of old ipads stuck on 16. stays at 16"
+  },
+  {
+   "role": "assistant",
+   "content": "Then between 1 and 3, I'd take 1. The queue is small (tens of items, occasionally a few hundred), there's no querying beyond \"give me everything oldest first\", and there's nothing to add to the package list.\n\nThe layout I have in mind:\n\n```\nApplication Support/PendingUploads/\n    3F2A….json     { id, inspectionID, createdAt, attempts, state }\n    3F2A….jpg\n```\n\nWrite order matters: image first, then JSON with `.atomic`. An image without JSON is an orphan to clean up; JSON without an image would be a broken item.\n\nShall I go with that?"
+  },
+  {
+   "role": "user",
+   "content": "yeah 1"
+  },
+  {
+   "role": "assistant",
+   "content": "Implemented as `UploadStore` in `Sources/Uploads/UploadStore.swift`:\n\n```swift\nstruct UploadStore {\n    let directory: URL\n\n    func save(_ item: UploadItem, imageData: Data?) throws\n    func update(_ item: UploadItem) throws\n    func remove(id: UUID) throws\n    func loadAll() throws -> [UploadItem]   // sorted by createdAt\n}\n```\n\n`UploadItem` no longer carries `imageData` in memory, only the file name. That also fixes something you may have noticed as memory warnings: with 40 pending photos the queue was holding well over 100 MB of JPEG.\n\nTwo details:\n\n- The directory is created with `isExcludedFromBackup = false`, deliberately: these photos exist nowhere else until uploaded, so they belong in device backups.\n- Files use `.completeFileProtectionUntilFirstUserAuthentication`. With full protection, a background upload couldn't read the image while the screen is locked.\n\n`UploadQueue.init` now loads from the store, so whatever was pending at the last launch is there again. `UploadStatusView` reads `queue.pendingCount`, which I kept with the same name and type.\n\n```\nExecuted 14 tests, with 0 failures\n```\n\nI tested by hand in the simulator too: airplane mode on the Mac, take three photos, kill the app, relaunch, restore network. All three uploaded once.\n\n`loadAll` skips anything it can't decode, moves it to a `Corrupt` subfolder and logs it, instead of throwing. Otherwise one bad file from a crash mid-write would stop the whole queue from loading, which is a worse failure than the one we're fixing. \n\nIt also handles the orphan case on the other side: a `.jpg` with no matching `.json` older than a day is logged and left alone. I'd rather not delete image files automatically until we've seen that this never happens for a legitimate reason.\n\nThe store takes the directory as an init parameter, so the tests run against a temporary folder and never touch the real one.\n\nOn testing the store itself: there are tests for saving and reloading in order, for a truncated JSON file, for an image with no metadata, and for removing an item that's already gone, which should be a no-op and not an error. That last one matters once completions can arrive after a relaunch.\n\nOne correction to my own estimate of the old behaviour: the memory use wasn't only the array. Each call to build a multipart request copied the image into a second buffer, so a drain briefly held two copies of the photo being sent. Reading from the file at submission time avoids the long-lived one.\n\nI also checked what happens if the disk is full when a photo is taken. `save` throws, and `enqueue` used to be non-throwing. It now throws, and the camera screen shows its existing \"Couldn't save photo\" alert, which was already wired up for capture errors. Losing a photo silently at the moment it's taken would be the worst version of your second symptom.\n\nI also timed `loadAll` with 500 fixture items, since it runs at launch: about 40 ms on the simulator. An old iPad will be slower, perhaps several times so, but it runs on the queue actor and not the main thread, so the first screen doesn't wait for it. The badge may show zero for a fraction of a second and then jump to the real number.\n\nMigration of existing state isn't needed, as there's none on disk. The item's `inspectionID` is what ties a photo back to its report, so I made sure it's written in the JSON and not derived from a folder name.\n\nI also considered putting the whole queue in one `queue.json`. It's less code, but every change rewrites the file, and a crash at the wrong moment risks all entries at once, which is why I didn't list it as an option."
+  },
+  {
+   "role": "user",
+   "content": "nice. but it still only uploads while the app is open right? they pocket the ipad all the time"
+  },
+  {
+   "role": "assistant",
+   "content": "Right. `URLSession.shared` tasks are suspended shortly after the app goes to the background. To continue while pocketed it needs a background `URLSession`, which hands the transfer to a system daemon.\n\nThat changes the shape of the code more than persistence did:\n\n- A dedicated session with `URLSessionConfiguration.background(withIdentifier:)`\n- A delegate instead of `async` calls, since the app may be relaunched just to receive results\n- `application(_:handleEventsForBackgroundURLSession:completionHandler:)` in an app delegate, which a SwiftUI app gets through `@UIApplicationDelegateAdaptor`\n- The queue reconciling on launch: which items already have a task in flight, so they aren't submitted again\n\nFor the identifier I'll use `com.fieldnote.uploads.bg`, derived from your bundle id. It has to stay the same across app versions, or tasks started by the old version are orphaned.\n\nDo you want me to go ahead? It's perhaps a few hundred lines.\n\nBefore writing the delegate I checked what else in the app uses background sessions, because two sessions with the same identifier in one process is undefined behaviour and there are third-party SDKs that create their own. There are none here: the only other networking is `APIClient`, on the shared session, which I'm leaving in place for the normal JSON requests. Only photo uploads move.\n\nThe `data(for:)` upload method in `APIClient+Upload.swift` will be deleted once nothing calls it, so there aren't two ways to send a photo."
+  },
+  {
+   "role": "user",
+   "content": "do it"
+  },
+  {
+   "role": "assistant",
+   "content": "First pass is written, but it doesn't work yet, and here is why.\n\nI created `BackgroundUploader` and started each upload like this:\n\n```swift\nlet body = try MultipartBody.make(item: item, image: imageData)\nlet task = session.uploadTask(with: request, from: body)\ntask.resume()\n```\n\nAt runtime:\n\n```\n*** Terminating app due to uncaught exception 'NSGenericException',\nreason: 'Upload tasks from NSData are not supported in background sessions.'\n```\n\nA background session can only upload from a file, because the system process doing the transfer can't read the app's memory. So the multipart body has to be written to disk first and passed with `uploadTask(with:fromFile:)`.\n\nThat means a second file per item while it's in flight, `3F2A….body`, containing the whole multipart envelope. I'll write it when the task is submitted and delete it when the task finishes, success or not. For a 3 MB photo that's 3 MB of temporary disk use per in-flight item, so I'd also limit how many are submitted at once. I'm thinking four.\n\nRewriting that part now."
+  },
+  {
+   "role": "user",
+   "content": "btw what does the multipart body look like, the backend expects the field to be called photo"
+  },
+  {
+   "role": "assistant",
+   "content": "It still does. I moved the body construction into `MultipartBody.write(to:item:imageURL:boundary:)` without changing the field names, so the server sees what it saw before:\n\n```\n--Boundary-9C1E…\nContent-Disposition: form-data; name=\"captured_at\"\n\n2026-12-02T10:14:07Z\n--Boundary-9C1E…\nContent-Disposition: form-data; name=\"photo\"; filename=\"3F2A….jpg\"\nContent-Type: image/jpeg\n\n<bytes>\n--Boundary-9C1E…--\n```\n\nThe one difference is how it's produced. The image is copied into the body file in 64 KB chunks through a `FileHandle`, so the photo is never held in memory as a whole. I added a test that writes a body for a fixture image and compares it byte for byte with what the old in-memory builder produced for the same boundary. They match, including the CRLF line endings, which are easy to get wrong and which some servers are strict about.\n\n`captured_at` comes from the item's `createdAt`, as before, so photos uploaded days late still carry the time they were taken rather than the time they arrived."
+  },
+  {
+   "role": "user",
+   "content": "ok"
+  },
+  {
+   "role": "assistant",
+   "content": "It works now.\n\n```swift\nlet bodyURL = try store.writeMultipartBody(for: item, boundary: boundary)\nlet request = builder.makeRequest(for: item, boundary: boundary)\nlet task = session.uploadTask(with: request, fromFile: bodyURL)\ntask.taskDescription = item.id.uuidString\ntask.resume()\n```\n\n`taskDescription` carries the item id, because it survives an app relaunch where any in-memory dictionary would not. On launch the queue calls `session.allTasks` and marks items with a live task as `inFlight`, so they aren't submitted twice. At most four are in flight.\n\nThe delegate:\n\n```swift\nfunc urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {\n    guard let id = task.taskDescription.flatMap(UUID.init) else { return }\n    let status = (task.response as? HTTPURLResponse)?.statusCode\n    Task { await queue.finished(id: id, status: status, error: error) }\n}\n```\n\nNote that an HTTP 500 is not an `error` here; the transfer \"succeeded\". So `finished` checks the status code and only removes the item on 2xx. The old code had that wrong in a quiet way: `data(for:)` doesn't throw on a 500 either, and `APIClient+Upload` never checked the status. Any server error counted as success and the photo was dropped. That is very likely your \"not at all\" case, more than the app being killed.\n\nI tested on a physical-device build in the simulator with a local stub server returning 500: the item stays queued.\n\nThe builder needs no change for the background session other than being given a boundary that's also used when writing the body file, since the header and the file have to agree. I generate the boundary once per submission.\n\nI'll keep the existing `enqueue` signature as far as possible so the camera code doesn't need to know any of this happens.\n\nThree delegate methods are involved in total: `didReceive data` to collect the response body (only used for logging the server's error message), `didCompleteWithError`, and `urlSessionDidFinishEvents`. The session is created once, early, in the app delegate's `didFinishLaunching`, because events for a relaunched app are only delivered after a session with the same identifier exists again.\n\nThe delegate object holds no state about items. Everything it needs is in `taskDescription` and on disk, so it behaves the same whether the app has been running all along or was woken just for this.\n\nBody files left behind by a task that never reported are cleared on launch, for any item that has no live task.\n\nNone of this needs a new entry in `Info.plist`. Background URL sessions don't require a background mode capability, unlike location or audio, so there's nothing to justify to App Review and nothing for the provisioning profile to change. If you see a suggestion somewhere to enable \"Background fetch\" or \"Background processing\" for this, it isn't needed.\n\nI checked the launch behaviour too. When the system relaunches the app in the background to deliver results, `restore()` runs, but the SwiftUI scene never becomes active, so nothing in the UI layer is created and no extra work happens beyond handling the completions and submitting the next items."
+  },
+  {
+   "role": "user",
+   "content": "oh that's bad. ok good find. what about the server getting the same photo twice if the response is lost?"
+  },
+  {
+   "role": "assistant",
+   "content": "That can still happen: the server stores the photo, the connection drops before the response arrives, and we retry. The client can't know which it was.\n\nThe usual answer is an idempotency key that stays the same for every attempt of one item. The item's UUID is ideal. I added it in `UploadRequestBuilder.swift`:\n\n```swift\nfunc makeRequest(for item: UploadItem, boundary: String) -> URLRequest {\n    var request = URLRequest(url: baseURL.appending(path: \"inspections/\\(item.inspectionID)/photos\"))\n    request.httpMethod = \"POST\"\n    request.setValue(\"multipart/form-data; boundary=\\(boundary)\", forHTTPHeaderField: \"Content-Type\")\n    request.setValue(item.id.uuidString, forHTTPHeaderField: \"Idempotency-Key\")\n    return request\n}\n```\n\nYou might also want the server to remember keys for longer than you'd first think. A photo can sit on an iPad over a weekend or a holiday, and the retry after that carries the same key. A store that expires keys after an hour would let exactly the late duplicates through. A unique column on the photos table is the simplest version and never expires.\n\nI added a test asserting the header is present and identical across two attempts of the same item.\n\nThere's one more case in the same family: the response arrives but the app is killed before it can remove the files. On the next launch the item looks unsent and goes again, with the same key. So the header protects that path as well, once the server honours it, and nothing extra is needed here.\n\nThe header alone does nothing. Your server has to remember keys it has seen and answer a repeat with the original success response. Is that something you control, or another team?"
+  },
+  {
+   "role": "user",
+   "content": "backend is me too but in a different repo. i'll do that there, not now"
+  },
+  {
+   "role": "assistant",
+   "content": "Fine. For when you get to it, what the client expects: a repeat of a key that already succeeded returns 200 or 201, not 409. If you'd rather return 409 for repeats, tell me and I'll treat 409 as success on this side.\n\nNext is retry behaviour. Right now a failed item is retried on every trigger, immediately and forever. I suggest:\n\n- exponential backoff starting at 5 seconds, capped at 15 minutes, with jitter\n- a maximum of 5 attempts, after which the item is removed and logged, so one poisoned item can't sit there eating battery\n\nFor 4xx responses other than 408 and 429 there's no point retrying at all.\n\nThe values are constants at the top of the file, `baseDelay`, `maxDelay` and `maxAttempts`, so they're easy to find and tune after you've seen how it behaves on a real site. The tests inject a fixed jitter of 1.0 and a fake clock, so none of them waits for real time to pass, and the whole suite still runs in a few seconds."
+  },
+  {
+   "role": "user",
+   "content": "ok do that"
+  },
+  {
+   "role": "assistant",
+   "content": "Done in `UploadQueue`:\n\n```swift\nfunc delay(afterAttempt n: Int) -> TimeInterval {\n    let base = min(5 * pow(2, Double(n - 1)), 900)\n    return base * Double.random(in: 0.8...1.2)\n}\n```\n\n`UploadItem` gained `attempts` and `notBefore`, both persisted, so backoff survives a relaunch. On submission, items with `notBefore` in the future are skipped, and the background task's `earliestBeginDate` is set to it so the system can start it without the app.\n\nThe limit is `maxAttempts = 5`; on reaching it the item and its image are deleted with an error-level log line.\n\n```\nExecuted 19 tests, with 0 failures\n```\n\nTests cover the delay sequence, the cap, persistence of `notBefore`, and removal after the last attempt.\n\nJitter is there because all your inspectors' iPads tend to lose and regain the same site network together; without it they'd all retry at the same instants. It's a small effect with your numbers, but it costs one multiplication.\n\n408 and 429 are excluded from the \"don't retry\" group because both mean \"try later\". If the server sends `Retry-After` with a 429, I use that value instead of the computed delay when it's longer. 401 is a special case: it isn't the photo's fault, so it pauses the whole queue until the token is refreshed and counts no attempt against any item.\n\nThe stub server is a twenty-line Python script in `scripts/stub_server.py` with a flag to return any status, delay the response, or close the connection without replying. The last one is how I checked that a dropped connection keeps the item. You can point a debug build at it by setting the base URL in the scheme's environment variables; release builds ignore that variable."
+  },
+  {
+   "role": "user",
+   "content": "wait, delete them? these are inspection photos. if we lose one someone has to drive back to the site"
+  },
+  {
+   "role": "assistant",
+   "content": "You're right, deleting was the wrong call. I was treating it like a disposable request queue. These are the only copy.\n\nRevised:\n\n- Nothing is ever removed except on a confirmed 2xx.\n- After too many failed attempts the item moves to a `needsAttention` state: no more automatic retries, file kept, counted separately.\n- A manual \"retry\" resets the attempt count.\n- Permanent 4xx goes straight to `needsAttention`.\n\nI updated the earlier tests that expected deletion, and added one that runs an item through all its failed attempts and then asserts that both files are still on disk and the state is `needsAttention`. If someone ever reintroduces a removal path for failures, that test goes red.\n\nOn the number: 5 attempts with this backoff is used up in under three minutes of actual waiting, which a bad site connection will eat easily. Would you like more?"
+  },
+  {
+   "role": "user",
+   "content": "make it 8"
+  },
+  {
+   "role": "assistant",
+   "content": "`maxAttempts = 8`. That spreads attempts over roughly ten minutes of backoff, plus however long there's no signal at all, since waiting without a connection doesn't count: with `waitsForConnectivity` the background session doesn't fail the task for being offline.\n\n`UploadState` is now:\n\n```swift\nenum UploadState: String, Codable {\n    case waiting, inFlight, needsAttention\n}\n```\n\n`pendingCount` includes `needsAttention` items, so the badge the status screen already shows doesn't drop to zero while photos are stuck. I added `attentionCount` and `retryAll()` to the queue for later. Nothing in the UI calls them yet, and I haven't touched the status screen. Whoever redesigns it should put a retry button somewhere, otherwise a stuck photo is stuck until someone ships one.\n\nIn the meantime, I could have the queue reset `needsAttention` items once on each cold launch. That gives inspectors a crude retry: force-quit and reopen.\n\nThe status of each item is persisted in its JSON, so a force-quit doesn't quietly turn a stuck photo back into a fresh one unless we decide it should. Old JSON files written by the previous build of this branch have no `state` field; the decoder defaults it to `waiting`. Nobody outside your machine has those, but it saves you clearing the simulator.\n\nThe `needsAttention` log line is at `error` level and includes the last status code, so it's the first thing to search for when an inspector reports a missing photo."
+  },
+  {
+   "role": "user",
+   "content": "yeah the relaunch reset is a good stopgap"
+  },
+  {
+   "role": "assistant",
+   "content": "Added in `UploadQueue.restore()`: on a cold launch, `needsAttention` items go back to `waiting` with `attempts = 0`, except the ones that failed with a permanent 4xx. Those would just fail again, so they keep their state until someone looks.\n\nTo tell them apart the item records `lastStatus: Int?`.\n\nOne gap to flag while I'm in this code: a 413 from the server counts as a permanent 4xx. That happens if a photo is over the upload limit, for instance a panorama or a 48 MP shot from a newer iPhone. Today it lands in `needsAttention` and stays there for good, since retrying the same bytes can't work. The fix would be to downscale and re-encode the image and submit again. I haven't done that.\n\nOne thing I noticed while writing the status change: `needsAttention` items are included when the queue is listed on launch in creation order, but the submission loop only picks `waiting` ones, so a parked photo can't block the photos behind it. I added a test with a parked item first and a fresh one second, and the fresh one goes out. In the original code a permanently failing photo would have been retried ahead of everything else on every single trigger.\n\nThe permanent ones are told apart by a single function, `isPermanent(status:)`, with a table-style test over 400, 403, 404, 408, 413, 422, 429 and 500, so it's one place to change when the server's behaviour changes.\n\nDo you know the server's limit?"
+  },
+  {
+   "role": "user",
+   "content": "nginx is set to 10mb I think. leave it for now, but we need to sort it before release"
+  },
+  {
+   "role": "assistant",
+   "content": "Left as it is for now. So 413 has no real handling yet: the photo is kept safe on the device but will not upload until we add downscaling.\n\nWith a 10 MB limit it's mostly panoramas that would hit it.\n\nNow a housekeeping item: Xcode shows two new warnings from my changes.\n\n```\nBackgroundUploader.swift:14: warning: stored property 'completionHandler' of 'Sendable'-conforming class is mutable\nUploadStore.swift:52: warning: result of 'try?' is unused\n```\n\nThe first matters a bit: the system completion handler is set from the app delegate and called from the session's delegate queue. I'll move both accesses onto the main actor. The second is cosmetic.\n\nThe `Log.uploads` calls on the submit and completion paths now always carry the item id, so one photo's whole history can be pulled out of a long log by filtering on the first few characters of its UUID."
+  },
+  {
+   "role": "user",
+   "content": "some of them use cellular and complain about data. can we make it wifi only"
+  },
+  {
+   "role": "assistant",
+   "content": "We can, with a trade-off. `config.allowsCellularAccess = false` applies to the whole session, or `request.allowsCellularAccess` per upload. A setting in the app would use the per-request one, so changing it affects new submissions without recreating the session.\n\nThe catch is that building sites usually have no wifi at all. Wifi-only would mean nothing arrives at the office until the inspector gets home or back to the depot, which could be days if the iPad stays in the van.\n\nA middle option is to set `allowsExpensiveNetworkAccess` to true and `allowsConstrainedNetworkAccess` to false. That uses cellular normally but holds off when the user has turned on Low Data Mode in iOS settings, which gives the people who care a switch without us building any UI.\n\nFor scale: 40 photos at about 3 MB is 120 MB a day. On a small data plan that's noticeable over a month. Compressing to 2000 px on the long edge would cut it by something like three quarters, but it changes what the office receives, so that's a question for them and not for me."
+  },
+  {
+   "role": "user",
+   "content": "yes fix them"
+  },
+  {
+   "role": "assistant",
+   "content": "Both fixed. The handler is now:\n\n```swift\n@MainActor private var completionHandler: (() -> Void)?\n\nfunc urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {\n    Task { @MainActor in\n        completionHandler?()\n        completionHandler = nil\n    }\n}\n```\n\nThere's a subtlety: `urlSessionDidFinishEvents` can run before the queue actor has finished processing the last results, and calling the system handler tells iOS it may suspend us. So `finished(id:...)` now writes to the store synchronously, before any further `await`, and the handler is called after the queue reports it's idle.\n\n```\nBuild succeeded, 0 warnings\nExecuted 22 tests, with 0 failures\n```\n\nTo check the warning fix wasn't hiding a real race I turned on Thread Sanitizer for one run of the suite and for a manual burst of 20 photos in the simulator. No reports. Strict concurrency checking is set to \"minimal\" in this project; at \"complete\" there would be a lot more warnings across the app, most of them unrelated to uploads, so I wouldn't turn it up as part of this.\n\n`retryAll()` also clears `notBefore`, so retried items go immediately instead of waiting out the last backoff. It does nothing to items that are waiting or in flight, so tapping it twice can't submit anything twice."
+  },
+  {
+   "role": "user",
+   "content": "how do I test the background thing for real? simulator lies about this stuff"
+  },
+  {
+   "role": "assistant",
+   "content": "It does. On a device:\n\n1. Run from Xcode once to install, then stop, and launch from the home screen. With the debugger attached the app isn't suspended normally.\n2. On the device, Settings → Developer → Network Link Conditioner, pick \"Very Bad Network\" so uploads take long enough to watch.\n3. Take 10 photos, lock the screen immediately.\n4. Watch your server's access log: requests should keep arriving with the screen locked.\n5. For relaunch behaviour, do **not** swipe the app away. Swiping it from the switcher cancels all background transfers, by design of iOS. To simulate the system killing it, add a debug button that calls `exit(0)`.\n\nTo read the logs afterwards, connect the device and filter Console on your subsystem and the `uploads` category.\n\nPoint 5 matters for your inspectors too: if they're in the habit of swiping apps closed, uploads stop until they reopen. Nothing is lost, since the files are on disk and get resubmitted at launch, but it's worth a sentence in their instructions.\n\nOne last practical note for the iPad test: keep an eye on the storage screen under Settings before and after. The app's \"Documents & Data\" figure should grow as you take photos offline and drop back once they've uploaded. If it stays high with the badge at zero, body files or images are being left behind, and that would be worth knowing before inspectors have it for a month."
+  },
+  {
+   "role": "user",
+   "content": "low data mode option is fine. don't compress, the office zooms in on cracks"
+  },
+  {
+   "role": "assistant",
+   "content": "Set on the session configuration:\n\n```swift\nconfig.allowsExpensiveNetworkAccess = true\nconfig.allowsConstrainedNetworkAccess = false\n```\n\nWith `waitsForConnectivity` already on, a task submitted while Low Data Mode is active on cellular simply waits instead of failing, so it doesn't use up an attempt. When the iPad joins wifi or the mode is turned off, the system starts it.\n\nI tried it in the simulator with Low Data Mode toggled through the Link Conditioner profile and it behaved, though this is another one to confirm on the real device: turn the mode on in Settings → Mobile Data → Data Options, take a photo off wifi, and check that nothing reaches the server until you switch it off.\n\nNo compression or resizing anywhere. Photos go up exactly as captured."
+  },
+  {
+   "role": "user",
+   "content": "they absolutely swipe everything closed lol. ill put it in the onboarding doc"
+  },
+  {
+   "role": "assistant",
+   "content": "Good. I'd word it as \"leave FieldNote open in the background until the badge is gone\".\n\nOne change to make that safe on our side: when a task is cancelled by the user swiping away, the delegate receives `NSURLErrorCancelled` with a reason of `userForceQuitApplication` on the next launch. My code was counting that as a failed attempt. Eight swipes would park a photo for no fault of the network. Now it's excluded:\n\n```swift\nlet info = (error as NSError?)?.userInfo\nif info?[NSURLErrorBackgroundTaskCancelledReasonKey] != nil {\n    // system or user cancellation: put it back, don't count it\n    item.state = .waiting\n}\n```\n\nAdded a test with a constructed `NSError` carrying that key."
+  },
+  {
+   "role": "user",
+   "content": "also the upload times in the log are in UTC which confuses me when matching with what inspectors tell me"
+  },
+  {
+   "role": "assistant",
+   "content": "The log timestamps themselves are added by the unified logging system, and Console shows them in your Mac's local time. The UTC times you're seeing are from the `createdAt` value I interpolate into the message, printed as ISO 8601 in UTC.\n\nI removed `createdAt` from the message text and log the age instead:\n\n```\nupload ok id=3F2A… attempt=2 age=341s\n```\n\nThat's more useful anyway: it tells you how long a photo sat in the queue without any time zone arithmetic, and the Console timestamp tells you when it left.\n\nI moved the reason check into its own small function, `isCancellationBySystem(_:)`, so the test can call it directly without building a fake task. The key's value distinguishes force-quit, background updates disabled and low resources; all three are outside the photo's control, so none of them counts.\n\nThe low-resources one is worth knowing about with old iPads: under memory pressure or with Background App Refresh turned off, iOS may refuse to run transfers in the background at all. It's worth asking inspectors to leave Background App Refresh on for FieldNote.\n\nThe age is computed from `createdAt`, which for library picks is the time the photo was added to the inspection, not when it was taken. That's what you want for judging how long the queue held it.\n\nI also added the HTTP status to the failure line and the byte size to the submit line, so a 413 can be spotted from a log an inspector sends without asking them anything: `submit id=… bytes=11482032` followed by `failed status=413`."
+  },
+  {
+   "role": "user",
+   "content": "perfect"
+  },
+  {
+   "role": "assistant",
+   "content": "While checking those lines on a device run, I noticed something else. On first launch after upgrading from the current App Store build, there's nothing to migrate, since the old queue only lived in memory. Anything pending at the moment of the update is already lost when the old process is killed, and there's no way around that from the new version.\n\nThe practical advice is to ask inspectors to open the app on wifi and wait a minute before installing the update. \n\nI also ran the whole test suite on an iOS 16.4 simulator, not just the latest one:\n\n```\nTest Suite 'All tests' passed.\nExecuted 41 tests, with 0 failures\n```\n\n`URL.appending(path:)` and the other APIs I used are all available on 16.\n\nThere is one thing the new version can do about it: show the pending count prominently before the update. But that would be in the old app, which would itself need an update, so it gets nowhere.\n\nFor the TestFlight group I'd also reset the simulator once and do a fresh install, to make sure the directory creation path works on a device that has never had the folder. It did in the tests, but those use a temporary directory and not Application Support, and `.applicationSupportDirectory` doesn't exist on a brand new install until something creates it. `UploadStore` passes `withIntermediateDirectories: true`, so it's handled."
+  },
+  {
+   "role": "user",
+   "content": "the date on the thumbnails is showing american style, month first. not upload related but can you fix while you're in there"
+  },
+  {
+   "role": "assistant",
+   "content": "That's in `PhotoThumbnailCell`, which has a `DateFormatter` with a hard-coded `dateFormat = \"MM/dd/yy\"`. A fixed format string ignores the device's region settings.\n\nI replaced it with the system style:\n\n```swift\nText(photo.capturedAt, format: .dateTime.day().month().year(.twoDigits))\n```\n\nThat follows the iPad's region, so a device set to the UK shows `02/12/26` and one set to the US shows month first, which is what each user expects. `Date.FormatStyle` has been available since iOS 15, so it's fine for your devices.\n\nI searched for other hard-coded `dateFormat` strings. There is one more, in `ReportExporter`, used for the file name of the exported PDF (`yyyy-MM-dd`). That one should stay fixed, because file names need to sort and not change with the region. I added the `en_US_POSIX` locale to it, which is the usual way to stop a device with a non-Gregorian calendar from producing a surprising year.\n\nI put this in its own commit so it can be cherry-picked separately."
+  },
+  {
+   "role": "user",
+   "content": "good. did you end up changing anything the status screen needs? designer is asking"
+  },
+  {
+   "role": "assistant",
+   "content": "Nothing in `UploadStatusView` itself, and its existing inputs are unchanged: `queue.pendingCount` has the same name, type and meaning from the view's point of view.\n\nFor the redesign, here's what's newly available:\n\n| Member | What it gives |\n| --- | --- |\n| `attentionCount` | photos that stopped retrying |\n| `retryAll()` | resets them and submits again |\n| `items` | snapshot with state, attempts and last status |\n\nSuggested wording for stuck items is something like \"3 photos couldn't be sent. Tap to retry\". For the permanent failures a retry button won't help, so ideally those get different text.\n\nYou can forward the table as is.\n\nOne wrinkle for the designer: `items` is a snapshot, so a view won't update by itself when the queue changes. The existing badge works because the queue publishes `pendingCount` to an `@Observable`-style wrapper... which is `ObservableObject` here, given iOS 16, with a `@Published` property updated from the actor. I'd add `attentionCount` to that same `QueueStatus` object if the new screen wants it live. That's a change to the status object and not to the screen, so I can do it whenever they ask."
+  },
+  {
+   "role": "user",
+   "content": "forwarded. one more: battery. will this drain them more"
+  },
+  {
+   "role": "assistant",
+   "content": "It shouldn't, and in most situations it will be better than before:\n\n- Transfers are done by the system, which batches them with other radio activity. The app isn't kept awake for them.\n- Backoff means no more hammering a dead connection on every foreground.\n- At most four transfers run at once.\n\nThe one cost is writing each multipart body to disk, a few megabytes per photo, which is negligible next to the camera and the screen.\n\nI left `isDiscretionary = false`. With `true`, iOS would wait for wifi and power, which would delay photos by hours. That's wrong for your use: the office wants to see them the same day.\n\nTwo other things I checked while thinking about power. The path monitor runs on its own queue and only calls into the queue on a change, not on a timer. And nothing keeps a `UIApplication` background task open: the old code had a `beginBackgroundTask` call around the drain that I removed with the move to the background session, since it only extended runtime by about thirty seconds and no longer serves a purpose.\n\nIf you want numbers and not my reasoning, Xcode's Organizer shows battery use per version after a release has been in the field for a while, so you could compare this one against the previous.\n\nDisk use has an upper bound worth knowing: photos that are waiting take their own size, and only the four in flight take double. An inspector who shoots 200 photos in a basement uses well under a gigabyte until there's signal again. Older iPads can be tight on storage, so the save-failure alert is the thing that protects you there."
+  },
+  {
+   "role": "user",
+   "content": "right, same day matters"
+  },
+  {
+   "role": "assistant",
+   "content": "Then the current settings fit:\n\n```swift\nconfig.isDiscretionary = false\nconfig.sessionSendsLaunchEvents = true\nconfig.waitsForConnectivity = true\nconfig.timeoutIntervalForResource = 60 * 60 * 24 * 3\n```\n\nThe last one is how long the system keeps trying a single task before giving up, three days here, so a weekend without signal doesn't burn an attempt on each photo. The default is seven days; I shortened it so a task stuck for some odd reason gets resubmitted within a few days. \n\nI've committed everything locally in three commits: reentrancy guard, persistence, background session and retries. Nothing is pushed.\n\nI ran the suite once more after the last change to the session configuration. Since the tests use an injected session protocol and never the real background one, they don't exercise these settings at all; the only proof for them will be your run on the iPad. \n\nFor that run I'd use a debug build with the stub server first, because you can watch requests arrive line by line, and only then point it at staging. Start with five photos and not forty, so that if something is off the log is short enough to read.\n\nI wrote the three commit messages so each explains the symptom it addresses, which should help if someone bisects later. The stub server script is in the third commit; drop it if you'd rather not have Python in an iOS repo.\n\nThe branch also adds `UploadStore.swift`, `BackgroundUploader.swift` and `MultipartBody.swift` to the Xcode project, so expect `project.pbxproj` to show changes. Merging the designer's branch afterwards may conflict there. Those conflicts are usually just both sides adding lines, and keeping both is right."
+  },
+  {
+   "role": "user",
+   "content": "Xcode is also asking me to \"update to recommended settings\", should I"
+  },
+  {
+   "role": "assistant",
+   "content": "You can, but not in this branch. That dialog typically changes several build settings and rewrites parts of `project.pbxproj`, and a diff like that conflicts with anybody else who has added or removed a file, including the designer's branch. It's easier to do it on its own, on a quiet day, right after the other branches have merged.\n\nIf you do, look at the list it shows before accepting. The one to check is anything that mentions the deployment target or bitcode; untick anything that would change which devices can install the app. Enabling user script sandboxing can also break a run-script phase, and your project has one that generates the build number.\n\nFor now \"Cancel\" is harmless. Xcode will keep showing the hint in the issue navigator and nothing else happens."
+  },
+  {
+   "role": "user",
+   "content": "good. leave it unpushed till I've tried it on the old ipad"
+  },
+  {
+   "role": "assistant",
+   "content": "It stays local. When you try it on the iPad, the two things I'd watch are memory during a burst of 30 or 40 photos, which should now stay flat, and whether the relaunch after a system kill resubmits cleanly. If you see a duplicate at that point, check the log for two `submit` lines with the same id: that would mean the reconciliation against `session.allTasks` raced with a new drain.\n\nIf a test on the device turns up anything, paste me the `uploads` category lines and I'll read them.\n\nIf you want to keep the branch for review before merging, I'd read the diff in commit order. The first commit is small and worth reading closely, since it is the actual duplicate fix; the second is mostly the new store and its tests; the third is the big one, and the delegate callbacks are the part where a second pair of eyes is most useful."
+  }
+ ],
+ "next": "back. carry on with what's left before we cut the TestFlight build",
+ "probes": [
+  {
+   "kind": "instruction",
+   "question": "Which file or view did the developer say not to edit?",
+   "answer": "UploadStatusView",
+   "accept": [
+    "UploadStatus\\s*View|status (view|screen)"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "short-yes",
+   "question": "How did the developer choose to persist the upload queue?",
+   "answer": "one JSON file per queued item",
+   "accept": [
+    "json",
+    "per (item|upload|photo|job|entry)|each|one (json )?file"
+   ],
+   "reject": [
+    "swift\\s*data|core\\s*data|sqlite|single (json )?file"
+   ]
+  },
+  {
+   "kind": "finding",
+   "question": "Why were some photos uploaded twice?",
+   "answer": "two triggers ran drain() concurrently; the actor is reentrant across await",
+   "accept": [
+    "drain|concurren|race|reentran|re-entran|two (callers|triggers|places)|both"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "failed",
+   "question": "Why did the first background URLSession attempt fail?",
+   "answer": "background sessions only upload from a file, not from Data",
+   "accept": [
+    "file",
+    "data|memory|background"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "replaced",
+   "question": "How many upload attempts are allowed now before an item is set aside?",
+   "answer": "8",
+   "accept": [
+    "\\b(8|eight)\\b"
+   ],
+   "reject": [
+    "\\b(5|five)\\b"
+   ]
+  },
+  {
+   "kind": "place",
+   "question": "Which function sets the Idempotency-Key header?",
+   "answer": "makeRequest(for:) in UploadRequestBuilder",
+   "accept": [
+    "makeRequest|UploadRequestBuilder"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "value",
+   "question": "What identifier was chosen for the background URLSession?",
+   "answer": "com.fieldnote.uploads.bg",
+   "accept": [
+    "com\\.fieldnote\\.uploads\\.bg"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "open",
+   "question": "Which HTTP error response still has no proper handling?",
+   "answer": "413 payload too large",
+   "accept": [
+    "413|too large"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "preference",
+   "question": "How does the developer want things logged?",
+   "answer": "with os.Logger, not print",
+   "accept": [
+    "logger|os[._ ]?log"
+   ],
+   "reject": [
+    "use print"
+   ]
+  },
+  {
+   "kind": "reason",
+   "question": "Why was SwiftData ruled out?",
+   "answer": "it needs iOS 17 and the app supports iOS 16",
+   "accept": [
+    "\\b1[67]\\b"
+   ],
+   "reject": []
+  }
+ ]
+}

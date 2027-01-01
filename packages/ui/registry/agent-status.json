@@ -1,0 +1,22 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "agent-status",
+  "type": "registry:lib",
+  "title": "Agent Status",
+  "description": "Single-line agent status row with a state lamp and truncated target.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/agent-words",
+    "@dranz/cn",
+    "@dranz/lamp",
+    "@dranz/text"
+  ],
+  "files": [
+    {
+      "path": "src/lib/agent-status.tsx",
+      "type": "registry:lib",
+      "target": "@lib/dranz/agent-status.tsx",
+      "content": "import { looksLikePath, type AgentLine } from \"@/lib/dranz/agent-words\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { Lamp, LAMP_PRESETS, type LampPreset } from \"@/components/ui/dranz/lamp\";\nimport { PathText, Truncate } from \"@/components/ui/dranz/text\";\n\nexport interface AgentStatusLineProps {\n  line: AgentLine;\n  /** Lamp override. When omitted, shows a wait or stop lamp only when `line.tone` is set. */\n  lamp?: LampPreset | null;\n  /** Replaces `line.target`, such as a folded branch summary. */\n  detail?: string | null;\n}\n\n/** One-line status for an agent: optional lamp, action words, and target path or summary. */\nexport function AgentStatusLine({ line, lamp, detail }: AgentStatusLineProps) {\n  const resolvedLamp = lamp === undefined ? (line.tone ? LAMP_PRESETS[line.tone] : null) : lamp;\n  const tail = detail ?? line.target;\n  return (\n    <span className=\"flex min-w-0 items-center gap-2 text-xs text-muted-foreground\">\n      {resolvedLamp ? <Lamp {...resolvedLamp} /> : null}\n      <Truncate className={cn(tail && \"max-w-full shrink-0\", line.tone === \"wait\" && \"text-wait-ink\", line.tone === \"stop\" && \"text-stop-ink\")}>\n        {line.words}\n      </Truncate>\n      {detail ? (\n        <Truncate className=\"min-w-0\">{detail}</Truncate>\n      ) : line.target ? (\n        looksLikePath(line.target) ? <PathText path={line.target} className=\"min-w-0\" /> : <Truncate className=\"min-w-0\">{line.target}</Truncate>\n      ) : null}\n    </span>\n  );\n}\n"
+    }
+  ]
+}

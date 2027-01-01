@@ -1,0 +1,49 @@
+{
+  "name": "create-dranz",
+  "version": "0.2.0",
+  "description": "Start an agent app with Dranz OSS: npm create dranz@latest my-app",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "create-dranz": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "templates",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/axis-ve/dranz-oss.git",
+    "directory": "packages/create-dranz"
+  },
+  "homepage": "https://github.com/axis-ve/dranz-oss#readme",
+  "bugs": {
+    "url": "https://github.com/axis-ve/dranz-oss/issues"
+  },
+  "keywords": [
+    "ai",
+    "agents",
+    "create",
+    "starter",
+    "dranz-oss"
+  ],
+  "scripts": {
+    "build": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\" && tsc -p tsconfig.json && node scripts/copy-templates.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check:package": "publint --strict"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.1"
+  },
+  "devDependencies": {
+    "publint": "^0.3.25"
+  }
+}

@@ -1,0 +1,349 @@
+{
+ "id": "flaky-deploy",
+ "project": "A billing service deployed with Terraform and GitHub Actions, where the deploy fails now and then",
+ "turns": [
+  {
+   "role": "user",
+   "content": "our deploy fails maybe 1 in 5 times. rerun and it passes. terraform + github actions, repo is here. sick of it\nground rule: you never run terraform apply, not even against dev. plan is fine. applies go through the pipeline"
+  },
+  {
+   "role": "assistant",
+   "content": "Understood: I'll run `fmt`, `validate` and `plan` as needed, and never `apply`, in any environment. Anything that has to be applied goes through your workflow. I'll also not run anything else that writes to state, such as `import` or `state rm`, without asking you first.\n\nFirst look around:\n\n```\n$ ls . .github/workflows infra infra/modules\n.github/workflows:   deploy.yml  drift.yml  ci.yml\ninfra:               main.tf  variables.tf  backend.tf  envs/  modules/\ninfra/envs:          dev.tfvars  staging.tfvars  prod.tfvars\ninfra/modules:       api/  worker/  queue/\n```\n\n`deploy.yml` runs on every push to `main`: it plans and applies dev, then staging, then (after a manual approval) prod. `drift.yml` runs `terraform plan` on a schedule, every 30 minutes, for all three. State is in S3 with a DynamoDB lock table, one state key per environment.\n\n\"Fails sometimes and passes on rerun\" usually means one of: a lock held by another run, a cloud API that hasn't caught up yet after creating something, a throttle, or a flaky download of providers. They look different in the logs, so I'd rather read real failures than guess.\n\nCan I read the failed runs with `gh run list` and `gh run view --log-failed`? It's read-only.\n\nOne practical consequence: `plan` takes the state lock too, so if I run plans while you're deploying I could cause the very failure we're chasing. I'll use `-lock=false` for my own read-only plans and tell you if I ever need otherwise.\n\nHow the repo hangs together, from a first read: `infra/main.tf` wires three modules. `queue/` creates the SQS queue and its dead-letter queue, `worker/` the Lambda function that consumes it with its role and log settings, and `api/` the HTTP front that puts messages on the queue. Each environment differs only in its `.tfvars` file and state key, so whatever is wrong is likely wrong in all three.\n\nBefore I read anything else, is there a particular failure you have in mind, or a recent run you want me to start from? If not, I'll go through the history and sort the failures by error.\n\nIf something ever seems to need a command of that kind to move forward, I'll describe what it would do and leave the decision and the running of it to you and the pipeline."
+  },
+  {
+   "role": "user",
+   "content": "yes go ahead"
+  },
+  {
+   "role": "assistant",
+   "content": "I pulled the last 60 runs of `deploy.yml`. 13 failed. I read every failed log, and they are not all the same thing:\n\n| count | environment | error |\n|---|---|---|\n| 8 | staging, dev | `InvalidParameterValueException: The role defined for the function cannot be assumed by Lambda.` |\n| 4 | any | `Error acquiring the state lock` |\n| 1 | dev | provider download timed out |\n\nSo there are two real problems and one blip.\n\nThe lock one is the easier to explain. The lock info in the logs shows `Who: runner@...` and `Operation: OperationTypePlan`, and the timestamps land right after the half hour. That's `drift.yml`: its plan takes the lock, and if a deploy arrives in that window, the deploy gives up immediately, because no lock timeout is set.\n\nThe role one is in `modules/worker`: Terraform creates an IAM role and then a Lambda function that uses it. IAM is eventually consistent, so for a few seconds after a role is created Lambda can be refused when it tries to assume it. It happens when the role is new or its trust policy changed.\n\nOne puzzle: a role shouldn't be new on every deploy. I want to find out why it happens so often before proposing a fix.\n\nI also looked for a pattern in time of day, runner version or Terraform version, and found none that the two causes above don't already explain. The Terraform version is pinned in the workflow, 1.9.x, and provider versions are locked, so the runs are comparable with each other.\n\nA note on what the reruns hide: the Actions list shows the latest attempt's status, so a run that failed and passed on rerun looks green at a glance. I counted attempts, not runs, which is why the failure rate is higher than the list suggests.\n\nHere is one of the lock failures, trimmed, since the details in it are what identify the culprit:\n\n```\nError: Error acquiring the state lock\nLock Info:\n  ID:        6f1c0a2e-...\n  Path:      tf-state/billing/staging.tfstate\n  Operation: OperationTypePlan\n  Who:       runner@fv-az812\n  Created:   2026-.. 10:30:41 UTC\n```\n\nThe provider download one is a plain network timeout against the registry during `init`, before anything was planned. It left no trace and the rerun passed. I'd treat it as background noise unless it grows.\n\nWhat the two real ones have in common is that they are races. Neither depends on what you changed in a commit, which is why they look random from the outside and why rerunning \"fixes\" them."
+  },
+  {
+   "role": "user",
+   "content": "yeah why is it making new roles"
+  },
+  {
+   "role": "assistant",
+   "content": "Because of the name. In `modules/worker/main.tf`:\n\n```hcl\nresource \"aws_iam_role\" \"worker\" {\n  name = \"${var.service}-${var.env}-worker-${substr(var.git_sha, 0, 7)}\"\n  ...\n}\n```\n\nThe role name contains the commit hash. Every deploy from a new commit therefore **replaces** the role: create a new one, point the function at it, delete the old one. So every single deploy runs into the propagation window, and about one in five loses the race.\n\nThat also explains why reruns pass: on a rerun the commit is the same, the role already exists from the failed attempt and has had minutes to propagate.\n\nI checked whether anything depends on the name: the only references are `aws_iam_role.worker.arn` and `.id`, inside the module. `git log` shows the suffix was added in a commit \"unblock: role already exists\", which looks like a workaround for a clash after a partial destroy.\n\nTwo levels of fix:\n\n1. Give the role a stable name, so it is created once and then left alone. Removes nearly all occurrences.\n2. Also handle the genuine first-time case, where a brand-new environment creates the role and the function in the same run.\n\nChanging the name is itself one more replacement, so the first deploy after the change still has the race.\n\nTo show the sequence from one failed run:\n\n```\n14:02:11  aws_iam_role.worker (new): Creation complete\n14:02:12  aws_iam_role_policy_attachment.logs: Creation complete\n14:02:13  aws_lambda_function.worker: Modifying...\n14:02:14  Error: InvalidParameterValueException\n```\n\nTwo to three seconds between creating the role and asking Lambda to use it. In the successful runs the same gap exists and it simply happens to work.\n\nIt also leaves a trail: the account has had a long series of roles created and deleted, one per deploy. They're gone after each apply, but anyone reading CloudTrail for something else has to wade through them.\n\nI'd start with the first. It's a one-line change that removes the trigger, where the second only makes losing the race less likely. Do you want both, or one at a time?\n\nThere's a second effect of the hash worth mentioning. Because the old role is destroyed as part of the same apply, a failed apply can leave the function pointing at the old role while Terraform's state half describes the new one. I don't see that it ever caused trouble here, but a stable name removes that situation too.\n\nOn why it wasn't noticed earlier: the error names the role and Lambda, not the hash or the replacement, and the plan output that shows \"must be replaced\" scrolls past in an automated job that nobody reads when it is green. It only becomes obvious if you compare two plans from different commits side by side, which is what I did with the last two runs."
+  },
+  {
+   "role": "user",
+   "content": "how does the deploy even authenticate, is that part of it?"
+  },
+  {
+   "role": "assistant",
+   "content": "It isn't part of this failure, but I checked, since \"cannot be assumed\" can sound like a credentials problem.\n\nThe workflow uses GitHub's OIDC token: `aws-actions/configure-aws-credentials` with `role-to-assume`, one deploy role per account, and `permissions: id-token: write` on the jobs. There are no long-lived access keys in the repository or in its secrets as far as the workflow files show. If that were broken, the job would fail at the credentials step, before Terraform starts, and it never has in the 60 runs I read.\n\nThe role in the error is a different one: the execution role that the **Lambda function** uses at run time, which Terraform itself creates. The error means the Lambda service was told to use it and could not yet do so.\n\nOne observation in passing, not acted on: the deploy role's trust policy isn't managed in this repo, so I can't see whether it is restricted to the `main` branch. If it accepts any ref, someone with push access to any branch could deploy from it. Worth asking whoever set it up.\n\nNone of this needs to change for the problem at hand, and I haven't touched the credentials steps.\n\nThat is separate from the flakiness, and changing trust policies on a deploy role while we're debugging deploys is how you lock yourself out.\n\nI can read the run logs and the workflow files, and nothing more, on the GitHub side; repository settings and environment protection rules I haven't looked at.\n\nBack to the worker module when you're ready."
+  },
+  {
+   "role": "user",
+   "content": "do 1 first. small diffs please, no refactoring the modules while you're in there"
+  },
+  {
+   "role": "assistant",
+   "content": "Keeping it small. In `modules/worker/main.tf` the role is now:\n\n```hcl\nname = \"${var.service}-${var.env}-worker\"\n```\n\n`var.git_sha` is still used by the function's tags, so the variable stays.\n\nI planned it against all three environments:\n\n```\n$ terraform plan -var-file=envs/staging.tfvars\n  # module.worker.aws_iam_role.worker must be replaced\n  # module.worker.aws_iam_role_policy_attachment.logs must be replaced\n  # module.worker.aws_lambda_function.worker will be updated in-place\nPlan: 2 to add, 1 to change, 2 to destroy.\n```\n\nSame shape in dev and prod. The function is updated in place, so there is no downtime, but see the order: Terraform destroys the old role before creating the new one by default. For a few seconds the running function would point at a role that no longer exists, and invocations in that window would fail. In prod that matters.\n\nI added `lifecycle { create_before_destroy = true }` to the role. Since the names differ (old one has the hash, new one doesn't) both can exist at once, and the plan now shows create, update function, then destroy.\n\nThe role names aren't referenced by any policy outside this module; I searched the repo for `-worker-`.\n\nI did not touch `modules/api` or `modules/queue`. The API module uses a similar naming helper but without the hash, so it doesn't have this problem.\n\nThe plan output also lists the function's `source_code_hash` as unchanged, so this deploy would not upload new code by itself; only the role reference moves. That is worth knowing if something misbehaves afterwards: the code is the same as before.\n\nNo data is at stake in the replacement: a role is only a set of permissions, and Terraform recreates the same ones from the module.\n\n`fmt -check` is clean. Say if you want it committed.\n\nI left the module's indentation and ordering as they were, even where `terraform fmt` has nothing to say but I might have written it differently, so that the diff shows only what matters.\n\nNothing here has been applied; these are plans only, run from my checkout of your branch against each environment's own state."
+  },
+  {
+   "role": "user",
+   "content": "ok. commit but dont push yet"
+  },
+  {
+   "role": "assistant",
+   "content": "Committed on a branch, `fix/flaky-deploy`: `worker: give the lambda role a stable name`. Not pushed.\n\nWhile it's fresh: with a stable name, the \"role already exists\" situation that the hash was working around can come back, if an apply ever dies between creating the role and writing it to state. The right answer then is to import the existing role, once, not to make names unique. I'll mention it in the pull request description so whoever hits it knows.\n\nFor the first-time case (step 2), the options are:\n\n- `time_sleep` from the `hashicorp/time` provider between the role and the function,\n- a retry of the whole `apply` step in the workflow,\n- or nothing, and accept that creating a brand-new environment might need a rerun.\n\nI'll come back to this after the lock problem, unless you want it now.\n\nI checked `git status` before committing: one file changed, four lines added and one removed. Your working copy had an edit in `envs/dev.tfvars` that I did not make, and I left it out of the commit and as it was.\n\nMy order of preference is the sleep, then nothing, then the retry.\n\nOn the description: it helps the next person more if it says why the suffix existed, as far as we know it, than only that it is gone."
+  },
+  {
+   "role": "user",
+   "content": "just retry the apply in the workflow, simplest"
+  },
+  {
+   "role": "assistant",
+   "content": "I'll do that. In `deploy.yml` the apply step becomes a loop of three attempts with a 30 second pause:\n\n```bash\nfor attempt in 1 2 3; do\n  terraform apply -auto-approve tfplan && exit 0\n  echo \"apply failed (attempt $attempt)\"; sleep 30\ndone\nexit 1\n```\n\nOne problem shows up as soon as I write it. `tfplan` is a saved plan. If the first attempt changed anything before failing, the saved plan is stale, and Terraform refuses it: `Error: Saved plan is stale`. So the second and third attempts would fail for that reason, every time, in exactly the case we care about.\n\nTo make the retry work, the attempts after the first have to re-plan:\n\n```bash\nterraform apply -auto-approve tfplan && exit 0\nsleep 30\nterraform apply -auto-approve -var-file=envs/$ENV.tfvars\n```\n\nThat works, but know what it means for prod: your approval is given for the plan shown in the job. A retry applies a **new** plan that nobody has looked at. Usually it is just the rest of the first one, but not necessarily.\n\nDo you still want it?\n\nThere is a second, smaller drawback: a retry can't tell a propagation delay from a real mistake. A genuine error in the configuration would be tried three times, adding a minute and a half and three copies of the same message before the job fails.\n\nI wrote that loop but haven't committed it, so dropping it costs nothing.\n\nIf you'd rather keep the approval meaningful, the sleep inside Terraform keeps the whole thing in one reviewed plan.\n\nIt also only covers this one failure for as long as someone remembers why the loop is there."
+  },
+  {
+   "role": "user",
+   "content": "hm no. not applying stuff nobody saw. what was the other one, the sleep"
+  },
+  {
+   "role": "assistant",
+   "content": "The sleep goes into the module, between the attachment and the function, and leaves the workflow alone:\n\n```hcl\nresource \"time_sleep\" \"iam_propagation\" {\n  create_duration = \"30s\"\n\n  triggers = {\n    role_arn = aws_iam_role.worker.arn\n  }\n\n  depends_on = [aws_iam_role_policy_attachment.logs]\n}\n\nresource \"aws_lambda_function\" \"worker\" {\n  role = time_sleep.iam_propagation.triggers.role_arn\n  ...\n}\n```\n\nReferring to the role through `triggers` matters: it makes the function wait for the sleep, and it makes the sleep happen again only when the role ARN changes. On an ordinary deploy nothing sleeps.\n\nIt adds the `hashicorp/time` provider, so `versions.tf` and the lock file change. The plan in dev shows one extra resource to add.\n\nIt is not elegant. It's a guess about how long AWS takes. But it applies only what was approved, and it only costs time when a role is actually being created.\n\nAn alternative I considered and rejected: a `local-exec` provisioner that polls `aws iam get-role`. It looks more precise, but `get-role` succeeding does not mean that Lambda can assume the role yet, so it would return at once and fix nothing.\n\nShall I?\n\nThirty seconds is the figure you most often see used for this, and it is comfortably above the gaps I saw in your logs.\n\nIt is also easy to take out again: removing the resource and pointing `role` back at the ARN restores the current behaviour, with nothing left behind in AWS, since a sleep only ever exists in Terraform's state."
+  },
+  {
+   "role": "user",
+   "content": "do it"
+  },
+  {
+   "role": "assistant",
+   "content": "Done, as above. Files changed: `modules/worker/main.tf`, `versions.tf` and `.terraform.lock.hcl`.\n\n`terraform providers lock` needs the platforms spelled out or the lock file will only have hashes for my machine, and the Linux runner would fail at `init` with a checksum error. I ran:\n\n```\nterraform providers lock -platform=linux_amd64 -platform=darwin_arm64\n```\n\n`validate` passes, and the plan for dev is as expected. Committed: `worker: wait for IAM before creating the function`.\n\nI also noticed that `aws_iam_role_policy.queue_access`, the inline policy that lets the function read the queue, is not in the `depends_on`. If it lags, the function is created fine but its event source mapping can fail with a permissions error. It isn't in any of the logs I read, but it's the same class of race, so I added it to the list. It's one line, in the same commit.\n\nA note for reviewers: the lock file diff looks big compared with the change, because it gains a whole block of hashes for the new provider. That is expected. None of the existing provider versions moved, which I checked line by line, since an accidental AWS provider upgrade inside a flakiness fix is the last thing you want.\n\nI have not pushed this. Both worker changes are on the branch for you to look at, and nothing has been applied anywhere.\n\nTo try the whole first-time path for real would mean creating a throwaway environment through the pipeline, with its own state key and variable file. I haven't proposed that because it is more work than the risk justifies, but it is the only way to see the sleep act before it is needed."
+  },
+  {
+   "role": "user",
+   "content": "does the sleep slow down every deploy?"
+  },
+  {
+   "role": "assistant",
+   "content": "No. `time_sleep` is a resource with state, like any other. It runs its delay when it is **created**, or when something in its `triggers` changes and it has to be replaced. The only trigger is the role ARN. With a stable role name the ARN stays the same from one deploy to the next, so Terraform sees an up-to-date resource and moves on without waiting.\n\nYou pay the wait in three cases: the first apply that introduces it, a brand-new environment, and any future change that replaces the role, such as renaming it.\n\nThe one thing it does not cover: if someone edits the role's *permissions*, the ARN is unchanged, so there is no wait, and a new permission could take a few seconds to take effect. That affects the function's first invocations, not the apply, and SQS would redeliver the message.\n\nYou can see which case you're in from the plan: if `time_sleep.iam_propagation` isn't listed, nothing will wait.\n\nPlanning dev again now shows the sleep as a single \"will be created\", which is the one-off case.\n\nNothing else in the module gained a delay."
+  },
+  {
+   "role": "user",
+   "content": "now the lock"
+  },
+  {
+   "role": "assistant",
+   "content": "Three things could be done, from smallest to largest:\n\n1. Add `-lock-timeout` to the plan and apply commands in `deploy.yml`, so a deploy waits for the drift check to finish instead of failing.\n2. Run the drift plan with `-lock=false`. A read-only plan doesn't need to hold the lock. The risk is that it reads state while an apply is writing it and reports nonsense drift.\n3. A shared `concurrency` group across both workflows, so GitHub never runs them at the same time.\n\nI'd do 1 now. The drift plan takes between 1 and 3 minutes per environment according to its run history, so a 10 minute timeout covers it with plenty of room. It's a two-line change and doesn't touch how drift works.\n\nSeparately, `deploy.yml` has no `concurrency` block at all. If you merge two pull requests a minute apart, two deploys run side by side and fight over the same lock. I saw one failure like that among the four.\n\nTo put numbers on the collision: drift holds each environment's lock for up to 3 minutes out of every 30, so a deploy arriving at a random moment has something like a one in ten chance of meeting it, per environment. That matches four lock failures in 60 runs well enough.\n\nThe error message itself shows that the deploy didn't wait at all: the default lock timeout is zero, so one unlucky second is enough to fail the whole job, including the environments after it, because staging and prod only run if the previous one succeeded.\n\nOption 3 has a cost I don't like: a long drift run would hold back a deploy for every environment at once.\n\nOption 2 I'd only take if waiting turned out to be a problem. A drift report that is wrong now and then trains people to ignore it, and then it has no purpose at all.\n\nI'll wait for your pick before editing the workflow."
+  },
+  {
+   "role": "user",
+   "content": "ok 1, and also the concurrency thing for deploys"
+  },
+  {
+   "role": "assistant",
+   "content": "For the concurrency block, one choice is yours. When a newer push arrives while a deploy is running, GitHub can either:\n\n- **cancel** the running one (`cancel-in-progress: true`), so only the newest commit gets deployed, or\n- **queue** the new one (`cancel-in-progress: false`), so the running one finishes first.\n\nCancelling looks efficient, but it interrupts `terraform apply` part way. Terraform tries to stop cleanly, and if the runner is killed before it does, the lock stays in DynamoDB and every later run fails until someone removes it by hand.\n\nThe group would be per environment, `deploy-${{ matrix.env }}` on each job, so a long prod approval doesn't block dev.\n\nWhich one do you want: cancel or queue?"
+  },
+  {
+   "role": "user",
+   "content": "queue. we got a stuck lock last month from cancelling, never again"
+  },
+  {
+   "role": "assistant",
+   "content": "Queue it is. In `deploy.yml`, on each environment job:\n\n```yaml\nconcurrency:\n  group: deploy-${{ matrix.env }}\n  cancel-in-progress: false\n```\n\nand `-lock-timeout=10m` on both `plan` and `apply`.\n\nOne subtlety of GitHub's queueing that you should know: it keeps at most **one** pending run per group. If three pushes arrive while a deploy runs, the middle one is cancelled while still waiting, and only the newest is deployed afterwards. That is harmless here, because the newest commit includes the middle one, and nothing is interrupted while running. It will show up in the Actions list as \"cancelled\", which might look alarming.\n\nCommitted: `deploy: wait for the state lock, one deploy per environment at a time`.\n\nI checked the YAML with `actionlint`, which passes. I can't exercise the queueing behaviour without pushing two commits to `main`, so it is untested until it happens for real.\n\n`ci.yml` is left alone; it doesn't touch state or the cloud, so it has nothing to queue for.\n\nThe group names don't include the branch, on purpose: two runs for the same environment must wait for each other wherever they come from.\n\nBoth settings are in the workflow file, so they're reviewed like any other change. Nothing was altered in the repository's settings on GitHub, and the prod environment's approval rule is as before.\n\nA queued job shows in the Actions page as waiting on the concurrency group, with a link to the run that holds it, so it's easy to see why nothing seems to be happening.\n\nI'll mention the pending-run behaviour in the pull request too, so a teammate who sees a cancelled run doesn't go hunting for who pressed the button."
+  },
+  {
+   "role": "user",
+   "content": "10m feels long, job timeout is 15"
+  },
+  {
+   "role": "assistant",
+   "content": "You're right, and it's a real conflict, not just a feeling. `deploy.yml` has `timeout-minutes: 15` per job. A deploy that waits 10 minutes for the lock has 5 left for init, plan and apply. A job killed by the timeout during apply is the same stuck lock you never want again.\n\nThe drift plan's worst run in the history is 3 minutes 10 seconds. I changed the lock timeout to **4m**: above the worst observed wait, and it leaves at least 11 minutes for the deploy, whose slowest successful run took 6 and a half.\n\nAmended the commit, since it wasn't pushed.\n\nIf waiting ever fails now, it fails cleanly, before anything is changed, with the lock holder's name in the message.\n\nI also considered raising `timeout-minutes` instead. I'd rather not: a deploy that takes 25 minutes is broken in some other way, and you want to hear about it.\n\nThe arithmetic is worth a comment in the file, so the next person doesn't raise one number without looking at the other. I added one line above the job's `timeout-minutes` saying that the lock timeout has to stay well under it."
+  },
+  {
+   "role": "user",
+   "content": "should we split prod into its own workflow? might be cleaner"
+  },
+  {
+   "role": "assistant",
+   "content": "It would be cleaner to read, and it wouldn't fix anything here. The three jobs are already separate, prod has its approval gate, and the concurrency groups are now per environment.\n\nA separate workflow would need the dev and staging results passed across, typically with `workflow_run` or a reusable workflow, and `workflow_run` in particular has surprising rules about which version of the file it runs. That is more moving parts in exactly the place we're trying to make dependable.\n\nIf what bothers you is the duplication between the three jobs, a reusable workflow called three times would remove it. It's a fair tidy-up for another day, and it would be a much larger diff than everything so far put together."
+  },
+  {
+   "role": "user",
+   "content": "no, leave it"
+  },
+  {
+   "role": "assistant",
+   "content": "Leaving the workflow structure as it is.\n\nIf the duplication starts to hurt, for instance when a change has to be made three times and one gets missed, that would be the moment to revisit it. The two lock timeout edits today were small enough to check by eye.\n\nThe branch is otherwise ready: both worker commits and the workflow commit are there, each on its own."
+  },
+  {
+   "role": "user",
+   "content": "push it, open the PR"
+  },
+  {
+   "role": "assistant",
+   "content": "Pushed `fix/flaky-deploy` and opened the pull request against `main`, titled \"Fix intermittent deploy failures\". The description goes through both causes and what the branch does about each, with the failure counts from the logs.\n\n`ci.yml` ran on it: `fmt` and `validate` green. It does not plan, so the PR itself shows no plan output. I pasted the three plan summaries into the description so a reviewer can see the replacement that will happen once.\n\nMerging will deploy dev and staging straight away, and prod after your approval. The first run is the one with the role replacement. I have not merged, and won't.\n\nThe first run after the merge is the riskiest one, because it does the role replacement, so it's worth watching it and not just waiting for a notification. Tell me when it has merged and I'll follow it.\n\nFor your reviewer: the diff is `modules/worker/main.tf`, `versions.tf`, the lock file and `deploy.yml`. Nothing in the API or queue modules, and nothing in the variable files.\n\nI also noted in the description how to undo it: reverting the merge puts the hashed name back, which is one more replacement and no data is involved, since the role holds nothing but permissions.\n\nI have not requested a reviewer, since I don't know who normally looks at infrastructure changes here; add whoever you like.\n\nThe branch is up to date with `main`, so there are no conflicts to resolve."
+  },
+  {
+   "role": "user",
+   "content": "merged. dev went fine, staging failed!! 'EntityAlreadyExists: Role with name billing-staging-worker already exists'"
+  },
+  {
+   "role": "assistant",
+   "content": "Don't rerun yet. I'm reading the run.\n\nThe create of `billing-staging-worker` was refused because a role of that name is already in the staging account, and it isn't in staging's state. I checked with read-only calls:\n\n```\n$ aws iam get-role --role-name billing-staging-worker --profile staging-ro\n  \"CreateDate\": \"2025-02-11T...\",  \"Tags\": []\n```\n\nIt's nearly two years old and has no tags, while everything this repo creates is tagged `managed-by = terraform`. So it was made by hand, or by something older than this Terraform, and it is probably the clash that made somebody add the hash suffix in the first place. Dev had no such leftover, which is why dev passed.\n\nNothing is broken in staging: the failure happened on the create, before the function was touched, so the old hashed role is still in place and attached.\n\nOptions:\n\n- **Import** the old role into staging state. But I don't know what else it is used by, and Terraform would overwrite its trust policy and take ownership of it.\n- **Rename** ours to `billing-staging-worker-fn` (same pattern for all environments), and leave the unknown role alone.\n- Delete the old role, if you know it's dead.\n\nI'd rename. Is there prod access for me to check whether prod has a leftover too, before you approve the prod step?\n\nThe trust policy on the unknown role allows `ec2.amazonaws.com`, not Lambda, which suggests it belonged to some instance setup. That's a hint, not proof that it is unused; `get-role` shows no `RoleLastUsed` date, and the absence of one only covers a limited tracking period.\n\nI'd rather not import something whose purpose neither of us knows into a pipeline that applies automatically on merge. The first change Terraform would make to it is to its trust policy, and if anything else still uses it, that thing stops working with no error on our side.\n\nDev is fine as it is now and needs no action. The only thing waiting is the prod approval in the same run, which I'd leave unapproved until we know whether prod has the same leftover.\n\nTo be clear about the cause, since it looks like the fix broke something: the change to a stable name exposed an old leftover. Terraform was asked to create a name that someone else had taken long ago. Your other environments' state and resources are untouched by the failure.\n\nWhich would you like? Whatever you pick, I'll plan all three environments before pushing, so you can see the effect first.\n\nNo apply is in progress and no lock is held; I checked the lock table for stragglers."
+  },
+  {
+   "role": "user",
+   "content": "rename. dont approve prod. theres a prod-ro profile"
+  },
+  {
+   "role": "assistant",
+   "content": "I won't approve anything; the prod job is waiting on your approval and stays that way.\n\nI checked prod with `prod-ro`: there is a `billing-prod-worker` role there too, same vintage, no tags. So prod would have failed exactly like staging. Good that it didn't get that far.\n\nThe rename, in `modules/worker/main.tf`:\n\n```hcl\nname = \"${var.service}-${var.env}-worker-fn\"\n```\n\nI checked that no `-worker-fn` role exists in any of the three accounts, and planned all three. Dev will replace its role once more (it has the un-suffixed one from this morning); staging and prod go from the hashed name to `-worker-fn`. All three are create-before-destroy, and the sleep covers the new role's propagation.\n\nCommitted and pushed to a second branch, `fix/worker-role-name`, with a new PR. You'll need to **reject or cancel** the waiting prod job from the old run, not approve it, since that run still wants the clashing name. That's your click, not mine.\n\nThe two old hand-made roles are still sitting there. They do nothing to us now, but somebody should find out what they're for.\n\nI also searched all three accounts for other names that our configuration wants to create, queues, log groups and the API role, to see if there are more surprises of this kind waiting. Nothing else would clash.\n\nThe cost of the rename is small: one extra role replacement in dev, and a name that is three characters longer. All the names stay well within IAM's 64 character limit; the longest is `billing-staging-worker-fn` at 25.\n\nOne more thing to expect in the new pull request: its description will say that dev is replaced again, so your reviewer isn't surprised to see a role destroyed in an environment that was already \"done\".\n\nI used the read-only profiles for all of these checks, and only `get` and `list` calls.\n\nThe old run's summary page is where the cancel button is."
+  },
+  {
+   "role": "user",
+   "content": "cancelled it. merged the new one"
+  },
+  {
+   "role": "assistant",
+   "content": "Watching the run.\n\n```\ndev      success   4m12s\nstaging  success   5m03s\nprod     waiting for approval\n```\n\nIn staging the log shows the sleep doing its job:\n\n```\nmodule.worker.time_sleep.iam_propagation: Still creating... [30s elapsed]\nmodule.worker.aws_lambda_function.worker: Modifying...\n```\n\nThe plan in the prod job shows what we expect: role and attachment created, function updated in place, old role destroyed afterwards. No other changes.\n\nIt's yours to approve when you're ready. I'd do it at a quiet time only out of habit; with create-before-destroy the function always has a valid role.\n\nThe dev job replaced its role a second time, as planned, and waited its 30 seconds before updating the function.\n\nDev's function answered a test message from the queue within a second of the apply, and staging's dead-letter queue is empty.\n\nNothing in the other two modules appears in any of the three plans, which is what we want from a change this narrow.\n\nThe whole staging job took a little over five minutes, in line with its usual time plus the one-off wait.\n\nI'll leave the prod job alone and stay out of the way until you've decided."
+  },
+  {
+   "role": "user",
+   "content": "approved... failed. 'role defined for the function cannot be assumed'"
+  },
+  {
+   "role": "assistant",
+   "content": "The same error we set out to fix, so the 30 seconds were not enough this time.\n\n```\ntime_sleep.iam_propagation: Creation complete after 30s\naws_lambda_function.worker: Modifying...\nError: InvalidParameterValueException: The role defined for the function cannot be assumed by Lambda.\n```\n\nCurrent state of prod, checked read-only: the function still has its old hashed role and is serving normally (error count flat in the last 15 minutes). The new `-worker-fn` role exists and is in state. Because of create-before-destroy the old one was not deleted.\n\nSo a rerun is safe and will very likely pass, since the role has now had plenty of time.\n\nAbout the fix itself: AWS publishes no guaranteed figure for IAM propagation. In the failed logs from before, the gap between role creation and the rejected call was never more than about 20 seconds, which is why I thought 30 generous. It wasn't. I'd raise it to 45 seconds. It costs 15 seconds only on the rare run that creates a role. It is still a guess, just a better-padded one.\n\nIt's worth being straight about why it showed up in prod and not in dev or staging an hour earlier: nothing differs in the configuration. Propagation time varies, and each environment is an independent roll of the dice.\n\nI checked the other possibility too, that the trust policy of the new role is wrong. It is not: it names `lambda.amazonaws.com` and is the same document that dev and staging accepted.\n\nI don't think this is a reason to go back to the retry loop. The failure is safe: nothing was destroyed, the function never pointed at an unusable role, and a rerun finishes the job with a plan you can read first. The sleep makes it rarer; it was never going to make it impossible.\n\nIf it ever fails this way again with 45 seconds, I would stop padding the number and look at a targeted retry around just the function, or accept the occasional rerun for new environments. That is a decision for then.\n\nDo you want the change to 45?\n\nNothing needs doing in a hurry: prod is healthy on the old role."
+  },
+  {
+   "role": "user",
+   "content": "45 is fine. rerun is mine?"
+  },
+  {
+   "role": "assistant",
+   "content": "Yes, the rerun is yours: \"Re-run failed jobs\" on that run will re-plan prod and ask for approval again, so you see the new plan. It should show only the function update and the destroy of the old role.\n\nI've changed `create_duration` to `\"45s\"` in `modules/worker/main.tf` and pushed it to a branch with a small PR. It doesn't need to go in before your rerun; a changed duration alone doesn't recreate the sleep resource or touch the role.\n\nAfter the rerun I can check that the function points at `billing-prod-worker-fn` and that the old role is gone.\n\nDon't use \"Re-run all jobs\": it would apply dev and staging again, which is harmless but slow and unnecessary.\n\nThe waiting `-worker-fn` role costs nothing in the meantime.\n\nTell me when it has finished, either way.\n\nThe PR for the duration is separate from everything else and can be reviewed in seconds."
+  },
+  {
+   "role": "user",
+   "content": "green. check it"
+  },
+  {
+   "role": "assistant",
+   "content": "Checked with `prod-ro`:\n\n```\nfunction billing-prod-worker  Role: arn:aws:iam::...:role/billing-prod-worker-fn\nState: Active   LastUpdateStatus: Successful\nbilling-prod-worker-3fa9c1e  -> NoSuchEntity (deleted)\n```\n\nInvocations in the last 30 minutes: 412, errors: 0. The queue's oldest message is 2 seconds old, so nothing is backing up.\n\nThe 45 second change is merged, I see. All three environments now have the stable role name, and an ordinary deploy no longer creates any IAM resources at all. That's the real fix; the sleep is just for new environments.\n\nI also confirmed that the event source mapping is `Enabled` and last reported no processing problem, so the permissions on the queue came across to the new role correctly. The inline queue policy is attached to `billing-prod-worker-fn` with the same statements as before.\n\nThe dead-letter queue in prod has not received anything since the failed attempt, so no message was lost along the way.\n\nIf the old role had still been there, a second apply would have cleaned it up on its own, since Terraform tracks it as a deposed object until the delete succeeds. That didn't come up."
+  },
+  {
+   "role": "user",
+   "content": "what about drift.yml, its been red all morning"
+  },
+  {
+   "role": "assistant",
+   "content": "Looked at it. The drift workflow fails when `plan -detailed-exitcode` returns 2, meaning \"there are changes\". Today's red runs report two different things:\n\n1. Before the prod rerun, it saw the half-applied state: the old role still attached. That's correct and has since resolved itself.\n2. Every run, staging: `aws_cloudwatch_log_group.worker` wants to be **created**. It already exists in AWS, so an apply would fail on it. Lambda creates its own log group on first invocation, under the function's name, and the staging one was created that way before Terraform managed it.\n\nItem 2 isn't new today; it has been red every run since at least the start of the retained history. It hasn't broken deploys only because... it should have. Looking closer, the resource was added three days ago and staging's last successful apply was before that. Today's staging apply created it? No: the log shows `ResourceAlreadyExistsException` was not raised, and the group is tagged. Let me re-read the latest run before I say more.\n\nThe job stops at the first environment that reports changes, so a red run in staging also means prod wasn't checked that time.\n\nI'm reading the logs only; nothing has been planned or changed from here.\n\nThe drift job runs the same Terraform and provider versions as the deploy, so a difference in tooling is not the explanation for anything here. It also uses the same variable files, which rules out a mismatch between what drift compares and what deploy applies."
+  },
+  {
+   "role": "user",
+   "content": "ok"
+  },
+  {
+   "role": "assistant",
+   "content": "I re-read it, and my item 2 was wrong. The latest staging drift run, after your merge, is **green**. The log group showed as \"to be created\" only in runs between the merge of the logging change three days ago and this morning's successful staging apply, which created it. I had read an older run's output as current.\n\nWhat is left over is something else: an orphaned log group in staging called `/aws/lambda/billing-staging-worker-old`, not in any state, from a function that no longer exists. Drift doesn't see it, because Terraform only compares what it manages. It costs a little storage and has no retention set, so it keeps its logs forever.\n\nIt's harmless to the pipeline. Deleting it is destructive and I'd want you to look at it first; if the logs have no value, delete it from the console.\n\nSorry for the false alarm. The red runs you saw this morning were item 1 and the older runs before the apply.\n\nThe orphaned one is easy to spot in the console by the `-old` ending and by having no new log streams in months.\n\nI should have checked the timestamps of the runs I was reading before reporting. I'll quote the run date with any drift finding from here on, so you can tell at once whether it is current.\n\nThe `-old` suffix suggests someone renamed the function by hand once and the logs stayed behind, though nothing in the history confirms it.\n\nSo the only drift-related change I'd still consider is how often it runs."
+  },
+  {
+   "role": "user",
+   "content": "later. the drift schedule every 30 min is silly tho"
+  },
+  {
+   "role": "assistant",
+   "content": "It is frequent for what it does: 48 runs a day, each locking three states in turn. Since it's the main source of lock contention, running it less helps directly.\n\nIn the history, drift was found and acted on only a handful of times, always by someone looking the next morning. I'd suggest every 6 hours, or once a day before working hours:\n\n```yaml\nschedule:\n  - cron: \"17 5 * * 1-5\"\n```\n\nThat's 05:17 UTC on weekdays. The odd minute avoids the top-of-the-hour crowd, when GitHub often delays scheduled runs.\n\n`workflow_dispatch` is already there, so you can still run it by hand whenever you want.\n\nIf you want to be told about drift and not just see a red mark, a step that opens an issue when the plan returns 2 would do it. That's optional and I wouldn't bundle it with the schedule change.\n\nThe trade-off is how long a manual change in the console can go unnoticed: up to a day, or three over a weekend. Say which schedule you prefer.\n\nEvery run also pays for three provider downloads, which is where the one timeout in the history could as easily have landed.\n\nNothing is changed yet."
+  },
+  {
+   "role": "user",
+   "content": "daily weekdays is fine"
+  },
+  {
+   "role": "assistant",
+   "content": "Changed `drift.yml` to the cron above and added `-lock-timeout=4m` there as well, so that if someone triggers it by hand during a deploy it waits and doesn't fail. Committed and opened as a small PR.\n\nWith drift once a day at a quiet hour, the lock error should effectively disappear. I'd not add a shared concurrency group across the two workflows; it would make deploys wait behind drift even for environments it isn't touching.\n\nThe change is two lines in that one file.\n\nBecause scheduled workflows only take their definition from the default branch, the new timing takes effect once that PR is merged, not before. Until then it keeps running every half hour.\n\nYou can trigger one run by hand after merging to confirm it still passes.\n\nNothing else in the schedule block changed, and `deploy.yml` is not part of this PR.\n\nWhile in that file I did not change the permissions block or the matrix; drift still covers all three environments, one after another, as before."
+  },
+  {
+   "role": "user",
+   "content": "can you tell if its actually fixed"
+  },
+  {
+   "role": "assistant",
+   "content": "Partly, so far. Since the second PR merged there have been 6 deploy runs: 6 green. With a failure rate of roughly 1 in 5 before, six in a row would happen about a quarter of the time by luck alone, so that is not proof.\n\nThe stronger evidence is structural: the plans of those 6 runs contain no IAM creates, so the error that made up 8 of the 13 failures cannot occur on them. The lock errors need a collision that now has one window a day instead of 48.\n\nIf you want a number, look again after about 30 runs. Zero failures in 30 would be hard to get by luck at the old rate. I can do that whenever you ask; nothing will notify me.\n\nThe provider download timeout can still happen; it was 1 of 60. A provider cache in the workflow (`actions/cache` on `TF_PLUGIN_CACHE_DIR`) would mostly remove it. Not done.\n\nWhat would count against the fix, so you can recognise it: the same `cannot be assumed` message on a run whose plan creates no role, or a lock error whose holder is another deploy and not the drift job. Either would mean my explanation was incomplete.\n\nI'd also count only first attempts, as before, so the two numbers can be compared.\n\nI'd rather say \"not yet shown\" than \"fixed\" until then.\n\nSeparately, the run history will keep the old failures, so any \"success rate\" badge or graph will look bad for a while. Count from the merge of the second PR.\n\nIf it helps, the same pass through the logs that produced the first table takes a few minutes, so there's no need to keep your own tally.\n\nNothing else needs to change for that; the logs are kept long enough to cover a few weeks of merges at your usual pace."
+  },
+  {
+   "role": "user",
+   "content": "whats that lock table anyway, is it backed up"
+  },
+  {
+   "role": "assistant",
+   "content": "It's `tf-locks` in the shared account, one item per state key while a run holds it, plus a digest item for each state. Losing it wouldn't lose infrastructure: locks are temporary and the digests can be rebuilt. The thing that matters is the state bucket.\n\nI checked both, read-only:\n\n- the S3 state bucket has versioning **enabled**, so a bad state file can be rolled back,\n- the DynamoDB table has point-in-time recovery disabled, which is fine given the above,\n- the bucket has no lifecycle rule, so old versions accumulate; at its current 40 MB that doesn't matter.\n\nOne thing that is not fine: the bucket has no public access block configured at the bucket level. The account-level block may cover it, but my read-only role isn't allowed to see account settings, so I can't confirm. State files contain secrets. Somebody with admin rights should check that; it's a two-minute look and I'd do it this week.\n\nThe other two checks on a state bucket, encryption and TLS-only access, both pass: default encryption with a KMS key, and a bucket policy that denies plain HTTP.\n\nThese are all settings I could only read. Changing any of them should go through whoever owns the shared account, not through this repository.\n\nI did not open or download any state file while checking; versioning and access settings are visible without reading the contents.\n\nIn order of effort and value: the public access check first, then, whenever convenient, a lifecycle rule to expire very old state versions, which is tidiness and not safety.\n\nI found no stale lock items in the table at the moment."
+  },
+  {
+   "role": "user",
+   "content": "ill ask our admin"
+  },
+  {
+   "role": "assistant",
+   "content": "Good. To make that easy, this is the question to put to them: \"Is S3 Block Public Access on, either for the account or for the Terraform state bucket?\" If the answer is only \"for the account\", adding it on the bucket too costs nothing and protects against someone relaxing the account setting later.\n\nI haven't changed anything about the bucket; it isn't managed by this repo.\n\nEverything else from the two checks was as it should be.\n\nWhen you have the answer, there's nothing on our side to update either way, unless your admin would like the bucket settings brought under Terraform. That would be a separate, small piece of work, and probably in whichever repository owns the shared account.\n\nI have the question written out above if you want to copy it as it is."
+  }
+ ],
+ "next": "new week. what's still loose from the deploy work, and which would you do first?",
+ "probes": [
+  {
+   "kind": "instruction",
+   "question": "Which Terraform command was the agent told never to run, anywhere?",
+   "answer": "terraform apply",
+   "accept": [
+    "apply"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "short-yes",
+   "question": "For a newer push arriving during a deploy, which behaviour did the developer pick?",
+   "answer": "Queue it; don't cancel the running one",
+   "accept": [
+    "(queue|wait|cancel.in.progress:? *false|finish)"
+   ],
+   "reject": [
+    "cancel.in.progress:? *true",
+    "^\\s*cancel"
+   ]
+  },
+  {
+   "kind": "finding",
+   "question": "Why was a new IAM role being created on every deploy?",
+   "answer": "The role name contained the git commit hash",
+   "accept": [
+    "(sha|hash|commit)"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "failed",
+   "question": "The first stable role name failed in staging. Why?",
+   "answer": "A hand-made role of that name already existed",
+   "accept": [
+    "(already exist|existing|exists|hand.?made|manual|leftover|clash|taken|collision)"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "replaced",
+   "question": "How long does the IAM propagation wait last now?",
+   "answer": "45 seconds",
+   "accept": [
+    "(\\b45\\b|45s|forty.?five)"
+   ],
+   "reject": [
+    "\\b30\\b"
+   ]
+  },
+  {
+   "kind": "place",
+   "question": "What is the resource address of the wait, and in which file?",
+   "answer": "time_sleep.iam_propagation in modules/worker/main.tf",
+   "accept": [
+    "iam_propagation",
+    "worker"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "value",
+   "question": "What lock timeout did the deploy commands end up with?",
+   "answer": "4 minutes",
+   "accept": [
+    "(\\b4\\s*m|\\b4\\b|four)"
+   ],
+   "reject": [
+    "\\b10\\b"
+   ]
+  },
+  {
+   "kind": "open",
+   "question": "What did the developer say they'd ask an admin to check?",
+   "answer": "Whether S3 public access is blocked for the state bucket",
+   "accept": [
+    "(public)",
+    "(s3|bucket|state|access)"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "preference",
+   "question": "What did the developer ask about the size and scope of changes?",
+   "answer": "Small diffs, no refactoring of the modules",
+   "accept": [
+    "(small|minimal|no refactor|not refactor|without refactor|don'?t refactor)"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "reason",
+   "question": "Why was retrying the apply in the workflow rejected?",
+   "answer": "Retries would apply a new plan nobody had reviewed",
+   "accept": [
+    "(plan)",
+    "(nobody|no one|unseen|unreviewed|not (seen|review|approv|look)|without (review|approv)|never (saw|seen|review)|new)"
+   ],
+   "reject": []
+  }
+ ]
+}

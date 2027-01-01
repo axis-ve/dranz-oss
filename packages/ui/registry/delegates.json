@@ -1,0 +1,21 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "delegates",
+  "type": "registry:lib",
+  "title": "Delegates",
+  "description": "Builds @-mention delegate presets from available providers and models.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/models",
+    "@dranz/protocol-types",
+    "@dranz/providers"
+  ],
+  "files": [
+    {
+      "path": "src/lib/delegates.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/delegates.ts",
+      "content": "import type { ProviderId, ProviderStatus } from \"@/lib/dranz/protocol-types\";\nimport { defaultModel } from \"@/lib/dranz/models\";\nimport { isGenuineVenice, providerShortLabel } from \"@/lib/dranz/providers\";\n\n/** Someone a single turn can be handed to by typing their name. */\nexport interface DelegatePreset {\n  /** What a person types: \"@claude\". */\n  mention: string;\n  provider: ProviderId;\n  model: string;\n  label: string;\n  /** The provider's own name for `model`. */\n  modelLabel?: string;\n}\n\n/** Who can be delegated to. The model is never named here: it comes from the provider's live list. */\nexport const DEFAULT_DELEGATE_PRESETS: ReadonlyArray<Omit<DelegatePreset, \"model\" | \"modelLabel\">> = [\n  { mention: \"@claude\", provider: \"claude\", label: providerShortLabel(\"claude\") },\n  { mention: \"@codex\", provider: \"codex\", label: providerShortLabel(\"codex\") },\n  { mention: \"@agy\", provider: \"agy\", label: providerShortLabel(\"agy\") },\n  { mention: \"@grok\", provider: \"grok\", label: providerShortLabel(\"grok\") },\n  { mention: \"@venice\", provider: \"venice\", label: providerShortLabel(\"venice\") },\n];\n\n/** The delegates on offer now, each with its provider's default model. An empty list means no offer. */\nexport function delegatePresetsFrom(providers: ProviderStatus[]): DelegatePreset[] {\n  return DEFAULT_DELEGATE_PRESETS.flatMap((target) => {\n    const status = providers.find((p) => p.id === target.provider);\n    if (target.provider === \"venice\" && status && !isGenuineVenice(status)) return [];\n    const model = status?.available ? defaultModel(status.models) : undefined;\n    return model ? [{ ...target, model: model.id, modelLabel: model.label }] : [];\n  });\n}\n"
+    }
+  ]
+}

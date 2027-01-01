@@ -1,0 +1,22 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "context-savings-strip",
+  "type": "registry:ui",
+  "title": "Context Savings Strip",
+  "description": "Context usage line: what the last turn did not have to send again.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn",
+    "@dranz/format",
+    "@dranz/protocol-types"
+  ],
+  "files": [
+    {
+      "path": "src/components/ContextSavingsStrip.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/context-savings-strip.tsx",
+      "content": "import type { ComponentProps } from \"react\";\nimport type { ContextBudgetTelemetry } from \"@/lib/dranz/protocol-types\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { countText, intText } from \"@/lib/dranz/format\";\n\nexport interface ContextSavingsStripProps extends Omit<ComponentProps<\"dl\">, \"children\"> {\n  telemetry: ContextBudgetTelemetry;\n}\n\n/** What the last turn did not have to send again, and which notes went along. Says nothing when there is nothing to say. */\nexport function ContextSavingsStrip({ telemetry, className, ...rest }: ContextSavingsStripProps) {\n  const reasons = [\n    [telemetry.excludedStale + telemetry.excludedMissing, \"about files that changed\"],\n    [telemetry.excludedQuarantined, \"blocked\"],\n    [telemetry.excludedExpired, \"expired\"],\n    [telemetry.excludedSuperseded, \"replaced by a newer one\"],\n    [telemetry.excludedOverBudget, \"for lack of room\"],\n  ] as const;\n  const leftOut = reasons.reduce((sum, [count]) => sum + count, 0);\n  const deadEnds = telemetry.deadEndGuardrails ?? 0;\n  const facts: Array<{ name: string; value: string; title?: string; none?: boolean }> = [\n    {\n      name: \"Tokens saved\",\n      none: telemetry.tokensSaved <= 0,\n      value: `${intText(telemetry.tokensSaved)} (${Math.round(telemetry.savingsPct)}%)`,\n      title: `${intText(telemetry.rawHistoryTokens)} tokens of conversation sent as ${intText(telemetry.compiledHistoryTokens)}`,\n    },\n    { name: \"Notes used\", none: telemetry.memoriesInjected === 0, value: intText(telemetry.memoriesInjected), title: `${intText(telemetry.memoryTokens)} tokens` },\n    {\n      name: \"Left out\",\n      none: leftOut === 0,\n      value: intText(leftOut),\n      title: reasons.filter(([count]) => count > 0).map(([count, why]) => `${count} ${why}`).join(\", \") || undefined,\n    },\n    {\n      name: \"Set aside\",\n      none: telemetry.quarantinedTurns <= 0,\n      value: countText(telemetry.quarantinedTurns, \"reply\", \"replies\"),\n      title: \"Reverted or set-aside replies left out of the prompt\",\n    },\n    {\n      name: \"Dead ends\",\n      none: deadEnds <= 0,\n      value: `${intText(deadEnds)} avoided`,\n      title: \"Failed attempts kept as short guardrails so models do not repeat them\",\n    },\n  ];\n  const shown = facts.filter((fact) => !fact.none);\n  if (shown.length === 0) return null;\n  return (\n    <dl\n      data-slot=\"context-savings-strip\"\n      aria-label=\"The last turn\"\n      className={cn(\"m-0 flex w-full min-w-0 flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums\", className)}\n      {...rest}\n    >\n      <span aria-hidden=\"true\">Last turn</span>\n      {shown.map((fact) => (\n        <div key={fact.name} className=\"flex gap-2\" title={fact.title}>\n          <dt>{fact.name}</dt>\n          <dd className=\"m-0 font-medium text-foreground\">{fact.value}</dd>\n        </div>\n      ))}\n    </dl>\n  );\n}\n"
+    }
+  ]
+}

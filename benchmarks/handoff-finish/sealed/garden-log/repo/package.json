@@ -1,0 +1,9 @@
+{
+  "name": "garden-log",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "bin": { "garden": "bin/garden.js" },
+  "engines": { "node": ">=24" },
+  "scripts": { "test": "node --test" }
+}

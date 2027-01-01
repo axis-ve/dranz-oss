@@ -1,0 +1,93 @@
+/*
+ * The Classic look: round corners, quieter lines and a warmer ground. Same components, other values.
+ * Put data-look="classic" beside data-theme, on <html> or on any part of a page.
+ */
+[data-look="classic"],
+[data-look="classic"]:is([data-theme="paper"], [data-theme="light"], .light),
+[data-look="classic"] :is([data-theme="paper"], [data-theme="light"], .light) {
+  --background: #f7f4ef;
+  --foreground: #24211d;
+  --card: #fffefc;
+  --card-foreground: #3d3933;
+  --popover: #fffefc;
+  --popover-foreground: #24211d;
+  --primary: #2c2824;
+  --primary-foreground: #faf8f4;
+  --secondary: #f3efe8;
+  --secondary-foreground: #24211d;
+  --muted: #ece7de;
+  --muted-foreground: #635d54;
+  --accent: #ece7de;
+  --accent-foreground: #24211d;
+  --destructive: #a53e2d;
+  --destructive-foreground: #fffefc;
+  --border: rgba(70, 54, 34, 0.12);
+  --input: #8a8275;
+  --ring: #4a443c;
+  --glass: #171513;
+  --hood: #1e1b19;
+  --wait: #b27a1c;
+  --ok: #4d8558;
+  --stop: #b9503e;
+  --wait-ink: #7a4d08;
+  --ok-ink: #2c6440;
+  --stop-ink: #9b3828;
+  --syn-key: #6b3f63;
+  --syn-str: #4c622f;
+  --syn-num: #7a570f;
+  --syn-fn: #2b5a75;
+  --syn-type: #2c6358;
+  --syn-meta: #8d3a2b;
+  --syn-comment: #69635a;
+  --lift: 0 1px 2px rgba(70, 54, 34, 0.06), 0 12px 32px -8px rgba(70, 54, 34, 0.18);
+
+  color-scheme: light;
+}
+
+:is([data-theme="night"], [data-theme="dark"], .dark) [data-look="classic"],
+[data-look="classic"]:is([data-theme="night"], [data-theme="dark"], .dark),
+[data-look="classic"] :is([data-theme="night"], [data-theme="dark"], .dark) {
+  --background: #1e1b19;
+  --foreground: #f2ede5;
+  --card: #272421;
+  --card-foreground: #dad4ca;
+  --popover: #2d2926;
+  --popover-foreground: #f2ede5;
+  --primary: #ede7dd;
+  --primary-foreground: #1e1b19;
+  --secondary: #1a1816;
+  --secondary-foreground: #f2ede5;
+  --muted: #35312c;
+  --muted-foreground: #b0a99d;
+  --accent: #35312c;
+  --accent-foreground: #f2ede5;
+  --destructive: #ea8371;
+  --destructive-foreground: #1e1b19;
+  --border: rgba(255, 243, 226, 0.1);
+  --input: #8a8276;
+  --ring: #d9d1c4;
+  --glass: #131110;
+  --hood: #1e1b19;
+  --wait: #e6b15e;
+  --ok: #80c897;
+  --stop: #ea8371;
+  --wait-ink: #e6b15e;
+  --ok-ink: #80c897;
+  --stop-ink: #f29d8f;
+  --syn-key: #c9a6ba;
+  --syn-str: #a2c096;
+  --syn-num: #dcb670;
+  --syn-fn: #93b6cb;
+  --syn-type: #8cbcb0;
+  --syn-meta: #d69c8f;
+  --syn-comment: #9a9387;
+  --lift: 0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 40px -8px rgba(0, 0, 0, 0.5);
+
+  color-scheme: dark;
+}
+
+[data-look="classic"] {
+  --radius: 10px;
+  --round: 999px;
+  --unroll: cubic-bezier(0.2, 0.8, 0.2, 1);
+}

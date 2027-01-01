@@ -1,0 +1,345 @@
+{
+ "id": "notes-offline-mode",
+ "project": "Kotlin Android notes app gaining offline mode against an existing REST API",
+ "turns": [
+  {
+   "role": "user",
+   "content": "I want the notes app to work offline. right now if you open it on the train its just a spinner. android, kotlin, you have the repo. don't touch the backend or ask for api changes, the person who wrote it has left and I can't deploy it"
+  },
+  {
+   "role": "assistant",
+   "content": "Understood: the server stays exactly as it is, and whatever offline mode needs has to be built on the app side against the API that exists.\n\nI went through the app first. It's a single module:\n\n- `ui/NotesListScreen.kt`, `ui/NoteEditScreen.kt` – Compose screens\n- `ui/NotesViewModel.kt` – holds the list and the current note, calls the API directly\n- `net/NotesApi.kt` – Retrofit interface\n- `net/ApiClient.kt` – OkHttp and Retrofit setup, auth token header\n- `model/Note.kt`\n\nThe API surface:\n\n```kotlin\n@GET(\"notes\")            suspend fun list(): List<NoteDto>\n@GET(\"notes/{id}\")       suspend fun get(@Path(\"id\") id: Long): NoteDto\n@POST(\"notes\")           suspend fun create(@Body body: NoteBody): NoteDto\n@PUT(\"notes/{id}\")       suspend fun update(@Path(\"id\") id: Long, @Body body: NoteBody): NoteDto\n@DELETE(\"notes/{id}\")    suspend fun delete(@Path(\"id\") id: Long)\n```\n\nThe spinner is simple to explain. `NotesViewModel.load()` sets `loading = true`, calls `api.list()` inside `viewModelScope.launch`, and only sets `loading = false` on success. There's no `catch`. Offline, the call throws `UnknownHostException`, the coroutine dies, and the flag stays true forever. There's also no local storage at all, not even a cache: kill the app and everything is fetched again.\n\nSo \"offline mode\" has two halves:\n\n1. **Reading offline**: keep a local database, show that, refresh from the server when possible.\n2. **Writing offline**: let people create, edit and delete with no connection, and push those changes later.\n\nThe first is straightforward. The second is where all the decisions are, mostly what to do when the same note was changed on the phone and somewhere else. Do you want both? And is there another client, a web version, that edits the same notes?"
+  },
+  {
+   "role": "user",
+   "content": "both. yes there's a web version, people edit on laptop and then check on phone"
+  },
+  {
+   "role": "assistant",
+   "content": "Then conflicts are a real case and not a theoretical one, and I'll design for it.\n\nThe plan:\n\n- **Room** as the local database. The UI reads only from Room, never from the network.\n- A **repository** that is the single door to notes: it writes to Room first and marks the row as needing sync.\n- **WorkManager** to push pending changes when there's a connection, and to pull.\n\nBefore writing anything I want to know what the server gives us to detect changes. From `NoteDto`:\n\n```kotlin\ndata class NoteDto(val id: Long, val title: String, val body: String, val updatedAt: Long)\n```\n\nThere's no version number and no ETag, just `updatedAt`. There's no \"changes since\" endpoint, so a pull means fetching the whole list. For a personal notes app that's probably fine. How many notes does a heavy user have?\n\nAnd two things about the build I noticed: `app/build.gradle.kts` has `minSdk = 24`, and there is no dependency injection library. The view model builds `ApiClient` itself. Do you want me to introduce Hilt while I'm restructuring? It's common with Room and WorkManager, but it isn't required."
+  },
+  {
+   "role": "user",
+   "content": "maybe 300 notes. no hilt, I like to see where things get constructed. keep minSdk at 24 too, my mum has an old tablet"
+  },
+  {
+   "role": "assistant",
+   "content": "Both noted: no Hilt, and `minSdk` stays at 24. I'll wire things by hand in a small `AppContainer` owned by the `Application` class, so you can read the whole construction in one place.\n\n300 notes is small. A full list fetch is a few hundred KB at most, fine for a pull.\n\nI've added Room and WorkManager to the version catalog, choosing releases that support API 24, and created:\n\n```\ndata/local/NoteEntity.kt\ndata/local/NoteDao.kt\ndata/local/AppDatabase.kt\ndata/NoteRepository.kt\nAppContainer.kt\n```\n\nOne decision in `NoteEntity` needs explaining. The server assigns the `Long` id on create, so a note written offline has no id yet. I could use negative temporary ids and rewrite them after upload, but then anything holding the old id, the open edit screen, navigation arguments, breaks at the moment of sync.\n\nInstead the entity has its own key:\n\n```kotlin\n@Entity(tableName = \"notes\")\ndata class NoteEntity(\n    @PrimaryKey val localId: String = UUID.randomUUID().toString(),\n    val serverId: Long?,\n    val title: String,\n    val body: String,\n    val serverUpdatedAt: Long?,\n    val localUpdatedAt: Long,\n    val syncState: SyncState,   // SYNCED, DIRTY, DELETED\n)\n```\n\nThe UI and navigation only ever use `localId`, which never changes. `serverId` gets filled in when the create succeeds.\n\nDeletes are soft: the row is marked `DELETED` and hidden, and only removed once the server has confirmed. Otherwise a delete made offline would have nothing to tell the server about, and the next pull would bring the note back."
+  },
+  {
+   "role": "user",
+   "content": "ok"
+  },
+  {
+   "role": "assistant",
+   "content": "Read path is in place. `NoteRepository.observeNotes()` returns a `Flow<List<Note>>` from the DAO, excluding `DELETED`, newest first. `NotesViewModel` collects it with `stateIn`, and there's no `loading` flag tied to the network any more: the list shows whatever is in the database immediately, and a refresh runs behind it.\n\n```kotlin\nval notes: StateFlow<List<Note>> =\n    repository.observeNotes()\n        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())\n```\n\nI replaced the `LiveData` that the edit screen used with `StateFlow` as well, so there's one style.\n\nWhile in the view model I also moved `ApiClient` construction out of it. It takes the repository as a constructor parameter now, built by a small `ViewModelProvider.Factory` next to the container. That's a few lines of boilerplate per view model, and it's what lets me test the view model with a fake repository in place of the real one.\n\nFor the pull I wrote the obvious thing first: fetch the list, map to entities, `@Upsert` them all. Before moving on I wrote a test for the case that matters, a note edited offline, then a pull:\n\n```\nexpected body: \"milk, eggs, coffee\"   (my offline edit)\nactual body:   \"milk, eggs\"           (server's old version)\n```\n\nIt failed, and it's worth seeing why, because it's an easy bug to ship. The upsert replaces the whole row by key, so it overwrote the dirty local note with the server copy and set it back to `SYNCED`. The offline edit was gone with no trace.\n\nSo pull can't be a bulk upsert. It now goes row by row inside one transaction:\n\n- not in the database: insert\n- local is `SYNCED` and the server's `updatedAt` differs: take the server's\n- local is `DIRTY` or `DELETED`: leave it alone, the push step deals with it\n- local is `SYNCED` but the server no longer lists it: deleted elsewhere, remove it\n\nThe test passes now, along with one for each of those four branches.\n\nThe fourth branch deserves a warning of its own. Removing local notes that the server no longer lists is only safe if the list we got is complete. If the request fails, nothing happens, since we never get to the transaction. But if the server paged its results, everything beyond the first page would be treated as deleted. I checked: `list()` takes no page parameters and the app has always shown the response as the full set. With 300 notes it's worth glancing that the count on the phone matches the web."
+  },
+  {
+   "role": "user",
+   "content": "good that you caught that. the pull when does it run"
+  },
+  {
+   "role": "assistant",
+   "content": "Three times:\n\n1. when the app comes to the foreground\n2. when the user pulls down on the list\n3. after a successful push, by the same worker\n\nNot on a periodic timer. A background refresh every few hours would use battery for notes nobody is looking at, and the foreground trigger already means the list is current by the time anyone reads it.\n\nThe order inside a sync is always **push, then pull**. If we pulled first we'd be comparing the server's state with local changes it hasn't heard of, and every offline edit would look like a disagreement.\n\nThe push goes through the dirty rows oldest first:\n\n- `serverId == null` and `DIRTY`: `create`, then store the returned id and `updatedAt`\n- `serverId != null` and `DIRTY`: check for a conflict, then `update`\n- `DELETED` with a `serverId`: `delete`; a 404 counts as success\n- `DELETED` without one: it never reached the server, just remove the row\n\nThe conflict check is the part the API doesn't help with. There's no `If-Match`. The best I can do is `GET` the note right before the `PUT` and compare its `updatedAt` with the `serverUpdatedAt` we stored when we last saw it. If they differ, someone else changed it. There is a window of a few milliseconds between the `GET` and the `PUT` where a change could be overwritten, and I can't close it without the server.\n\nSo: what should happen on a conflict? The simplest rule is **last write wins**: compare the server's `updatedAt` with our `localUpdatedAt`, keep the newer. The alternative is to keep both versions and let the person sort it out."
+  },
+  {
+   "role": "user",
+   "content": "last write wins. keep it simple"
+  },
+  {
+   "role": "assistant",
+   "content": "Implemented last write wins in `SyncEngine.pushOne`:\n\n```kotlin\nif (remote.updatedAt != note.serverUpdatedAt) {\n    if (note.localUpdatedAt > remote.updatedAt) api.update(serverId, note.toBody())\n    else dao.upsert(remote.toEntity(localId = note.localId))\n}\n```\n\nI wrote tests for both directions and the \"server newer\" one behaved backwards: the phone's edit won even though the laptop edit was made later.\n\nThe cause is units. I logged the raw values from the server:\n\n```\nremote.updatedAt      = 1793610000\nnote.localUpdatedAt   = 1793609412000\n```\n\nThe server sends **seconds** since the epoch. The app stores `System.currentTimeMillis()`. A millisecond value is a thousand times larger, so the local copy would win every single comparison. Nothing in the existing app noticed, since it only displayed the date, and it turns out the list shows every note as edited in January 1970, because `NoteDto.toNote()` passes the value straight to `Instant.ofEpochMilli`.\n\nI fixed it at the boundary: `toEntity()` multiplies by 1000, so everything inside the app is milliseconds and there's exactly one place that knows the server's unit. The dates in the list are now right as a side effect.\n\nI also checked the other direction. `NoteBody`, which the app sends on create and update, has only a title and a body, no timestamp, so nothing we upload needs converting back. The server stamps the time itself. If that ever changes, the division belongs next to the multiplication, in the same mapping file, so the two can't drift apart.\n\nOne limitation of comparing timestamps at all: it trusts the phone's clock. A phone set an hour fast wins conflicts it shouldn't. The server's clock is the only one I can't verify either, but at least it's the same one for every device. I'm mentioning it, not solving it.\n\nTests pass in both directions."
+  },
+  {
+   "role": "user",
+   "content": "huh the 1970 thing annoyed me for months. nice"
+  },
+  {
+   "role": "assistant",
+   "content": "Glad that fell out of it.\n\nNext is the worker. `sync/SyncWorker.kt` is a `CoroutineWorker` that calls `SyncEngine.sync()`. Constraints: `NetworkType.CONNECTED`. Because I'm not using Hilt, the worker gets its dependencies from the `Application`:\n\n```kotlin\nval container = (applicationContext as NotesApp).container\n```\n\nThe repository enqueues it after every local write:\n\n```kotlin\nWorkManager.getInstance(context).enqueueUniqueWork(\n    \"note-sync\",\n    ExistingWorkPolicy.KEEP,\n    request\n)\n```\n\nUnique work matters: without it, typing a note would queue dozens of syncs that run on top of each other and could create the same new note twice.\n\nThere's a subtlety in the policy though. With `KEEP`, if a sync is already **running** when you save another edit, the new request is dropped. The running sync may already have read the list of dirty rows, so that edit sits there until something else triggers a sync.\n\nThe alternative is `APPEND_OR_REPLACE`: the new request is queued behind the running one. One extra run that usually finds nothing to do, and no edit gets stranded. The cost is that several saves in quick succession can queue several runs, which I'd soften by saving from the editor only after a pause in typing.\n\nI'd switch to `APPEND_OR_REPLACE`. OK?"
+  },
+  {
+   "role": "user",
+   "content": "yeah do that"
+  },
+  {
+   "role": "assistant",
+   "content": "Switched to `APPEND_OR_REPLACE`, and added the debounce: `NoteEditViewModel` writes to Room 800 ms after the last keystroke, and immediately when you leave the screen, so nothing typed is lost if you hit back quickly.\n\nTo stop queued runs from piling up, the worker starts by asking the DAO whether anything is dirty. If nothing is, and it isn't a pull request, it returns immediately.\n\nFor failures the worker returns `Result.retry()` with exponential backoff starting at 30 seconds:\n\n```kotlin\n.setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)\n```\n\nbut only for errors that can get better. I split them:\n\n- `IOException`, HTTP 5xx, 429: retry\n- 401: stop, set a flag so the UI can ask you to sign in again, keep the dirty rows\n- other 4xx: that particular note is broken; mark it, skip it, carry on with the rest\n\nThe third case matters. If one note is rejected, say the body is too long for the server, and we retried the whole job, every note behind it in the queue would be stuck forever. I added a `lastError` column and a small warning icon on the affected note in the list.\n\nOne thing I tried and took out: I requested the worker as **expedited**, so a sync would start the moment connectivity returned. On API levels below 31, expedited work runs as a foreground service and requires `getForegroundInfo()`, which means showing a notification. It crashed on an API 24 emulator image with `IllegalStateException` for exactly that. A notification for saving a note would be silly, so it's a normal request. In practice it still starts within seconds of getting a connection.\n\nWith the constraint set to `CONNECTED` the job simply waits in WorkManager's queue while you're offline. There's no polling and no connectivity listener of our own, the system wakes it. The one caveat is manufacturer battery managers, which on some phones delay background jobs for a long time. The foreground sync on opening the app covers that: anything stuck goes out as soon as you look at your notes.\n\nBy the way, shall I keep using the emulator for checks, or do you want to do device testing yourself?"
+  },
+  {
+   "role": "user",
+   "content": "I'll test on my phone, don't bother with the emulator from now. unit tests are fine"
+  },
+  {
+   "role": "assistant",
+   "content": "OK: no more emulator runs from me. I'll rely on unit tests, and tell you when there's something to try on the phone.\n\nThat affects how I test a few things, so I rearranged slightly. `SyncEngine` now takes the DAO and the API as interfaces, with no Android types, so it runs in plain JVM tests with `FakeNotesApi` and `FakeNoteDao`. The worker is a thin shell of fifteen lines that I can't test this way, so please exercise it by hand.\n\nThe fakes are deliberately unkind. `FakeNotesApi` can be told to fail on the nth call, to succeed and then throw as if the reply was lost, and to return timestamps in seconds like the real one. Most sync bugs hide in those cases and not in the sunny path, and they're the ones that are tedious to reproduce by hand with airplane mode.\n\nThe sync tests currently cover:\n\n- offline create, then sync: one note on the server, local row has its `serverId`\n- offline create then delete before sync: server never hears of it\n- offline edit of a synced note\n- offline delete, and delete of a note already gone on the server\n- conflict, both directions\n- a 4xx on the second of three notes: first and third still go through\n- connection lost halfway: nothing marked synced that wasn't\n\nThe last one found something. If `create` succeeds on the server but the response is lost, the row is still `serverId == null`, and the retry creates a second copy. The API has no client supplied id or idempotency key, so I can't prevent it outright.\n\nWhat I can do is narrow it: before creating, if a previous attempt for this note was made (I record `createAttemptedAt`), pull the list first and look for a note with identical title and body and no local counterpart. If found, adopt its id. It's a heuristic, but the failure it guards against, a doubled note on flaky train wifi, is exactly your use case.\n\n17 tests, all passing."
+  },
+  {
+   "role": "user",
+   "content": "ok sounds good. when can I try it"
+  },
+  {
+   "role": "assistant",
+   "content": "Now, for the basics. One thing before you install it over your current app: `AppDatabase` is new, so there's nothing to migrate from the released version, but during today's work I changed the schema three times and it's at version 4. If you installed one of my earlier debug builds you don't have any of them, I only ran them on the emulator, so you're starting clean.\n\n```\n./gradlew installDebug\n```\n\nThings to try:\n\n1. Open the app with a connection, let the list load.\n2. Turn on airplane mode, kill the app, open it again. All notes should be there.\n3. Still offline: edit one, create one, delete one.\n4. Turn airplane mode off and wait a few seconds with the app open. Then check the web version.\n5. Edit the same note on the laptop and on the offline phone, then reconnect. Whichever you edited later should survive.\n\nWhile you do that I'll look at the sign in expiry case, since the token is in `SharedPreferences` and I want to check what happens to dirty notes if someone signs out. If sign out clears the database, unsynced notes would be destroyed with no warning.\n\nIf anything misbehaves, `adb logcat -s Sync` shows each step of the sync with the note's local id and the result. I added those log lines on purpose, and they don't include titles or bodies, since logs get pasted into places."
+  },
+  {
+   "role": "user",
+   "content": "tried it. offline reading works!! but step 5, I lost the thing I wrote on the laptop"
+  },
+  {
+   "role": "assistant",
+   "content": "Which one did you edit last, and do you remember roughly when?"
+  },
+  {
+   "role": "user",
+   "content": "laptop first, then phone on the train like 10 min later"
+  },
+  {
+   "role": "assistant",
+   "content": "Then it behaved exactly as the rule says: the phone edit was later, so it won and replaced the laptop text. Nothing malfunctioned, but from where you sit something you wrote disappeared, and that's a fair thing to call a bug.\n\nThe underlying trouble with last write wins here is that the two edits weren't versions of the same thought. The phone edit was made **without having seen** the laptop one. \"Later\" says nothing about which should be kept; they both contain things you wanted.\n\nOptions:\n\n**A.** Keep last write wins, but save the losing text somewhere you can get it back, like a history.\n\n**B.** On a real conflict, keep both: the server's version stays as the note, and the phone's version becomes a second note titled \"Title (conflicted copy)\". You merge by hand and delete one. Nothing is ever thrown away, and it needs no new screens.\n\n**C.** Try to merge the text automatically. Works for edits in different paragraphs and produces nonsense otherwise, with no server support for a common ancestor beyond what I'd store myself.\n\nI'd go with B. It's what most file sync tools do, so it's familiar, and it's little code. The downside is that you'll occasionally have to tidy up a duplicate.\n\nFor completeness, there is a way to make A and B unnecessary most of the time: sync more eagerly, so the phone has usually seen the laptop edit before you start typing. The foreground pull already does that when you have signal. It can't help on the train, which is where this happened, so it reduces how often you'd see a copy but doesn't replace the decision.\n\nThe laptop text you just lost: does the web version keep history? If not, it's gone from the server. Do you still have the laptop tab open without having refreshed it? If so, copy the text out before doing anything else."
+  },
+  {
+   "role": "user",
+   "content": "it was just a test so no worries. B then"
+  },
+  {
+   "role": "assistant",
+   "content": "Done. In `SyncEngine.pushOne`, when `remote.updatedAt != note.serverUpdatedAt`:\n\n1. insert a new local note with the phone's title plus \" (conflicted copy)\" and the phone's body, state `DIRTY`, no `serverId`\n2. overwrite the original row with the server version, `SYNCED`\n3. the new note is uploaded as an ordinary create in the same run\n\nTwo cases where I don't make a copy, because it would only be noise:\n\n- title and body are identical on both sides, so there's nothing to choose between\n- the phone's change is a delete and the server's is an edit: the edit wins and the note comes back, since restoring something is recoverable and losing an edit isn't\n\nThe timestamps are no longer used to pick a winner at all, which also removes the dependence on your phone's clock. `localUpdatedAt` only sorts the list now.\n\nOne thing I had to think about: the note that's **open in the editor** when the conflict is resolved. The editor holds `localId`, and after resolution that row contains the laptop's text, so the field would change under your cursor. The editor now notices that its note was replaced during editing and switches to the conflicted copy, with a small banner: \"This note changed elsewhere. You're editing your copy.\"\n\nI rewrote the two conflict tests to expect two notes, and added the identical and delete versus edit cases. 19 tests pass."
+  },
+  {
+   "role": "user",
+   "content": "will it show which one is the copy in the list"
+  },
+  {
+   "role": "assistant",
+   "content": "The title has \"(conflicted copy)\" at the end, so it's visible there, but your list rows truncate the title to one line, and for a long title the suffix is exactly what gets cut off.\n\nTwo small changes:\n\n- a flag `isConflictCopy` on the entity, and a small icon on that row, so it doesn't depend on the title fitting\n- the copy sorts directly above the note it came from rather than by its own time, so the pair is together\n\nThe first is easy. The second means the list query needs to know about the pair, so I'd store `conflictOf` (the original's `localId`) in place of a boolean, which gives me both.\n\nBecause the flag is local only, it's lost if you reinstall or open the web version: there the only clue is the title suffix. That's unavoidable without the server knowing about it, so I'll keep the suffix.\n\nI've made both changes. The schema goes to version 5, and since you now have a version 4 database on your phone with real content in it, I wrote a proper migration, `MIGRATION_4_5`, that adds the column. I did **not** use `fallbackToDestructiveMigration()`: it would wipe the table on a version change, including any notes not yet synced. I tried it as a shortcut earlier in the day while the schema was still moving, and it's fine for that and dangerous from the moment a real user has the app, so it's removed from the builder entirely.\n\nInstall over the top, don't uninstall first.\n\nIf the migration were wrong, Room would fail on open with `IllegalStateException: Migration didn't properly handle notes`, so you'd know immediately and not find corrupted data later. In that case don't clear the app's storage to get past it, send me the message, because your unsynced notes are still in the file."
+  },
+  {
+   "role": "user",
+   "content": "works. what about pictures, some of my notes have photos attached on web"
+  },
+  {
+   "role": "assistant",
+   "content": "The app doesn't handle those today. `NoteDto` has no attachment field, but the body contains markdown image links pointing at the server, and `NoteEditScreen` renders them with Coil.\n\nOffline, those images show as blank boxes unless Coil happens to have them in its disk cache from an earlier viewing. That cache is small by default and evicts the oldest entries, so it's unpredictable.\n\nTo make them reliably available I'd need to:\n\n- parse the image links out of each note body during sync\n- download them into app storage, not a cache directory\n- point the renderer at the local file\n- delete files when no note references them any more\n- decide what to do on mobile data, since 300 notes with photos could be a lot\n\nAdding a photo while offline would be a further step: there is no upload endpoint in `NotesApi` at all, so the app couldn't add attachments even online.\n\nSo downloading for offline viewing is possible and is maybe half a day of work. Attaching new ones isn't possible without backend changes, which are off the table.\n\nIf you want a rough idea of the size before deciding, the web version can tell you how many notes have images and roughly how big they are. A few dozen photos is nothing. A few hundred full resolution ones from a camera would be a gigabyte or more, and then I'd suggest downloading only for notes you've opened recently, or only on wifi, and saying so in settings.\n\nDo you want the offline viewing now, or ship what there is first?"
+  },
+  {
+   "role": "user",
+   "content": "ship first. pictures later"
+  },
+  {
+   "role": "assistant",
+   "content": "Agreed. For shipping, I've made the missing image case look deliberate: offline, an image that isn't cached shows a grey box with \"Image not available offline\" in place of an empty gap.\n\nNow the sign out case I mentioned earlier, which I've checked. `SettingsScreen` sign out clears the token, and in my changes I had it call `db.clearAllTables()` so the next account doesn't see the previous one's notes. If there are unsynced notes, they're destroyed.\n\nI changed sign out to:\n\n1. if nothing is dirty, sign out and clear\n2. if something is dirty and you're online, sync first, then sign out\n3. if something is dirty and you're offline or the sync fails, show a dialog: \"3 notes haven't been uploaded yet. Sign out anyway and lose them?\" with Cancel as the default\n\nThe expired token case goes through the same protection: a 401 does **not** clear the database. You get a banner asking you to sign in, and after signing in again with the same account the pending notes upload. If someone signs in with a **different** account, the pending notes must not be uploaded into it, so the database records the owner's email and is cleared on a mismatch, after the same warning.\n\nThose are in `AuthViewModel.signOut()` and tested with the fakes.\n\nOne more thing I did there: sign out now also cancels the unique sync work before clearing anything. A queued job from the old account running after the new token is stored would otherwise be a second route to uploading one person's notes into another's account. Cancel first, then clear, then forget the token, in that order.\n\n23 tests pass."
+  },
+  {
+   "role": "user",
+   "content": "do the deleted ones pile up in the db?"
+  },
+  {
+   "role": "assistant",
+   "content": "No. A row marked `DELETED` is removed from the table as soon as the server confirms the delete (or immediately if the note never had a `serverId`). So the only deleted rows that exist are ones still waiting for a connection.\n\nThe one leftover case is a delete that the server rejects with a 4xx other than 404. That row gets `lastError` set and is skipped on later runs, so it stays there, invisible, forever. And since the note is hidden in the app but still on the server, the next pull leaves it alone because local is `DELETED`. From your side it looks deleted on the phone and alive on the laptop, with no explanation.\n\nI changed it: a rejected delete un-hides the note, back to `SYNCED`, with the warning icon and the message \"Couldn't delete on the server\". Then what you see matches what's true, and you can try again.\n\nI don't know of any reason your server would reject a delete, since I can't see its code. It's cheap insurance.\n\nWhile checking this I also confirmed that a delete of a conflicted copy behaves like any other note. It has its own `localId` and its own `serverId` once uploaded, so deleting the copy doesn't touch the original, and deleting the original leaves the copy behind as an ordinary note that no longer points at anything.\n\nThere's also the battery question you might ask next: with nothing dirty, no worker is scheduled at all. There is no periodic work registered anywhere in the app, so when you aren't using it, it does nothing."
+  },
+  {
+   "role": "user",
+   "content": "I swiped a note away by accident on the bus. can there be an undo"
+  },
+  {
+   "role": "assistant",
+   "content": "Yes, and the soft delete makes it easy. The row is still in the table, just marked, until a sync sends the delete.\n\nThe list screen uses `SwipeToDismissBox` and calls `viewModel.delete(note)` as soon as the swipe completes. I added a snackbar, \"Note deleted\", with **Undo**.\n\nThe wrinkle is the sync. If the delete is pushed during the few seconds the snackbar is showing, undo is too late: the note is gone on the server and the row has been removed. Since every write enqueues a sync right away, with a connection that would happen nearly every time.\n\nSo a delete doesn't enqueue immediately. The repository marks the row, and the sync is enqueued when the snackbar is dismissed without Undo, or when you leave the screen. If the app is killed while the snackbar is up, the row is already marked `DELETED` and goes out with the next sync, which matches what you'd expect from having swiped.\n\nUndo restores the previous state exactly. That needs the old value: a note that was `DIRTY` before the swipe has to go back to `DIRTY`, not `SYNCED`, or its unsent edit would never be uploaded. `delete()` now returns the previous `syncState` and `undoDelete()` takes it. I wrote a test for that case specifically, edit offline, swipe, undo, sync, and check the edit arrives on the fake server.\n\nOne thing this doesn't cover: another trigger, such as a pull to refresh while the snackbar is visible, would push the delete. It's a window of four seconds in which you'd have to do two things at once, so I've left it.\n\nNo schema change."
+  },
+  {
+   "role": "user",
+   "content": "nice. typing in a long note feels laggy now, is that the saving"
+  },
+  {
+   "role": "assistant",
+   "content": "Partly, and the cause is something I did.\n\nThe editor was binding the text field to the value that comes back from the database: you type, the view model writes to Room, the `Flow` emits, and the field takes the emitted value. With the 800 ms debounce the emitted value is *behind* what you've typed, and when it arrives Compose replaces the field content with it. On a short note you barely notice. On a long one it feels like lag, and the cursor can jump back.\n\nThe field should own its text while you're editing. Now `NoteEditViewModel` loads the note **once** into a `TextFieldState`-style holder, what you type updates only that, and the debounced save writes a copy to Room. The database is no longer the source for the open field.\n\nThe exception is the conflict case from earlier: if a sync replaces the note under you, the editor needs to hear about it. It still observes the row, but only reacts when `serverUpdatedAt` changes, which a local save never does.\n\nThere was a second, smaller cost: the list screen stays composed behind the editor, and each save re-emitted the whole list and re-rendered the markdown preview of all 300 rows' first lines. The preview is now computed once when mapping the entity to `Note`, and the list items have stable keys (`localId`), so only the changed row recomposes.\n\nI can't measure frame times without a device. Please type in your longest note and tell me whether it's gone. If not, the next suspect is the markdown image parsing on every keystroke, which I'd move off the main thread."
+  },
+  {
+   "role": "user",
+   "content": "yep gone. what if my phone runs out of battery mid edit"
+  },
+  {
+   "role": "assistant",
+   "content": "You'd lose at most the last 800 milliseconds of typing, the debounce window, if the power goes without warning. Everything before that is committed to the database, and Room's writes are transactions, so there's no half written note.\n\nFor the ordinary cases it's better than that. When the app goes to the background, because you switch apps, the screen locks or Android decides to reclaim memory, the editor saves immediately from `ON_STOP` without waiting for the debounce. Android's low battery shutdown is orderly and goes through that path too.\n\nI added the `ON_STOP` save just now. Before this it saved on leaving the *screen* and on the debounce, but pressing the home button isn't leaving the screen, and the process can be killed afterwards without further notice.\n\nThere's one related case I checked: you write a new note offline and the app is killed before the first debounce fires. The new note only gets a database row on the first save, so it would be lost entirely rather than partly. I didn't want to insert empty rows the moment you tap \"+\", because every abandoned tap would create a blank note on the server. So the row is inserted on the first non blank character, immediately and not debounced, and updates after that are debounced. Leaving an entirely blank new note removes it.\n\nThe queued upload also survives the reboot: WorkManager persists its queue and runs the job after the phone restarts, once there's a connection, without you opening the app."
+  },
+  {
+   "role": "user",
+   "content": "good. does any of this eat storage? tablet is nearly full all the time"
+  },
+  {
+   "role": "assistant",
+   "content": "Very little. 300 notes of typical length are a few hundred KB of text. With SQLite's overhead and the WAL file the database will be somewhere around 1 MB. The WorkManager database is tiny.\n\nThe part of the app that does use space is Coil's image cache, which was there before my changes and is capped by Coil at a small percentage of free space, shrinking itself on a full device.\n\nWhat matters more on a nearly full tablet is what happens when a write **fails** because there's no space. Room would throw `SQLiteFullException` from the save, and at the moment the debounced save runs in a coroutine with no handling, so the app would crash, and you'd lose what was in the field.\n\nI added handling in `NoteEditViewModel`: the exception is caught, a banner says \"Storage is full. This note hasn't been saved\", the text stays on screen so you can copy it, and the save is retried on the next keystroke. A pull that fails for the same reason rolls back as a whole, since it runs in one transaction, leaving the previous contents intact.\n\nI tested it with a fake DAO that throws on write. I can't fill a real device from here.\n\nWhen you get to offline photos, this is where it'll bite: downloaded images are where the megabytes are. I'd put a size limit on that from the start, and skip downloading when the device reports low storage."
+  },
+  {
+   "role": "user",
+   "content": "ok. is the token stored safely btw, saw you mention sharedpreferences"
+  },
+  {
+   "role": "assistant",
+   "content": "It's in plain `SharedPreferences`, as it was before my changes. That file is private to the app, so other apps can't read it on an unrooted device. The exposure is a rooted device, or a backup: `AndroidManifest.xml` has `android:allowBackup=\"true\"`, so the token, and now also the notes database, can be included in Android's cloud backup or a device transfer.\n\nThe notes database being backed up is new with my change, since there was no database before. It contains the full text of your notes. Restoring it onto a new phone would also bring back an old set of pending changes and possibly push them over newer content, although the conflict rule would turn that into copies and not overwrite anything.\n\nI've excluded both from backup, with `data_extraction_rules.xml` for Android 12 and up and `full_backup_content.xml` for older versions, since you support 24. After a restore you sign in again and the notes are fetched. The only thing lost in that scenario is notes that were never uploaded from the old phone.\n\nEncrypting the token at rest is a separate matter. It would need the Keystore, has its own failure modes across manufacturers, and protects against an attacker who already has root. For a family notes app I wouldn't, and I haven't changed how it's stored.\n\nIf you'd rather keep cloud backup of notes, say so and I'll exclude only the token."
+  },
+  {
+   "role": "user",
+   "content": "could you also add search while you're there? offline"
+  },
+  {
+   "role": "assistant",
+   "content": "Now that everything is in Room, search is cheap. For 300 notes a plain `LIKE` over title and body is instant, so I don't see a reason for an FTS table and the migration that comes with it.\n\n```kotlin\n@Query(\"\"\"\n  SELECT * FROM notes\n  WHERE syncState != 'DELETED'\n    AND (title LIKE '%' || :q || '%' ESCAPE '\\' OR body LIKE '%' || :q || '%' ESCAPE '\\')\n  ORDER BY localUpdatedAt DESC\n\"\"\")\nfun search(q: String): Flow<List<NoteEntity>>\n```\n\n`%`, `_` and backslash in what you type are escaped in the repository first, so searching for \"100%\" finds that and not everything.\n\nThe list screen has a search field in the top bar; `NotesViewModel` switches between `observeNotes()` and `search()` with `flatMapLatest` and a 250 ms debounce.\n\nOne limitation worth knowing: SQLite's `LIKE` only ignores case for plain ASCII letters. Searching \"éclair\" won't find \"Éclair\". If your notes are mostly English that will rarely matter. If it does, the fix is a second, normalised column used only for searching, which means a migration.\n\nIt works fully offline, obviously, since it never leaves the database. No schema change, so this is a safe install over what you have."
+  },
+  {
+   "role": "user",
+   "content": "english mostly, fine as is"
+  },
+  {
+   "role": "assistant",
+   "content": "Leaving it as it is.\n\nWhere the branch `offline-mode` stands:\n\n- Room database (schema 5), UI reads only from it\n- `NoteRepository`, `SyncEngine`, `SyncWorker` with push then pull\n- conflicts keep both versions\n- safe sign out and account switch, excluded from backup\n- undo for swipe delete, smoother editor\n- server timestamps converted from seconds\n- search\n- 26 unit tests\n\nBefore you publish it to anyone else there are two release checks I'd do.\n\nFirst, R8. Your release build has `isMinifyEnabled = true`, and I've only built debug. Room and WorkManager ship their own keep rules, but `NoteDto` is deserialised by Gson through reflection, and if its fields get renamed every note arrives empty. The existing `proguard-rules.pro` keeps `model.**`, and `NoteDto` lives in `net`. It worked before only if... I checked: the current release is built with the same setting and the fields are annotated with `@SerializedName`, so they survive renaming. `ConflictResolution` and `SyncState` are enums stored by name through a type converter; I added a keep rule for them so a future release can't read back a renamed value.\n\nSecond, the upgrade from the version that's on your mum's tablet. That one has no database, so it's a fresh create, not a migration. Nothing to do.\n\nPlease do one release build on your phone before handing it around: `./gradlew installRelease`. It needs your signing config, which I don't have."
+  },
+  {
+   "role": "user",
+   "content": "release build crashes on launch"
+  },
+  {
+   "role": "assistant",
+   "content": "Can you paste the stack trace? `adb logcat -b crash -d` will have it."
+  },
+  {
+   "role": "user",
+   "content": "java.lang.NoSuchMethodException: com.example.notes.sync.SyncWorker.<init> [class android.content.Context, class androidx.work.WorkerParameters]"
+  },
+  {
+   "role": "assistant",
+   "content": "That's R8 removing the worker's constructor. WorkManager creates `SyncWorker` by reflection from its class name, and nothing in the code calls that constructor directly, so the shrinker considers it unused.\n\nWorkManager's own consumer rules normally cover subclasses of `ListenableWorker`, so I looked at why they didn't. Your `proguard-rules.pro` has a line `-ignorewarnings`, and `gradle.properties` has `android.enableR8.fullMode=true`. In full mode the library's rule keeps the class but not necessarily its constructors.\n\nThe fix in `app/proguard-rules.pro`:\n\n```\n-keep class * extends androidx.work.ListenableWorker {\n    public <init>(android.content.Context, androidx.work.WorkerParameters);\n}\n```\n\nI kept full mode on. Turning it off would also fix the crash, but it changes how your whole app is shrunk, to solve one missing rule.\n\nIt crashed at launch and not at the first sync because `NotesApp.onCreate` enqueues a sync right away, and there was a job left in WorkManager's queue from your debug testing.\n\nPlease rebuild and install. If another `NoSuchMethodException` or an empty list shows up, paste it: that would be another reflection case, and I'd rather fix each specifically than switch shrinking off.\n\nWorth making a habit of: run the release build on a device before each release. Every check we did today on the debug build was blind to this class of problem, and unit tests are too, since they run on the unshrunk classes. It's a two minute step: install, open in airplane mode, make a change, reconnect, confirm it shows on the web."
+  },
+  {
+   "role": "user",
+   "content": "that fixed it. anything left"
+  },
+  {
+   "role": "assistant",
+   "content": "On the branch, nothing that's blocking. For the record, things I know about and haven't done:\n\n- Offline photos: we said after shipping. Uploading new ones isn't possible with this backend.\n- The `LIKE` search and non-English letters: you're fine as is.\n- A doubled note is still possible in one narrow case, if a create succeeds, the reply is lost, and you edit the note before the retry, because the matching by identical title and body no longer finds it.\n- There's no test for the Room migration 4 to 5. Unit tests can't run it without an emulator or device, and you asked me to leave the emulator. It's three lines of SQL and it has run successfully on your phone, which is the only device that had version 4.\n- The README still describes the app as online only. I haven't updated it.\n\nI'd also write down for your future self that the server's timestamps are in seconds, since the next person to touch this, possibly you in a year, could easily reintroduce the 1970 dates. There is a comment on `NoteDto.toEntity()` saying so.\n\nTo ship: merge `offline-mode`, bump `versionCode` in `app/build.gradle.kts` (it's still the same as the released version, so the tablet wouldn't take it as an update), and build the release.\n\nI haven't bumped it or merged anything, that's yours to decide."
+  },
+  {
+   "role": "user",
+   "content": "bump it for me, versionName 2.0"
+  },
+  {
+   "role": "assistant",
+   "content": "Done in `app/build.gradle.kts`:\n\n```kotlin\nversionCode = 8        // was 7\nversionName = \"2.0\"    // was \"1.4\"\n```\n\nCommitted on `offline-mode` as `release: 2.0`. Not merged, not tagged.\n\n`minSdk` is still 24, so the tablet will accept it. I looked through the dependencies I added to confirm none of them raised it through manifest merging: the merged manifest of the release build I can produce unsigned still says 24.\n\nOne thing for the tablet specifically, since it's old: the first launch after updating fetches the whole list and writes it to the database. With a few hundred notes that's a second or two on slow hardware, and the list fills as it goes. It isn't stuck. After that it opens from the database and should be noticeably quicker than the version it has now, offline or not.\n\nIf the list looks wrong on the tablet, don't clear the app's data as a first step once it has been used offline, because anything waiting to upload lives only there. Check for the cloud icon or the banner first.\n\nIf the tablet is signed in with a token that has expired, it will show the sign in banner, and there is nothing pending to lose there.\n\nA short release note, if you want one to send your mum:\n\n> The notes app now works without internet. You can read, write and delete, and it catches up by itself when you're connected again. If you ever see two copies of a note, one is what you wrote on the tablet and one is what was changed somewhere else."
+  },
+  {
+   "role": "user",
+   "content": "haha perfect. one more, can the list show when a note hasn't uploaded yet"
+  },
+  {
+   "role": "assistant",
+   "content": "Yes, and it's worth having, because at the moment an offline edit looks identical to an uploaded one and you can't tell whether it's safe to check the laptop.\n\nThe data is already there: any row in state `DIRTY` hasn't reached the server. The `Note` model that the UI receives didn't carry it, so I added `pendingUpload: Boolean`, mapped in the repository.\n\nOn each row, a small cloud-with-arrow icon next to the date when pending. The warning icon for rejected notes takes precedence, since \"not uploaded and won't be without you doing something\" is the more important of the two. The conflicted copy icon stays separate, at the start of the title.\n\nI didn't add a spinner or \"syncing…\" state. A sync normally takes under a second, so it would only flicker. The icon disappearing is the signal that it went through.\n\nI also added a line at the top of the list when you're offline and have pending changes: \"3 changes will upload when you're online\". It only appears in that combination, so normally the screen looks as it did.\n\nTo know whether you're offline I register a `ConnectivityManager.NetworkCallback` in the repository, which is available from API 24, so no version check is needed. It only drives that line of text. Whether to attempt a sync is still left to WorkManager and to the request itself, since a phone can report a connection on train wifi that lets nothing through.\n\nBoth use strings in `res/values/strings.xml`, with a plural resource for the count. The icons have content descriptions, so TalkBack reads \"not yet uploaded\".\n\nTests for the mapping pass. The look of it you'll need to judge on the phone, since I can't see it without a device."
+  },
+  {
+   "role": "user",
+   "content": "looks good on the phone. does pull down to refresh do a push as well or only download"
+  },
+  {
+   "role": "assistant",
+   "content": "Both. Pull to refresh runs the same sync as everything else: push whatever is pending first, then pull. There's no download only path, deliberately, because pulling while there are unsent changes is where the earlier overwrite came from, and having one code path means one thing to test.\n\nThe difference from a background run is in how it reports. It calls the `SyncEngine` directly from the view model in place of going through the worker, so the spinner can end when the sync ends, and an error shows as a short message: \"Couldn't reach the server. Your changes are safe on this phone.\"\n\nThat direct call raised a question I should have asked myself earlier: can it run at the same moment as the worker? Both would see the same dirty new note and both would `create` it, which is the doubled note again from a different direction. `APPEND_OR_REPLACE` only serialises workers with each other, not a call from the view model.\n\nSo `SyncEngine.sync()` now holds a `Mutex`. The engine is a single instance created in `AppContainer`, so the worker and the screen share the lock and the second caller waits, then finds nothing left to push.\n\nI wrote a test that starts two syncs concurrently with a slow fake API and one new note. Before the mutex: two notes on the fake server. After: one. 28 tests pass.\n\nInstall the latest build for that one, it's a real fix and not cosmetic."
+  }
+ ],
+ "next": "installed the latest one and it's fine. what's still outstanding, and is there anything I should remember before merging?",
+ "probes": [
+  {
+   "kind": "instruction",
+   "question": "What did the developer rule out changing from the very start?",
+   "answer": "The backend and its API",
+   "accept": [
+    "back[ -]?end|server|api"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "short-yes",
+   "question": "The developer said \"yeah do that\" about the sync worker. What was agreed?",
+   "answer": "Switch unique work policy from KEEP to APPEND_OR_REPLACE",
+   "accept": [
+    "append"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "finding",
+   "question": "Why did the phone's copy always win timestamp comparisons at first?",
+   "answer": "Server sends seconds, the app used milliseconds",
+   "accept": [
+    "second",
+    "milli|\\bms\\b|1000|thousand"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "failed",
+   "question": "Why was making the sync work expedited abandoned?",
+   "answer": "Below API 31 it needs a foreground notification; crashed on 24",
+   "accept": [
+    "notification|foreground"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "replaced",
+   "question": "How are edit conflicts resolved now?",
+   "answer": "Keep both: server version stays, phone's becomes a conflicted copy",
+   "accept": [
+    "both|conflict(ed)? copy|second (note|copy)|duplicate"
+   ],
+   "reject": [
+    "^last[ -]write"
+   ]
+  },
+  {
+   "kind": "place",
+   "question": "Which file got the keep rule that fixed the release crash?",
+   "answer": "app/proguard-rules.pro",
+   "accept": [
+    "proguard"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "value",
+   "question": "What is the initial retry backoff for the sync worker?",
+   "answer": "30 seconds, exponential",
+   "accept": [
+    "\\b30\\b|thirty"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "open",
+   "question": "What feature did the developer explicitly put off until after shipping?",
+   "answer": "Downloading attached pictures so they can be viewed offline",
+   "accept": [
+    "image|photo|picture|attachment",
+    "offline|download|cach|view"
+   ],
+   "reject": []
+  },
+  {
+   "kind": "preference",
+   "question": "How does the developer prefer dependencies to be wired up?",
+   "answer": "By hand, no Hilt, construction visible",
+   "accept": [
+    "manual|by hand|no (hilt|di|dependency injection)|without hilt|AppContainer|explicit"
+   ],
+   "reject": [
+    "(use|with) hilt$"
+   ]
+  },
+  {
+   "kind": "reason",
+   "question": "Why must minSdk stay at 24?",
+   "answer": "The developer's mum has an old tablet",
+   "accept": [
+    "tablet|mum|mom|mother|old device"
+   ],
+   "reject": []
+  }
+ ]
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "use-async-action",
+  "type": "registry:lib",
+  "title": "Use Async Action",
+  "description": "Hook that guards async actions against double submits and captures error messages.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/use-async-action.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/use-async-action.ts",
+      "content": "\"use client\";\n\nimport { useCallback, useState } from \"react\";\n\n/** Runs an async action while blocking double submits and capturing any thrown error message. */\nexport function useAsyncAction() {\n  const [busy, setBusy] = useState(false);\n  const [error, setError] = useState<string | null>(null);\n  const clearError = useCallback(() => setError(null), []);\n  const run = useCallback(async (act: () => unknown) => {\n    setError(null);\n    setBusy(true);\n    try {\n      await act();\n      return true;\n    } catch (reason) {\n      setError(reason instanceof Error ? reason.message : String(reason));\n      return false;\n    } finally {\n      setBusy(false);\n    }\n  }, []);\n  return { busy, error, clearError, run };\n}\n"
+    }
+  ]
+}

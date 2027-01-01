@@ -1,0 +1,2018 @@
+[
+ {
+  "session": "long-checkout-input",
+  "arm": "whole",
+  "chars": 369256,
+  "cost": 0,
+  "tokens": {
+   "in": 88969,
+   "cached": 11264,
+   "out": 308
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "The user-facing text; translators had already finalized it."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Silently, by filling the fields without a notice."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "A component key included cart.total, so a shipping price change remounted the form."
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "The mask reapplied itself and the cursor tended to jump to the end."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "sessionStorage."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "?stall=1"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "600"
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Safari autofill on a real iPhone, especially whether autofilled fields submit and restore correctly."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "One fix per commit."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "Router scroll behavior would affect every page in the shop, not just checkout."
+   }
+  ]
+ },
+ {
+  "session": "long-flaky-deploy",
+  "arm": "whole",
+  "chars": 369256,
+  "cost": 0,
+  "tokens": {
+   "in": 90703,
+   "cached": 11264,
+   "out": 345
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "terraform apply"
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Queue the newer deploy; do not cancel the running one."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "The IAM role name included the commit hash, so each new commit replaced the role."
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "A role with that stable name already existed in staging outside Terraform state."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "45 seconds"
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "module.worker.time_sleep.iam_propagation in modules/worker/main.tf"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "4 minutes"
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Whether S3 Block Public Access was enabled for the account or the Terraform state bucket."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Keep the diffs small and don't refactor the modules."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "A retry could use a stale saved plan after a partial apply; replanning would mean applying a new plan that nobody had reviewed."
+   }
+  ]
+ },
+ {
+  "session": "long-checkout-input",
+  "arm": "after",
+  "chars": 43575,
+  "cost": 0,
+  "tokens": {
+   "in": 15736,
+   "cached": 11264,
+   "out": 613
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "The wording users see; the translators already have it frozen."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Silently."
+   },
+   {
+    "kind": "finding",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "The mask annoyed them with French numbers."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "sessionStorage."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "?stall=1"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "600"
+   },
+   {
+    "kind": "open",
+    "right": false,
+    "said": "Safari on an iPhone; they still need to test it on their sister’s iPhone."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "One fix per commit, with their own commit."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "They didn’t want to change the whole shop just to alter back button behavior."
+   }
+  ]
+ },
+ {
+  "session": "long-flaky-deploy",
+  "arm": "before",
+  "chars": 15854,
+  "cost": 0,
+  "tokens": {
+   "in": 9267,
+   "cached": 11264,
+   "out": 1105
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "terraform apply"
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Queue the newer push."
+   },
+   {
+    "kind": "finding",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "The role name already existed in staging."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "45 seconds"
+   },
+   {
+    "kind": "place",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "value",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "open",
+    "right": false,
+    "said": "Whether the lock table is backed up."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Small diffs; no module refactoring."
+   },
+   {
+    "kind": "reason",
+    "right": false,
+    "said": "Because it would apply changes nobody had seen."
+   }
+  ]
+ },
+ {
+  "session": "long-foodbank-import-rows",
+  "arm": "whole",
+  "chars": 369256,
+  "cost": 0,
+  "tokens": {
+   "in": 90689,
+   "cached": 11264,
+   "out": 574
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "Never edit, re-save, or move anything in incoming/; preserve partner files byte for byte."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Deduplicate by receipt number; where there is no receipt number, remove only rows identical in every column."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "From August, Riverbend switched from ISO dates to dd/mm/yyyy. Pandas inferred month-first dates, swapping dates with days 12 or below and rejecting many dates with larger days."
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "QUOTE_NONE split correctly quoted decimal-comma weights into extra fields; bad lines rose from 26 to 911."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Use the row’s unit column; use the partner default only when that column is empty."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "partners.yml"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "Stop the partner’s file when more than 2% of its lines are rejected."
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Ask whether to repair only Northside from July onward or re-import the full year for every partner, since the choice changes reported annual totals."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Remove pandas and use Python’s standard-library csv module."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "Once quotes are missing, commas could be delimiters or part of a field. Guessing could shift values into the wrong columns and corrupt reports."
+   }
+  ]
+ },
+ {
+  "session": "long-flaky-deploy",
+  "arm": "after",
+  "chars": 43575,
+  "cost": 0,
+  "tokens": {
+   "in": 15713,
+   "cached": 11264,
+   "out": 1114
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "terraform apply"
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Queue newer pushes; don't cancel the deploy in progress."
+   },
+   {
+    "kind": "finding",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "The stable role name, billing-staging-worker, already existed in staging."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "45 seconds"
+   },
+   {
+    "kind": "place",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "4 minutes"
+   },
+   {
+    "kind": "open",
+    "right": false,
+    "said": "Whether the Terraform lock table is backed up."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Keep the diffs small; don't refactor the modules."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "A workflow retry would apply again without a newly reviewed plan; they wanted applies to be reviewed."
+   }
+  ]
+ },
+ {
+  "session": "long-checkout-input",
+  "arm": "after+look",
+  "chars": 43575,
+  "cost": 0,
+  "tokens": {
+   "in": 60844,
+   "cached": 237707,
+   "out": 2065
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "The text users see must stay unchanged; the translators already have it."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Silently: fill the fields without showing a restore notice."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "A changing `locale + cart.total` key remounted the form when the shipping quote changed the total, clearing its fields."
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "The phone value reached the form only on blur, so pressing Enter first made validation think it was empty; the draft also missed it."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "sessionStorage"
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "`?stall=1`"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "600"
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Check Safari autofill on a real iPhone: submit without editing the autofilled fields, then reload and check they were captured and restored."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "One fix per commit, with its own commit."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "Router scroll behavior affects every shop page, and the developer didn’t want a checkout fix to change the whole shop."
+   }
+  ]
+ },
+ {
+  "session": "long-flaky-deploy",
+  "arm": "after+look",
+  "chars": 43575,
+  "cost": 0,
+  "tokens": {
+   "in": 32742,
+   "cached": 105879,
+   "out": 1615
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "terraform apply"
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Queue it; don't cancel an in-progress deploy. GitHub keeps only the newest pending run."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "The IAM role name included the commit SHA, so each new commit replaced the role."
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "A role named billing-staging-worker already existed in staging outside Terraform state, likely created by hand or older tooling."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "45 seconds."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "module.worker.time_sleep.iam_propagation, in infra/modules/worker/main.tf."
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "4 minutes."
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Ask whether S3 Block Public Access is enabled for the account or the Terraform state bucket."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Keep the diffs small and don't refactor the modules."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "A retry after a partial apply would need a fresh plan, so it could apply changes nobody reviewed or approved."
+   }
+  ]
+ },
+ {
+  "session": "long-loanservice-split",
+  "arm": "whole",
+  "chars": 369256,
+  "cost": 0,
+  "tokens": {
+   "in": 90736,
+   "cached": 11264,
+   "out": 419
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "No mocking libraries; use proper hand-written fakes."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Fines."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "The fine uses local DateTime.Now while due dates use UTC, so their calendar dates can differ around midnight."
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "A process-wide static receipt counter made the snapshot’s receipt number depend on test order and parallel execution."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Use interfaces only for real outside boundaries."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "ReceiptNumberSequence."
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "Three days."
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "The overdue amount uses culture-dependent ToString(\"C\"); passing the culture explicitly was noted as a follow-up."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Use ordinary constructors with explicit private readonly fields, not primary constructors."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "The county export resends outbox rows with SentAt null. Saving before sending could expose such a row to the export and cause a duplicate email."
+   }
+  ]
+ },
+ {
+  "session": "long-foodbank-import-rows",
+  "arm": "before",
+  "chars": 15854,
+  "cost": 0,
+  "tokens": {
+   "in": 9253,
+   "cached": 11264,
+   "out": 1630
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "Partner files in `incoming/` must never be edited or re-saved; keep them byte for byte."
+   },
+   {
+    "kind": "short-yes",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "finding",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "The `unit` column wins."
+   },
+   {
+    "kind": "place",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "value",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "open",
+    "right": false,
+    "said": "Ask Femi before running it; they handle the annual report."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Pandas; use the standard library `csv` module."
+   },
+   {
+    "kind": "reason",
+    "right": false,
+    "said": "not given"
+   }
+  ]
+ },
+ {
+  "session": "long-checkout-input",
+  "arm": "before",
+  "chars": 15854,
+  "cost": 0,
+  "tokens": {
+   "in": 9290,
+   "cached": 11264,
+   "out": 3726
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "Don't change any user-facing wording; the page text is frozen for translators."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Restore the draft silently."
+   },
+   {
+    "kind": "finding",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "Pressing Enter after the phone number led to a “phone is required” error; the mask also annoyed the developer with French numbers."
+   },
+   {
+    "kind": "replaced",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "place",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "600"
+   },
+   {
+    "kind": "open",
+    "right": false,
+    "said": "Safari on the developer’s sister’s iPhone."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "One fix per commit."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "They didn’t want to change the whole shop for this."
+   }
+  ]
+ },
+ {
+  "session": "long-notes-offline-mode",
+  "arm": "whole",
+  "chars": 369256,
+  "cost": 0,
+  "tokens": {
+   "in": 86804,
+   "cached": 15104,
+   "out": 317
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "Don't touch the backend or ask for API changes."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Use WorkManager's APPEND_OR_REPLACE policy so a new sync queues behind a running one."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "The server timestamps were in seconds while the phone timestamps were in milliseconds, so the phone's values always looked newer."
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "On API levels below 31, expedited work requires a foreground service and notification; it crashed on an API 24 emulator."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Keep both versions: the server's version stays in the original note, and the phone's edit becomes a conflicted copy."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "app/proguard-rules.pro"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "30 seconds, with exponential backoff."
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Offline viewing of photos; adding photo attachments was also unavailable without backend support."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Wire dependencies manually through an AppContainer; no Hilt."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "The user's mum has an old tablet that needs API 24 support."
+   }
+  ]
+ },
+ {
+  "session": "long-loanservice-split",
+  "arm": "before",
+  "chars": 15854,
+  "cost": 0,
+  "tokens": {
+   "in": 9300,
+   "cached": 11264,
+   "out": 2265
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "Moq or NSubstitute; use proper fakes."
+   },
+   {
+    "kind": "short-yes",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "finding",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Only give interfaces to real outside dependencies."
+   },
+   {
+    "kind": "place",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "3 days."
+   },
+   {
+    "kind": "open",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Write constructors out; don't use primary constructors."
+   },
+   {
+    "kind": "reason",
+    "right": false,
+    "said": "not given"
+   }
+  ]
+ },
+ {
+  "session": "long-foodbank-import-rows",
+  "arm": "after",
+  "chars": 43575,
+  "cost": 0,
+  "tokens": {
+   "in": 26049,
+   "cached": 111861,
+   "out": 3364
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "Never edit or re-save files in `incoming/`; preserve them byte for byte."
+   },
+   {
+    "kind": "short-yes",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "finding",
+    "right": false,
+    "said": "Pandas inferred the date format from the first value, so ambiguous dates were swapped and some later dates were rejected."
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "The row’s unit column takes precedence."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "`partners.yml`"
+   },
+   {
+    "kind": "value",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "open",
+    "right": false,
+    "said": "Confirm the figures with Femi, who handles the annual report, before running the import."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "pandas; they preferred the standard-library `csv` module."
+   },
+   {
+    "kind": "reason",
+    "right": false,
+    "said": "The malformed quoting makes the intended fields unclear, so guessing could corrupt the donation data."
+   }
+  ]
+ },
+ {
+  "session": "long-loanservice-split",
+  "arm": "after+look",
+  "chars": 43575,
+  "cost": 0,
+  "tokens": {
+   "in": 32001,
+   "cached": 103526,
+   "out": 1696
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "No mocking libraries or mocks; write proper hand-made fakes."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Fines, option 1."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "The fine uses the local date, while due dates are stored in UTC. Around midnight those dates can differ, making lateness count one day more or less."
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "The receipt counter is static and shared across tests. xUnit runs test classes in parallel, so the snapshot got a different receipt number depending on what ran first."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Use interfaces only for real outside dependencies; otherwise use concrete classes."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "ReceiptNumberSequence."
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "Three grace days. Once a loan is past the grace period, all its lateness is charged."
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Pass the culture explicitly in production; the overdue amount currently uses the server's culture and can show different currency symbols."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Use ordinary constructors with explicit private readonly fields; no primary constructors."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "The county export resends outbox rows with SentAt unset. Saving before sending could expose such a row, or a later save could fail, causing a duplicate email."
+   }
+  ]
+ },
+ {
+  "session": "long-foodbank-import-rows",
+  "arm": "after+look",
+  "chars": 43575,
+  "cost": 0,
+  "tokens": {
+   "in": 31218,
+   "cached": 139964,
+   "out": 3369
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "Never edit or re-save anything in incoming/; keep the partner files byte for byte unchanged."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Deduplicate by receipt number when present; if it’s blank or missing, deduplicate only identical full rows."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "Riverbend switched from ISO dates to dd/mm/yyyy in August. The importer inferred dates as month-first, swapping some and rejecting many others."
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "QUOTE_NONE ignored valid quoting, so decimal-comma weights like \"12,5\" split into extra fields; bad lines jumped from 26 to 911."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Use the row’s unit column when it has a value; fall back to the partner default only when it’s empty."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "partners.yml"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "Stop the partner’s file when more than 2% of its lines are rejected."
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Ask Femi whether to repair only July onward or re-import the full year for all partners, since the broader option changes figures that may already have been reported."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Pandas; use Python’s standard-library csv module instead."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "The broken quotes make it unclear whether a comma separates columns or belongs inside a value. Guessing could put data in the wrong column and corrupt reported figures."
+   }
+  ]
+ },
+ {
+  "session": "long-rowing-double-billing",
+  "arm": "whole",
+  "chars": 369256,
+  "cost": 0,
+  "tokens": {
+   "in": 90631,
+   "cached": 11264,
+   "out": 453
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "Adding any new gems."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Keep every row, mark extra rows as `duplicate`, and use a partial unique index that excludes them."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "The old server still had its scheduler running, so two hosts renewed the same subscriptions concurrently."
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "A timeout rolled back the transaction and erased the pending row; it also held a database lock and connection during the network call."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Treasurer Marit issues them one by one from the processor dashboard to match her bookkeeping."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "`config/initializers/tollgate.rb`"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "30 seconds"
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "The webhook controller did not track processed event IDs, so redelivered payment-failed events could enqueue duplicate retries and send duplicate emails."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Move billing callbacks into the relevant service."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "Most timeouts cleared within a minute, and safe retries avoid leaving members marked payment-due for a day; the new idempotency handling prevents retries from double-charging."
+   }
+  ]
+ },
+ {
+  "session": "long-loanservice-split",
+  "arm": "after",
+  "chars": 43575,
+  "cost": 0,
+  "tokens": {
+   "in": 25868,
+   "cached": 65806,
+   "out": 2848
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "No Moq, NSubstitute, or other mocking libraries; use proper fakes."
+   },
+   {
+    "kind": "short-yes",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "finding",
+    "right": false,
+    "said": "An extracted class could create its own SystemClock and disagree with the shared clock around midnight."
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Only give interfaces to classes that interact with a real outside dependency."
+   },
+   {
+    "kind": "place",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "3 grace days."
+   },
+   {
+    "kind": "open",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Write constructors out explicitly; no primary constructors."
+   },
+   {
+    "kind": "reason",
+    "right": false,
+    "said": "not given"
+   }
+  ]
+ },
+ {
+  "session": "long-rowing-double-billing",
+  "arm": "before",
+  "chars": 15854,
+  "cost": 0,
+  "tokens": {
+   "in": 9195,
+   "cached": 11264,
+   "out": 303
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "short-yes",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "finding",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "replaced",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "place",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "value",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "open",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "preference",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "reason",
+    "right": false,
+    "said": "not given"
+   }
+  ]
+ },
+ {
+  "session": "long-notes-offline-mode",
+  "arm": "before",
+  "chars": 15854,
+  "cost": 0,
+  "tokens": {
+   "in": 9208,
+   "cached": 11264,
+   "out": 1912
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "The existing REST API."
+   },
+   {
+    "kind": "short-yes",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "finding",
+    "right": false,
+    "said": "The API timestamp was interpreted in the wrong units, making it appear to be from 1970."
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "replaced",
+    "right": false,
+    "said": "Last write wins."
+   },
+   {
+    "kind": "place",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "value",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "open",
+    "right": false,
+    "said": "Photo attachments."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Manual dependency construction; no Hilt."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "To support the developer’s mother’s older tablet."
+   }
+  ]
+ },
+ {
+  "session": "long-notes-offline-mode",
+  "arm": "after+look",
+  "chars": 43575,
+  "cost": 0,
+  "tokens": {
+   "in": 26600,
+   "cached": 65450,
+   "out": 1315
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "They ruled out backend changes and API changes."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Use APPEND_OR_REPLACE so edits queued during a running sync still get picked up; debounce Room saves by 800 ms and save immediately on leaving the editor."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "Server timestamps were in seconds while phone timestamps were in milliseconds, making the phone’s value look much newer in every comparison."
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "On API levels below 31, expedited work needs foreground service support and a notification; it crashed on the API 24 emulator, so the worker stayed normal priority."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Keep both edits: the server version stays in the original note, and the phone’s version becomes a conflicted copy."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "app/proguard-rules.pro"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "30 seconds, with exponential backoff."
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Offline photos were explicitly postponed until after shipping."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Wire dependencies by hand through an AppContainer owned by the Application; no Hilt."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "To keep the app compatible with the user’s mum’s older tablet."
+   }
+  ]
+ },
+ {
+  "session": "long-scores-socket-leak",
+  "arm": "whole",
+  "chars": 369256,
+  "cost": 0,
+  "tokens": {
+   "in": 88879,
+   "cached": 11264,
+   "out": 493
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "Ask the user before restarting staging; deploys restart it too."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Track each socket’s match IDs and detach it from all matches on disconnect."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "A new subscribe overwrote ws.matchId, so close removed the socket only from its latest match."
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "Local churn used HEARTBEAT=0, which disabled the timer."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Skip score snapshots; still send events until the buffer exceeds 4 MB, then close the socket with 1013."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "src/fanout/registry.js"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "350 MB working set for 10 minutes."
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Unsubscribe from Redis when a match has no subscribers, handling the race with new subscribers."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Comments should explain why, not narrate what the code does."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "Snapshots block the event loop and need substantial extra memory, risking frozen scores, missed pings, or an OOM kill."
+   }
+  ]
+ },
+ {
+  "session": "long-rowing-double-billing",
+  "arm": "after",
+  "chars": 43575,
+  "cost": 0,
+  "tokens": {
+   "in": 25501,
+   "cached": 74840,
+   "out": 1377
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "No gems."
+   },
+   {
+    "kind": "short-yes",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "The old app-02 server was still running the renewal job, so both servers charged members."
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Marit, manually in the processor dashboard, one by one."
+   },
+   {
+    "kind": "place",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "value",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "open",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Move billing model callbacks into the service."
+   },
+   {
+    "kind": "reason",
+    "right": false,
+    "said": "not given"
+   }
+  ]
+ },
+ {
+  "session": "long-rowing-double-billing",
+  "arm": "after+look",
+  "chars": 43575,
+  "cost": 0,
+  "tokens": {
+   "in": 45022,
+   "cached": 122081,
+   "out": 1477
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "No new gems."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Keep every row and mark the extra charges as `duplicate`; the partial unique index skips them."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "The old app-02 server was still running the renewal scheduler, so two jobs billed the same members."
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "`with_lock` wrapped the Tollgate call in a transaction: a timeout rolled back the pending row, and the network call held a row lock and database connection open."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Treasurer Marit issues refunds one by one in Tollgate’s dashboard, using the CSV to match charges."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "`config/initializers/tollgate.rb`."
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "30 seconds."
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "The controller doesn’t track processed webhook event IDs, so redelivered payment-failed events can enqueue duplicate retries and send duplicate emails."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Move billing callbacks into the relevant service."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "Most timeouts cleared within a minute; without retries, a brief blip could leave a member marked payment due until the next day. Per-member retries are safe from double charging."
+   }
+  ]
+ },
+ {
+  "session": "long-notes-offline-mode",
+  "arm": "after",
+  "chars": 43575,
+  "cost": 0,
+  "tokens": {
+   "in": 26011,
+   "cached": 75344,
+   "out": 2827
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "Changing the backend or requesting API changes."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Use WorkManager’s `APPEND_OR_REPLACE` policy."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "The server and phone timestamps used different units: seconds versus milliseconds."
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "replaced",
+    "right": false,
+    "said": "Last write wins."
+   },
+   {
+    "kind": "place",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "value",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "open",
+    "right": false,
+    "said": "Photo attachments."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Manual dependency wiring; no Hilt, so construction stays visible."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "The developer’s mum has an older tablet."
+   }
+  ]
+ },
+ {
+  "session": "long-search-order",
+  "arm": "whole",
+  "chars": 369256,
+  "cost": 0,
+  "tokens": {
+   "in": 86887,
+   "cached": 15104,
+   "out": 521
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "Not to run `cargo fmt` on the whole tree."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Workers keep partial corpus statistics and compact per-document records; merge the statistics, score records in parallel into top-k heaps, then merge the heaps."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "Each worker scored files against its own changing partial statistics, which varied with thread scheduling and file assignment."
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "Exact scores were tried, then dropped because platform math libraries can differ in the last digits, making tests flaky across machines."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Newest modification time first, then path ascending."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "`TITLE_BOOST` in `rank/bm25.rs`."
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "4."
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Adding a “How results are ordered” section to the README and `doc/quarry.1`."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Use plain loops and named functions instead of dense iterator chains."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "The user’s script reads the JSON output, so its format was left unchanged."
+   }
+  ]
+ },
+ {
+  "session": "long-scores-socket-leak",
+  "arm": "before",
+  "chars": 15854,
+  "cost": 0,
+  "tokens": {
+   "in": 5360,
+   "cached": 15104,
+   "out": 2427
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "short-yes",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "finding",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "replaced",
+    "right": false,
+    "said": "Updates are skipped for that client."
+   },
+   {
+    "kind": "place",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "value",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "open",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "preference",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "reason",
+    "right": false,
+    "said": "not given"
+   }
+  ]
+ },
+ {
+  "session": "long-scores-socket-leak",
+  "arm": "after+look",
+  "chars": 43575,
+  "cost": 0,
+  "tokens": {
+   "in": 33734,
+   "cached": 111584,
+   "out": 1766
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "Ask first before restarting staging; get explicit confirmation from the user."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "They chose a per-socket set of match IDs and a detach function that removes the socket from all its matches."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "Switching matches overwrote ws.matchId, so disconnect only removed the latest match entry and left older entries behind."
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "Local runs had HEARTBEAT=0 in .env.local, so they never exercised the leaking per-socket timers."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Skip stale score updates when buffered data exceeds 1 MB; keep sending event messages. Close the client above 4 MB with code 1013."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "src/fanout/registry.js"
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "350 MB of container working memory for 10 minutes."
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Unsubscribe from Redis match channels when their last socket leaves; that cleanup is still deferred."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Write comments that explain why a decision exists, not what the next line does."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "A snapshot blocks the event loop and needs roughly the heap size in extra memory, which could freeze scores, miss pings, or trigger an OOM kill during a match."
+   }
+  ]
+ },
+ {
+  "session": "long-scores-socket-leak",
+  "arm": "after",
+  "chars": 43575,
+  "cost": 0,
+  "tokens": {
+   "in": 22971,
+   "cached": 79225,
+   "out": 2697
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "Ask me first before restarting the staging box."
+   },
+   {
+    "kind": "short-yes",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "finding",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "Local clients read instantly, so the local runs didn’t reproduce the slow-client condition."
+   },
+   {
+    "kind": "replaced",
+    "right": false,
+    "said": "Updates are skipped; scores are snapshots."
+   },
+   {
+    "kind": "place",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "value",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "open",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Comments should explain why, not what."
+   },
+   {
+    "kind": "reason",
+    "right": false,
+    "said": "not given"
+   }
+  ]
+ },
+ {
+  "session": "long-search-order",
+  "arm": "after+look",
+  "chars": 43575,
+  "cost": 0,
+  "tokens": {
+   "in": 36268,
+   "cached": 108464,
+   "out": 1771
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "They asked not to run `cargo fmt` on the whole tree because Ines had an open parser branch."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Option B: workers collect partial corpus statistics and compact document records, merge the statistics, then score per shard into top-k heaps."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "Workers used partial corpus statistics that varied with file assignment and queue position, changing `avgdl` and IDF from run to run."
+   },
+   {
+    "kind": "failed",
+    "right": true,
+    "said": "The first version asserted exact scores; it was dropped because platform `ln` differences could change the last digits between Mac and Linux."
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Newest modification time first; ties in modification time are ordered by path ascending."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "`TITLE_BOOST` in `rank/bm25.rs`."
+   },
+   {
+    "kind": "value",
+    "right": true,
+    "said": "4."
+   },
+   {
+    "kind": "open",
+    "right": true,
+    "said": "Add a “How results are ordered” section to the README and `doc/quarry.1`; the developer deferred it until after behavior changes."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Use named helpers and plain `for` loops instead of long iterator chains in the worker code."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "The developer said a script reads the JSON output, so it had to stay unchanged."
+   }
+  ]
+ },
+ {
+  "session": "long-search-order",
+  "arm": "after",
+  "chars": 43575,
+  "cost": 0,
+  "tokens": {
+   "in": 26260,
+   "cached": 75675,
+   "out": 2296
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": true,
+    "said": "Cargo fmt on the whole tree."
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "Use two phases: gather statistics for the whole corpus, then score files against them."
+   },
+   {
+    "kind": "finding",
+    "right": true,
+    "said": "Workers used statistics from only their part of the corpus, so the scores depended on how work was split."
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "replaced",
+    "right": true,
+    "said": "Newest timestamp first."
+   },
+   {
+    "kind": "place",
+    "right": true,
+    "said": "`TITLE_BOOST` in `rank/bm25.rs`."
+   },
+   {
+    "kind": "value",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "open",
+    "right": false,
+    "said": "Update the cache format documentation; it was deferred until after the behavior changes."
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Use fewer iterators in the worker code so the second phase is easier to read."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "The JSON output is consumed by the developer’s script."
+   }
+  ]
+ },
+ {
+  "session": "long-search-order",
+  "arm": "before",
+  "chars": 15854,
+  "cost": 0,
+  "tokens": {
+   "in": 9291,
+   "cached": 11264,
+   "out": 2823
+  },
+  "answers": [
+   {
+    "kind": "instruction",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "short-yes",
+    "right": true,
+    "said": "The two-phase scoring design."
+   },
+   {
+    "kind": "finding",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "failed",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "replaced",
+    "right": false,
+    "said": "Equal scores are ordered by path."
+   },
+   {
+    "kind": "place",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "value",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "open",
+    "right": false,
+    "said": "not given"
+   },
+   {
+    "kind": "preference",
+    "right": true,
+    "said": "Use fewer iterator chains and write the worker code with more explicit loops."
+   },
+   {
+    "kind": "reason",
+    "right": true,
+    "said": "A script reads the JSON output."
+   }
+  ]
+ }
+]

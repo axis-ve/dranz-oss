@@ -1,0 +1,21 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "shell-window",
+  "type": "registry:ui",
+  "title": "Shell Window",
+  "description": "List of commands and addresses in a dark window, each on one line with a copy button.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn",
+    "@dranz/command-line"
+  ],
+  "files": [
+    {
+      "path": "src/components/ShellWindow.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/shell-window.tsx",
+      "content": "\"use client\";\n\nimport type { ComponentProps } from \"react\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { CommandLine } from \"@/components/ui/dranz/command-line\";\n\nexport interface ShellWindowProps extends Omit<ComponentProps<\"ul\">, \"children\"> {\n  /** The commands or addresses, one to a line. */\n  items: string[];\n  /** Called once a command is on the clipboard. */\n  onCopied?: (command: string) => void;\n}\n\n/** A dark window of commands to copy. It stays dark on a light page. */\nexport function ShellWindow({ items, onCopied, className, ...rest }: ShellWindowProps) {\n  return (\n    <ul\n      data-slot=\"shell-window\"\n      data-theme=\"night\"\n      className={cn(\"m-0 w-full min-w-0 list-none divide-y divide-border overflow-clip rounded-lg bg-(--glass) p-0 text-foreground\", className)}\n      {...rest}\n    >\n      {items.map((command, i) => (\n        <li key={`${i}-${command}`}>\n          <CommandLine command={command} onCopied={onCopied} className=\"px-3\" />\n        </li>\n      ))}\n    </ul>\n  );\n}\n"
+    }
+  ]
+}

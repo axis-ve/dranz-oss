@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "use-now",
+  "type": "registry:lib",
+  "title": "Use Now",
+  "description": "Hydration-safe ticking clock hook for live elapsed timers.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/use-hydrated"
+  ],
+  "files": [
+    {
+      "path": "src/lib/use-now.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/use-now.ts",
+      "content": "\"use client\";\n\nimport { useEffect, useState } from \"react\";\nimport { useHydrated } from \"@/lib/dranz/use-hydrated\";\n\n/**\n * The time now, renewed every `everyMs` so that waiting times count up. A `fixed` time stands still and runs no timer:\n * give one for what is over. Undefined on a server and while its page is taken over, because the server's time is not\n * the reader's.\n */\nexport function useNow(everyMs: number, fixed: number): number;\nexport function useNow(everyMs: number, fixed?: number): number | undefined;\nexport function useNow(everyMs: number, fixed?: number): number | undefined {\n  const hydrated = useHydrated();\n  const [now, setNow] = useState(() => Date.now());\n  useEffect(() => {\n    if (fixed !== undefined) return;\n    // It may have stood still for long. Then the first tick would come too late.\n    setNow((last) => (Date.now() - last > everyMs ? Date.now() : last));\n    const timer = window.setInterval(() => setNow(Date.now()), everyMs);\n    return () => window.clearInterval(timer);\n  }, [everyMs, fixed]);\n  return fixed ?? (hydrated ? now : undefined);\n}\n"
+    }
+  ]
+}

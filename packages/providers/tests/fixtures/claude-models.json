@@ -1,0 +1,213 @@
+[
+ {
+  "value": "default",
+  "resolvedModel": "claude-opus-4-6",
+  "displayName": "Default (recommended)",
+  "description": "Opus 4.6 · For complex work and everyday tasks",
+  "supportsEffort": true,
+  "supportedEffortLevels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ]
+ },
+ {
+  "value": "opus",
+  "resolvedModel": "claude-opus-4-6",
+  "displayName": "Opus 4.6",
+  "description": "For complex work and everyday tasks",
+  "supportsEffort": true,
+  "supportedEffortLevels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ]
+ },
+ {
+  "value": "pro",
+  "resolvedModel": "claude-pro-4-5",
+  "displayName": "Pro 4.5",
+  "description": "For your toughest challenges",
+  "supportsEffort": true,
+  "supportedEffortLevels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ]
+ },
+ {
+  "value": "sonnet",
+  "resolvedModel": "claude-sonnet-4-6",
+  "displayName": "Sonnet 4.6",
+  "description": "Most efficient for simpler tasks",
+  "supportsEffort": true,
+  "supportedEffortLevels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ]
+ },
+ {
+  "value": "haiku",
+  "resolvedModel": "claude-haiku-4-5",
+  "displayName": "Haiku 4.5",
+  "description": "Fastest for quick answers",
+  "supportsEffort": true,
+  "supportedEffortLevels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ]
+ },
+ {
+  "value": "claude-opus-4-5",
+  "resolvedModel": "claude-opus-4-5",
+  "displayName": "Opus 4.5",
+  "description": "For complex work and everyday tasks",
+  "overflow": true,
+  "supportsEffort": true,
+  "supportedEffortLevels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ]
+ },
+ {
+  "value": "claude-sonnet-4-5",
+  "resolvedModel": "claude-sonnet-4-5",
+  "displayName": "Sonnet 4.5",
+  "description": "Most efficient for simpler tasks",
+  "overflow": true,
+  "supportsEffort": true,
+  "supportedEffortLevels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ]
+ },
+ {
+  "value": "claude-pro-4-4",
+  "resolvedModel": "claude-pro-4-4",
+  "displayName": "Pro 4.4",
+  "description": "For your toughest challenges",
+  "overflow": true,
+  "supportsEffort": true,
+  "supportedEffortLevels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ]
+ },
+ {
+  "value": "claude-haiku-4-5-20251001",
+  "resolvedModel": "claude-haiku-4-5-20251001",
+  "displayName": "Haiku 4.5",
+  "description": "Fastest for quick answers",
+  "overflow": true
+ },
+ {
+  "value": "claude-sonnet-4",
+  "resolvedModel": "claude-sonnet-4",
+  "displayName": "Sonnet 4",
+  "description": "Most efficient for simpler tasks",
+  "overflow": true,
+  "supportsEffort": true,
+  "supportedEffortLevels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ]
+ },
+ {
+  "value": "claude-opus-4",
+  "resolvedModel": "claude-opus-4",
+  "displayName": "Opus 4",
+  "description": "For complex work and everyday tasks",
+  "overflow": true,
+  "supportsEffort": true,
+  "supportedEffortLevels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ]
+ },
+ {
+  "value": "claude-pro-4",
+  "resolvedModel": "claude-pro-4",
+  "displayName": "Pro 4",
+  "description": "For your toughest challenges",
+  "overflow": true,
+  "supportsEffort": true,
+  "supportedEffortLevels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ]
+ },
+ {
+  "value": "claude-opus-3-7",
+  "resolvedModel": "claude-opus-3-7",
+  "displayName": "Opus 3.7",
+  "description": "For complex work and everyday tasks",
+  "overflow": true,
+  "supportsEffort": true,
+  "supportedEffortLevels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ]
+ },
+ {
+  "value": "claude-opus-3-5",
+  "resolvedModel": "claude-opus-3-5",
+  "displayName": "Opus 3.5",
+  "description": "For complex work and everyday tasks",
+  "overflow": true,
+  "supportsEffort": true,
+  "supportedEffortLevels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ]
+ },
+ {
+  "value": "claude-opus-3",
+  "resolvedModel": "claude-opus-3",
+  "displayName": "Opus 3",
+  "description": "For complex work and everyday tasks",
+  "overflow": true,
+  "supportsEffort": true,
+  "supportedEffortLevels": [
+   "low",
+   "medium",
+   "high",
+   "max"
+  ]
+ }
+]

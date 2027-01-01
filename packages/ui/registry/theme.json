@@ -1,0 +1,229 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "theme",
+  "type": "registry:item",
+  "title": "Theme",
+  "description": "Color tokens, Tailwind v4 theme variables, and shared rules used by every component. Adds only variables the project does not have.",
+  "cssVars": {
+    "theme": {
+      "color-background": "var(--background)",
+      "color-foreground": "var(--foreground)",
+      "color-card": "var(--card)",
+      "color-card-foreground": "var(--card-foreground)",
+      "color-popover": "var(--popover)",
+      "color-popover-foreground": "var(--popover-foreground)",
+      "color-primary": "var(--primary)",
+      "color-primary-foreground": "var(--primary-foreground)",
+      "color-secondary": "var(--secondary)",
+      "color-secondary-foreground": "var(--secondary-foreground)",
+      "color-muted": "var(--muted)",
+      "color-muted-foreground": "var(--muted-foreground)",
+      "color-accent": "var(--accent)",
+      "color-accent-foreground": "var(--accent-foreground)",
+      "color-destructive": "var(--destructive)",
+      "color-destructive-foreground": "var(--destructive-foreground)",
+      "color-border": "var(--border)",
+      "color-input": "var(--input)",
+      "color-ring": "var(--ring)",
+      "color-wait": "var(--wait)",
+      "color-ok": "var(--ok)",
+      "color-stop": "var(--stop)",
+      "color-wait-ink": "var(--wait-ink)",
+      "color-ok-ink": "var(--ok-ink)",
+      "color-stop-ink": "var(--stop-ink)"
+    },
+    "light": {
+      "background": "#edeae3",
+      "foreground": "#111110",
+      "card": "#f7f5ef",
+      "card-foreground": "#2c2b27",
+      "popover": "#f7f5ef",
+      "popover-foreground": "#111110",
+      "primary": "#111110",
+      "primary-foreground": "#f5f2eb",
+      "secondary": "#e2ded5",
+      "secondary-foreground": "#111110",
+      "muted": "#dfd9cd",
+      "muted-foreground": "#57544c",
+      "accent": "#dfd9cd",
+      "accent-foreground": "#111110",
+      "destructive": "#9c2718",
+      "destructive-foreground": "#f5f2eb",
+      "border": "rgba(17, 17, 16, 0.12)",
+      "input": "#6f6c63",
+      "ring": "#111110",
+      "glass": "#080807",
+      "hood": "#181716",
+      "wait": "#966c1e",
+      "ok": "#3e6236",
+      "stop": "#994135",
+      "wait-ink": "#7a4700",
+      "ok-ink": "#155c35",
+      "stop-ink": "#9c2718",
+      "syn-key": "#5e3154",
+      "syn-str": "#485e2a",
+      "syn-num": "#7d5b10",
+      "syn-fn": "#285a72",
+      "syn-type": "#2a6357",
+      "syn-meta": "#8a2f22",
+      "syn-comment": "#625f57"
+    },
+    "dark": {
+      "background": "#181716",
+      "foreground": "#f5f2eb",
+      "card": "#211f1d",
+      "card-foreground": "#d6d3ca",
+      "popover": "#211f1d",
+      "popover-foreground": "#f5f2eb",
+      "primary": "#f2efe7",
+      "primary-foreground": "#0b0b0a",
+      "secondary": "#121110",
+      "secondary-foreground": "#f5f2eb",
+      "muted": "#2a2825",
+      "muted-foreground": "#a09c92",
+      "accent": "#2a2825",
+      "accent-foreground": "#f5f2eb",
+      "destructive": "#ff5f4c",
+      "destructive-foreground": "#0b0b0a",
+      "border": "rgba(245, 242, 235, 0.12)",
+      "input": "#7b776e",
+      "ring": "#f5f2eb",
+      "glass": "#0b0b0b",
+      "hood": "#181716",
+      "wait": "#f5a524",
+      "ok": "#45de86",
+      "stop": "#ff5f4c",
+      "wait-ink": "#f5a524",
+      "ok-ink": "#45de86",
+      "stop-ink": "#ff7a69",
+      "syn-key": "#b898a8",
+      "syn-str": "#8fb085",
+      "syn-num": "#d1a95c",
+      "syn-fn": "#7ea3b8",
+      "syn-type": "#78a89d",
+      "syn-meta": "#c78b7e",
+      "syn-comment": "#8a867c"
+    }
+  },
+  "css": {
+    "@layer dranz-theme": {
+      "[data-theme=\"night\"]": {
+        "--background": "#181716",
+        "--foreground": "#f5f2eb",
+        "--card": "#211f1d",
+        "--card-foreground": "#d6d3ca",
+        "--popover": "#211f1d",
+        "--popover-foreground": "#f5f2eb",
+        "--primary": "#f2efe7",
+        "--primary-foreground": "#0b0b0a",
+        "--secondary": "#121110",
+        "--secondary-foreground": "#f5f2eb",
+        "--muted": "#2a2825",
+        "--muted-foreground": "#a09c92",
+        "--accent": "#2a2825",
+        "--accent-foreground": "#f5f2eb",
+        "--destructive": "#ff5f4c",
+        "--destructive-foreground": "#0b0b0a",
+        "--border": "rgba(245, 242, 235, 0.12)",
+        "--input": "#7b776e",
+        "--ring": "#f5f2eb",
+        "--glass": "#0b0b0b",
+        "--hood": "#181716",
+        "--wait": "#f5a524",
+        "--ok": "#45de86",
+        "--stop": "#ff5f4c",
+        "--wait-ink": "#f5a524",
+        "--ok-ink": "#45de86",
+        "--stop-ink": "#ff7a69",
+        "--syn-key": "#b898a8",
+        "--syn-str": "#8fb085",
+        "--syn-num": "#d1a95c",
+        "--syn-fn": "#7ea3b8",
+        "--syn-type": "#78a89d",
+        "--syn-meta": "#c78b7e",
+        "--syn-comment": "#8a867c"
+      },
+      "@layer base": {
+        "@media (forced-colors: none) and (pointer: fine)": {
+          "[data-scrollbars=\"lit\"] .scrollbar.vertical > .slider": {
+            "right": "4px",
+            "left": "auto !important",
+            "width": "4px !important"
+          }
+        }
+      }
+    },
+    "@layer base": {
+      ":root": {
+        "--control": "32px",
+        "--control-compact": "28px",
+        "--round": "0px",
+        "--inset": "4px",
+        "--lift": "0 0 #0000",
+        "--unroll": "cubic-bezier(0.16, 1, 0.3, 1)"
+      },
+      "@media (pointer: coarse)": {
+        ":root": {
+          "--control": "40px",
+          "--control-compact": "36px"
+        }
+      }
+    },
+    "@keyframes lit-busy": {
+      "50%": {
+        "transform": "scaleX(-1)"
+      }
+    },
+    "@supports (-webkit-touch-callout: none)": {
+      "[data-zoom=\"off\"]:not([type=\"checkbox\"], [type=\"radio\"], [type=\"range\"])": {
+        "font-size": "max(16px, 1em)"
+      }
+    },
+    "@keyframes lit-film": {
+      "to": {
+        "translate": "var(--to) 0"
+      }
+    },
+    "@keyframes lit-run": {
+      "to": {
+        "background-position-x": "16px"
+      }
+    },
+    "@keyframes lit-open": {
+      "from": {
+        "opacity": "0",
+        "transform": "translateY(var(--from-y, -4px)) scale(0.985)"
+      }
+    },
+    "@keyframes lit-shimmer": {
+      "from": {
+        "background-position": "100% 0"
+      },
+      "to": {
+        "background-position": "0 0"
+      }
+    },
+    "@keyframes lit-unfold": {
+      "from": {
+        "height": "0"
+      },
+      "to": {
+        "height": "var(--radix-collapsible-content-height)"
+      }
+    },
+    "@keyframes lit-fold": {
+      "from": {
+        "height": "var(--radix-collapsible-content-height)"
+      },
+      "to": {
+        "height": "0"
+      }
+    },
+    "@keyframes lit-on": {
+      "from": {
+        "opacity": "0.12"
+      }
+    }
+  },
+  "docs": "Dranz colors were added to your stylesheet for the variable names it did not have. Existing values were kept. Dark mode is the .dark class."
+}

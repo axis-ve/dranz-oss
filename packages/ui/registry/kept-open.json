@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "kept-open",
+  "type": "registry:lib",
+  "title": "Kept Open",
+  "description": "React context preserving open/closed state of sections inside virtualized chat messages.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/kept-open.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/kept-open.ts",
+      "content": "\"use client\";\n\nimport { createContext, useContext, useState } from \"react\";\n\n/** What a `MessageList` keeps for the messages in it, which come and go as the reader scrolls. */\nexport interface KeptMessage {\n  id: string;\n  /** What has been opened or closed by hand, by name. */\n  open: Map<string, boolean>;\n  /** The text of the whole reply this message is a part of. */\n  replyText: () => string;\n}\n\nexport const KeptMessageContext = createContext<KeptMessage | null>(null);\n\n/**\n * Open or closed, remembered by the `MessageList` around it, so it survives scrolling away and back.\n * Follows `initial` until a person decides. Outside a list it is plain state.\n */\nexport function useKeptOpen(name: string, initial: boolean, onChange?: (open: boolean) => void): [boolean, (open: boolean) => void] {\n  const kept = useContext(KeptMessageContext);\n  const [chosen, setChosen] = useState(() => kept?.open.get(name));\n  const change = (open: boolean) => {\n    kept?.open.set(name, open);\n    setChosen(open);\n    onChange?.(open);\n  };\n  return [chosen ?? initial, change];\n}\n"
+    }
+  ]
+}

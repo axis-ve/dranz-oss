@@ -1,0 +1,30 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "thinking",
+  "type": "registry:ui",
+  "title": "Thinking",
+  "description": "Live reasoning of a model: its topic with a shimmer, a clock and its words as they come, folded to one line when it is done.",
+  "dependencies": [
+    "@radix-ui/react-collapsible@^1.2.8"
+  ],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/agent-words",
+    "@dranz/cn",
+    "@dranz/kept-open",
+    "@dranz/markdown",
+    "@dranz/regexp",
+    "@dranz/shimmer",
+    "@dranz/sign",
+    "@dranz/text",
+    "@dranz/use-now"
+  ],
+  "files": [
+    {
+      "path": "src/components/Thinking.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/thinking.tsx",
+      "content": "\"use client\";\n\nimport { useLayoutEffect, useRef, useState, type ComponentProps } from \"react\";\nimport * as Collapsible from \"@radix-ui/react-collapsible\";\nimport { stopwatch } from \"@/lib/dranz/agent-words\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { useKeptOpen } from \"@/lib/dranz/kept-open\";\nimport { escapeRegExp } from \"@/lib/dranz/regexp\";\nimport { SHIMMER } from \"@/lib/dranz/shimmer\";\nimport { useNow } from \"@/lib/dranz/use-now\";\nimport { Markdown } from \"@/components/ui/dranz/markdown\";\nimport { Sign } from \"@/components/ui/dranz/sign\";\nimport { Truncate } from \"@/components/ui/dranz/text\";\n\n/** What the thought is about now: its last line that is only a heading in bold, the form in which Claude and OpenAI title their summaries. */\nfunction thinkingAbout(text: string): string | undefined {\n  const headings = text.match(/^\\*\\*[^*\\n]{3,90}\\*\\*[ \\t]*$/gm);\n  return headings?.at(-1)?.trim().slice(2, -2).replace(/[.…:]+$/, \"\").trim() || undefined;\n}\n\nexport interface ThinkingProps extends Omit<ComponentProps<\"div\">, \"children\"> {\n  /** The model's own words, as Markdown, if it shares them. */\n  text?: string;\n  running?: boolean;\n  /** How long a finished thought took, in milliseconds. */\n  ms?: number;\n  /** Keeps it open or closed while a `MessageList` scrolls. */\n  name?: string;\n  /** Open while it runs and closed after, unless you say otherwise. */\n  defaultOpen?: boolean;\n}\n\n/** A model that thinks: what about, for how long, and its words as they come. Finished, it folds to one line that opens again. */\nexport function Thinking({ text = \"\", running = false, ms, name = \"thinking\", defaultOpen, className, ...rest }: ThinkingProps) {\n  const [open, setOpen] = useKeptOpen(`thinking:${name}`, defaultOpen ?? running);\n  const [since] = useState(() => Date.now());\n  const waited = (useNow(1_000, running ? undefined : 0) ?? since) - since;\n  const box = useRef<HTMLDivElement>(null);\n  const follows = useRef(true);\n  const about = thinkingAbout(text);\n  // The line above says it already. A box with nothing else in it stays away.\n  const words = running && about ? text.replace(new RegExp(`^\\\\*\\\\*${escapeRegExp(about)}[.…:]*\\\\*\\\\*[ \\\\t]*$(?![\\\\s\\\\S]*^\\\\*\\\\*[^*\\\\n]{3,90}\\\\*\\\\*[ \\\\t]*$)`, \"m\"), \"\") : text;\n  // The newest line stays in view, unless the reader scrolled up to look back.\n  useLayoutEffect(() => {\n    const node = box.current;\n    if (running && node && follows.current) node.scrollTop = node.scrollHeight;\n  }, [text, running, open]);\n\n  const title = running ? (about ?? \"Thinking\") : `Thought${ms === undefined ? \"\" : ` for ${Math.max(1, Math.round(ms / 1_000))} s`}`;\n  const head = (\n    <>\n      <span className={cn(\"min-w-0 truncate\", running && SHIMMER)}>{title}</span>\n      {/* Some models think for a minute before their first word. The clock says that it is not stuck. */}\n      {running && waited >= 3_000 ? <span className=\"shrink-0 text-xs tabular-nums\">{stopwatch(waited)}</span> : null}\n      {!running && about ? <Truncate className=\"text-xs\">{about}</Truncate> : null}\n    </>\n  );\n  const row = \"flex h-8 w-full min-w-0 items-center gap-2 text-left text-sm text-muted-foreground\";\n  if (!words.trim()) return <div data-slot=\"thinking\" data-running={running || undefined} className={cn(row, className)} {...rest}>{head}</div>;\n  return (\n    <Collapsible.Root data-slot=\"thinking\" data-running={running || undefined} open={open} onOpenChange={setOpen} className={cn(\"w-full min-w-0\", className)} {...rest}>\n      <Collapsible.Trigger className={cn(row, \"group cursor-pointer transition-colors hover:text-foreground\")}>\n        {head}\n        <Sign name=\"open-row\" className=\"group-data-[state=open]:rotate-90\" />\n      </Collapsible.Trigger>\n      <Collapsible.Content className=\"pb-2\">\n        <div\n          ref={box} tabIndex={0} role=\"group\" aria-label=\"What the model thinks\"\n          className={cn(\"overflow-y-auto overscroll-contain rounded-md bg-muted/40 px-3 py-2\", running ? \"max-h-48\" : \"max-h-96\")}\n          onScroll={({ currentTarget: node }) => { follows.current = node.scrollHeight - node.scrollTop - node.clientHeight < 8; }}\n        >\n          <Markdown content={words} className=\"max-w-[68ch] text-muted-foreground [&_strong]:text-foreground\" />\n        </div>\n      </Collapsible.Content>\n    </Collapsible.Root>\n  );\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+[
+  { "id": 3, "name": "Siobhán Carey", "category": "adult", "address": ["4 Mill Row", "Millbrook"] },
+  { "id": 8, "name": "Martin Okoro", "category": "adult", "address": ["19 Weir Street", "Millbrook"] },
+  { "id": 15, "name": "Chloë Verbeek", "category": "junior", "address": ["2 Alder Close", "Millbrook"] },
+  { "id": 21, "name": "Peter Haines", "category": "social", "address": ["7 Church Walk", "Millbrook"] },
+  { "id": 26, "name": "Anita Desai", "category": "adult", "address": ["33 Station Road", "Millbrook"] },
+  { "id": 40, "name": "Joseph Lindqvist", "category": "adult", "address": ["1 Ford End", "Millbrook"], "left": "2026-01-20" }
+]

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "urls",
+  "type": "registry:lib",
+  "title": "Urls",
+  "description": "Browser-consistent URL parser that classifies safe, relative, and cross-origin addresses.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/urls.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/urls.ts",
+      "content": "/**\n * Where an address leads, judged as a browser does. `https:/host`, `/\\host` and addresses with line breaks in them all\n * lead to another site, and only the browser's own reading shows that.\n */\n\nfunction read(address: string): { url: URL; page: URL } | undefined {\n  // On a server there is no page yet. A relative address then stays on the site and every full one leads elsewhere.\n  const base = typeof document === \"undefined\" ? \"http://page.invalid/\" : document.baseURI;\n  try {\n    return { url: new URL(address, base), page: new URL(typeof location === \"undefined\" ? base : location.href) };\n  } catch {\n    return undefined;\n  }\n}\n\n/** Kinds of picture that a browser draws. Anything else in a `data:` address is not one. */\nconst PICTURE = /^data:image\\/(?:png|apng|jpe?g|gif|webp|avif|bmp|x-icon|vnd\\.microsoft\\.icon|svg\\+xml)(?:;[\\w.=-]+)*,/i;\n\n/** These have no host that stands for one app: every file on the computer, or a text that a page made up. */\nconst NOBODYS = /^(?:file|data|about|blob|filesystem|javascript|vbscript|view-source):$/;\n\n/** Whether an address is on this page's own site, or in this app when it has a scheme of its own such as `app://`. */\nconst isOwn = (url: URL, page: URL): boolean => url.protocol === page.protocol && url.host === page.host && !NOBODYS.test(page.protocol);\n\n/** Whether a picture can be shown without asking another computer for it. */\nexport function isOwnImage(address: string): boolean {\n  const found = read(address);\n  if (!found) return false;\n  const { url, page } = found;\n  if (url.protocol === \"data:\") return PICTURE.test(url.href);\n  if (url.protocol === \"blob:\") return true;\n  return isOwn(url, page);\n}\n\n/** Whether a link leads to a website, a mail address, a phone number or a place in this app, and runs nothing. */\nexport function isSafeLink(address: string): boolean {\n  const found = read(address);\n  if (!found) return false;\n  const { url, page } = found;\n  if (/^(?:https?|mailto|tel):$/.test(url.protocol)) return true;\n  if (isOwn(url, page)) return true;\n  // On file:// documents, allow only same-host in-document #hash anchors, never UNC/SMB or arbitrary file:/// navigation (K-18).\n  return page.protocol === \"file:\" && url.protocol === \"file:\" && url.host === page.host && url.pathname === page.pathname && url.search === page.search && Boolean(url.hash);\n}\n\n/** Whether a link leads to a website other than this page's own. */\nexport function isOtherSite(address: string): boolean {\n  const found = read(address);\n  return found !== undefined && /^https?:$/.test(found.url.protocol) && found.url.origin !== found.page.origin;\n}\n"
+    }
+  ]
+}

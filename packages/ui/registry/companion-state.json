@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "companion-state",
+  "type": "registry:lib",
+  "title": "Companion State",
+  "description": "Hook that smooths live agent events into steady companion moods.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/faces-data"
+  ],
+  "files": [
+    {
+      "path": "src/lib/companion-state.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/companion-state.ts",
+      "content": "\"use client\";\n\nimport { useEffect, useRef, useState } from \"react\";\nimport type { CloakyState } from \"@/lib/dranz/faces-data\";\n\nexport interface CompanionStateOptions {\n  /** How long \"done\" stays before \"ready\". Defaults to 6 seconds. */\n  doneMs?: number;\n  /** A pause in the text shorter than this still counts as writing. Defaults to 1.2 seconds. */\n  pauseMs?: number;\n}\n\n/**\n * Steadies what a companion shows. Give it what is happening now, and only that. \"Done\" stays for a\n * moment, and a short pause in the text is still writing. Everything else shows at once.\n */\nexport function useCompanionState(now: CloakyState, { doneMs = 6_000, pauseMs = 1_200 }: CompanionStateOptions = {}): CloakyState {\n  const [shown, setShown] = useState(now);\n  const doneAt = useRef(-Infinity);\n  useEffect(() => {\n    if (now === \"done\") doneAt.current = performance.now();\n    const later = (state: CloakyState, ms: number) => {\n      const timer = window.setTimeout(() => setShown(state), ms);\n      return () => window.clearTimeout(timer);\n    };\n    if (now === \"done\") {\n      setShown(\"done\");\n      return later(\"ready\", doneMs);\n    }\n    if (now === \"ready\" && shown === \"done\") return later(\"ready\", Math.max(0, doneMs - (performance.now() - doneAt.current)));\n    if (shown === \"writing\" && (now === \"thinking\" || now === \"ready\")) return later(now, pauseMs);\n    setShown(now);\n    // `shown` is read as it was when `now` changed.\n  }, [now, doneMs, pauseMs]);\n  return shown;\n}\n"
+    }
+  ]
+}

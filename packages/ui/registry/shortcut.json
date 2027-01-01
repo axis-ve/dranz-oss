@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "shortcut",
+  "type": "registry:lib",
+  "title": "Shortcut",
+  "description": "Platform detection and formatting converting Mac shortcut symbols for Windows and Linux.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/shortcut.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/shortcut.ts",
+      "content": "const MODIFIERS: [sign: string, word: string][] = [\n  [\"⌘\", \"Ctrl\"],\n  [\"⌃\", \"Ctrl\"],\n  [\"⌥\", \"Alt\"],\n  [\"⇧\", \"Shift\"],\n];\n\n/** Whether this computer writes shortcuts with ⌘ and ⇧. True on a server, which cannot know. */\nexport const isMac = () => typeof navigator === \"undefined\" || /mac|iphone|ipad/i.test(navigator.platform);\n\n/**\n * A shortcut written the Mac way, as this computer writes it: \"⌘⇧M\" stays, or reads \"Ctrl+Shift+M\".\n * Text without those signs stays as it is. While rendering, use `useShortcutLabel`, which also\n * agrees with what a server sent.\n */\nexport function shortcutLabel(shortcut: string, mac = isMac()): string {\n  if (mac) return shortcut;\n  return shortcut.replace(/[⌘⌃⌥⇧]+\\s*/g, (signs) => {\n    const words = MODIFIERS.filter(([sign]) => signs.includes(sign)).map(([, word]) => word);\n    return `${[...new Set(words)].join(\"+\")}+`;\n  });\n}\n"
+    }
+  ]
+}

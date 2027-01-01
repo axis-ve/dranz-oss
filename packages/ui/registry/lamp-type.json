@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "lamp-type",
+  "type": "registry:lib",
+  "title": "Lamp Type",
+  "description": "5-row pixel bitmap alphabet and word wrapper for companion pager text.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/faces-data"
+  ],
+  "files": [
+    {
+      "path": "src/lib/lamp-type.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/lamp-type.ts",
+      "content": "import { COUNT_GLYPHS, glyphBits } from \"@/lib/dranz/faces-data\";\n\n// Five rows high, as wide as each letter needs. Rows are split by \"/\".\nconst LETTERS: Record<string, string> = {\n  A: \".#./#.#/###/#.#/#.#\", B: \"##./#.#/##./#.#/##.\", C: \".##/#../#../#../.##\", D: \"##./#.#/#.#/#.#/##.\",\n  E: \"###/#../##./#../###\", F: \"###/#../##./#../#..\", G: \".##/#../#.#/#.#/.##\", H: \"#.#/#.#/###/#.#/#.#\",\n  I: \"#/#/#/#/#\", J: \"..#/..#/..#/#.#/.#.\", K: \"#.#/#.#/##./#.#/#.#\", L: \"#../#../#../#../###\",\n  M: \"#...#/##.##/#.#.#/#...#/#...#\", N: \"#..#/##.#/##.#/#.##/#..#\", // N's slant runs the full height so it never reads as M\n  O: \"###/#.#/#.#/#.#/###\", P: \"###/#.#/###/#../#..\", Q: \"###/#.#/#.#/###/..#\", R: \"##./#.#/##./#.#/#.#\",\n  S: \".##/#../.#./..#/##.\", T: \"###/.#./.#./.#./.#.\", U: \"#.#/#.#/#.#/#.#/###\", V: \"#.#/#.#/#.#/#.#/.#.\",\n  W: \"#...#/#...#/#.#.#/##.##/#...#\", X: \"#.#/#.#/.#./#.#/#.#\", Y: \"#.#/#.#/.#./.#./.#.\", Z: \"###/..#/.#./#../###\",\n  $: \".####/#.#../.###./..#.#/####.\", \"~\": \"..../.#.#/#.#./..../....\", \".\": \"././././#\", \":\": \"./#/./#/.\",\n  \"'\": \"#/#/./././\", \"!\": \"#/#/#/./#\", \"?\": \"##./..#/.#./.../.#.\", \"%\": \"#.#/..#/.#./#../#.#\",\n};\n\nconst SPACE = [\".\", \".\", \".\", \".\", \".\"];\n\nfunction glyph(char: string): string[] {\n  const letter = LETTERS[char];\n  if (letter) return letter.split(\"/\").slice(0, 5);\n  const figure = char === \" \" ? undefined : COUNT_GLYPHS[char];\n  return figure ? glyphBits(figure) : SPACE;\n}\n\n/** Five rows of \"#\" and \".\" that spell the text, one dark column between letters. */\nexport function lampRows(text: string): string[] {\n  const glyphs = [...text.toUpperCase()].map(glyph);\n  return [0, 1, 2, 3, 4].map((row) => glyphs.map((g) => g[row]).join(\".\"));\n}\n\n/** Splits text into pages that each fit the columns, between words wherever it can. The last page is not left with one short word. */\nexport function lampPages(text: string, columns: number): string[] {\n  const width = (value: string) => lampRows(value)[0]!.length;\n  const pages: string[] = [];\n  let page = \"\";\n  for (let word of text.replaceAll(\"_\", \" \").trim().split(/\\s+/)) {\n    if (page && width(`${page} ${word}`) <= columns) {\n      page = `${page} ${word}`;\n      continue;\n    }\n    if (page) pages.push(page);\n    while (word.length > 1 && width(word) > columns) {\n      let fits = word.length - 1;\n      while (fits > 1 && width(word.slice(0, fits)) > columns) fits--;\n      pages.push(word.slice(0, fits));\n      word = word.slice(fits);\n    }\n    page = word;\n  }\n  if (page) pages.push(page);\n  // A word moves over while that makes the two last pages more even.\n  const before = pages.at(-2)?.split(\" \") ?? [];\n  while (before.length > 1) {\n    const longer = `${before.at(-1)} ${pages.at(-1)}`;\n    if (width(longer) >= width(before.join(\" \"))) break;\n    before.pop();\n    pages.splice(-2, 2, before.join(\" \"), longer);\n  }\n  return pages;\n}\n"
+    }
+  ]
+}

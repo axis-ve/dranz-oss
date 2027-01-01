@@ -1,0 +1,258 @@
+{
+ "notes": [
+  "Level difficulty in the puzzle game is frozen until the March tournament ends, because players complained when scores stopped being comparable.",
+  "Rewarded video ads are capped at four per player per day. We tried eight and day-7 retention dropped.",
+  "Interstitial ads never show in a player's first three sessions, since new players were uninstalling straight away.",
+  "Game saves are written to two slots alternately, because iPhones killed the app mid-write and wiped people's progress.",
+  "Tomasz owns the character art and all sprite exports. Lina owns sound effects and music cues.",
+  "Frame rate is locked to 30 on older Android phones because the Galaxy A12 overheated at 60.",
+  "Appointment reminders go out by text 48 hours ahead, not 24, because the clinic needs a full day to fill a cancelled slot.",
+  "Patients under 16 can't book online; a parent has to phone the front desk. The clinic's lawyer insisted on it.",
+  "Dr. Okafor only sees patients on Tuesdays and Thursdays, and Priya at reception maintains that calendar by hand.",
+  "Never mention the reason for a visit in a patient email or text message; the privacy audit failed us on that last year.",
+  "Double bookings happened because two receptionists could hold the same slot. Holds now expire after five minutes and a database constraint enforces them.",
+  "Appointment times are stored in the clinic's local time on purpose, because converting to UTC moved bookings when the clocks changed.",
+  "The handheld scanners run Android 8 with an old WebView, so the picking screen can't use anything newer than ES2017.",
+  "The scanner beeps twice for a wrong item and once for a right one. Floor staff asked for sound because they don't look at the screen.",
+  "Stock counts are allowed to go negative, because goods are often shipped before the delivery has been booked in.",
+  "Pallet labels must be sent to the Zebra printers at 203 dpi; 300 dpi files come out cropped.",
+  "The north depot loses wifi in aisles 14 to 20, so picks queue on the device and sync later.",
+  "Supplier codes with leading zeros must stay text. Excel exports stripped them and we ordered the wrong parts in June.",
+  "The weekly newsletter goes out Thursday at 7am London time; Sunday sends got half the opens.",
+  "Unsubscribes must take effect immediately, not in the nightly job, after a complaint to the regulator.",
+  "We moved the newsletter from Mailchimp to Postmark because Mailchimp's price doubled past 50,000 subscribers.",
+  "Sponsors get the second block in the newsletter, never the top one. Hanna promised readers that in 2023.",
+  "Keep each newsletter's HTML under 100 KB, because Gmail cuts off anything longer and hides the footer.",
+  "Subscribers who haven't opened anything in six months get one win-back email and are then removed, to protect our sender reputation.",
+  "Crossfade is off by default because classical listeners complained about movements blending together.",
+  "Offline downloads expire after 30 days without a connection; that's in the contract with the record labels.",
+  "Lyrics come from a licensed provider and may not be cached on our servers for more than 24 hours.",
+  "Music search ranks an exact artist name above song titles, because people looking for Queen kept getting songs called Queen.",
+  "Volume normalisation targets -14 LUFS. We tried -11 and quiet tracks distorted.",
+  "Shuffle isn't truly random: it avoids the same artist twice in a row, because users reported real randomness as broken.",
+  "The thermostat firmware must fit in 256 KB of flash and we are at 241 KB, so no new libraries without removing something.",
+  "The thermostat's watchdog timeout is 8 seconds because the radio can block for up to 6 while joining the network.",
+  "Board revision C, the newest, has the temperature sensor's pins swapped. Firmware detects it by the resistor on GPIO 12.",
+  "Over-the-air updates only install between 2 and 4 in the morning, so nobody's heating goes off during the day.",
+  "Battery readings are unreliable in the cold, so the low-battery warning needs three bad readings in a row.",
+  "The bootloader signing key lives in the safe in the Leeds office, and only Marek and Judith can open it.",
+  "The school's term dates page is edited by the secretary, Mrs. Albright, so it must stay a plain form with no markdown.",
+  "Photos of pupils need a signed consent form on file before they go on the school site. Consent lapses every September.",
+  "The school lunch menu is a PDF the caterer emails every second Friday. We retype it by hand because their layout keeps changing.",
+  "The school site must pass WCAG AA because the county checks it each spring; last time we failed on contrast in the navigation.",
+  "Parents' evening sign-up crashes when everyone arrives at 6pm, so we open it by year group, ten minutes apart.",
+  "The Welsh version of every school page has to go live at the same moment as the English one, by law.",
+  "The nightly sales load must finish before 5am, because that's when the finance team opens its report.",
+  "The orders table is partitioned by ship date, not order date, since nearly all queries filter on shipping.",
+  "Backfills run at most three days at a time. A full month once used up the whole BigQuery budget in an afternoon.",
+  "Refund rows arrive up to ten days late from the payment processor, so revenue for the most recent ten days is marked provisional.",
+  "We dropped Airflow for plain cron plus a retry script; three people had spent months just keeping Airflow alive.",
+  "Customer emails are hashed before they reach the analytics tables, and Devon rotates the salt each January.",
+  "Tips are split by hours worked, not evenly. The restaurant staff voted on it in May.",
+  "The till must keep taking card payments for two hours without internet, because the harbour branch drops out most weekends.",
+  "Prices on the till include tax, but the accountant's export needs them without it.",
+  "The kitchen printer only fits 32 characters a line, so every dish has a separate short name.",
+  "Allergen info has to be shown before an order is confirmed, not after, since the incident in Bristol.",
+  "Rosa's Diner is our biggest customer and still uses the 2.x API. Don't drop it before their contract ends on 30 September.",
+  "Commit messages start with the ticket number, because the release notes are generated from them.",
+  "No deploys after 3pm on Fridays. The one time we did it, checkout was down until Monday.",
+  "The hiking app uses OpenStreetMap tiles; Google Maps was too expensive and had no footpaths.",
+  "Trail distances are stored in metres and shown in kilometres, except for US accounts, which see miles.",
+  "GPS is sampled every 15 seconds on a hike; every 5 seconds drained the phone before people got home.",
+  "The hiking app's emergency button sends the location by SMS as well as over data, because mountain valleys have poor coverage."
+ ],
+ "asked": [
+  [
+   14,
+   "found a bug, it says we have -6 boxes of gloves"
+  ],
+  [
+   35,
+   "I need the signing key today and Judith is on holiday"
+  ],
+  [
+   29,
+   "this thing is rigged, it never plays two Bowie tunes back to back"
+  ],
+  [
+   45,
+   "why are last week's takings lower than when I looked on Monday? nobody touched anything"
+  ],
+  [
+   37,
+   "here are the pictures from sports day, put them up on the homepage"
+  ],
+  [
+   25,
+   "a guy who was at sea for six weeks says all his saved albums vanished"
+  ],
+  [
+   16,
+   "picks from the north depot are showing up hours late, is the server down?"
+  ],
+  [
+   53,
+   "I'm cleaning up, ok to delete the old v2 endpoints now?"
+  ],
+  [
+   21,
+   "an advertiser is offering double if they go right under the header, can you change the template"
+  ],
+  [
+   28,
+   "can we make everything louder? we sound weak next to Spotify"
+  ],
+  [
+   56,
+   "wouldn't it be easier to just switch to Google Maps"
+  ],
+  [
+   1,
+   "marketing wants people to be able to watch as many clips for coins as they like, just take the limit off"
+  ],
+  [
+   10,
+   "if one receptionist has a slot on hold, how long until somebody else can grab it"
+  ],
+  [
+   33,
+   "I pushed the new build at noon and not one of the units in people's homes has picked it up"
+  ],
+  [
+   50,
+   "the accountant says every figure we sent over is too high"
+  ],
+  [
+   44,
+   "reprocess all of October in one go please"
+  ],
+  [
+   55,
+   "let me push this to production before the weekend, it's nearly half four"
+  ],
+  [
+   22,
+   "people on Gmail say they can't find the unsubscribe link at the bottom"
+  ],
+  [
+   6,
+   "do reminders go the day before or two days before?"
+  ],
+  [
+   59,
+   "what happens if somebody breaks a leg up there and has no signal"
+  ],
+  [
+   43,
+   "looking things up by created_at scans everything and takes forever"
+  ],
+  [
+   26,
+   "can I keep the lyrics in our own database so they load quicker"
+  ],
+  [
+   18,
+   "what if we mailed it at the weekend instead? folks have more time to read then"
+  ],
+  [
+   4,
+   "the jump sound is missing, who do I bug about that?"
+  ],
+  [
+   42,
+   "how late can the nightly load run before somebody notices?"
+  ],
+  [
+   30,
+   "let's pull in a proper JSON parser for the heating controller"
+  ],
+  [
+   7,
+   "add a flow so teenagers can make their own doctor's visits"
+  ],
+  [
+   3,
+   "someone wrote in that it crashed and everything they'd unlocked is gone. didn't we already deal with this?"
+  ],
+  [
+   32,
+   "temperature is complete nonsense on the latest batch of boards"
+  ],
+  [
+   40,
+   "it fell over last night when all the mums and dads tried to get a meeting with the teachers"
+  ],
+  [
+   15,
+   "the pallet labels have their right edge missing again"
+  ],
+  [
+   38,
+   "why don't we just parse the lunch menu automatically"
+  ],
+  [
+   58,
+   "the recorded path cuts all the corners, can we log positions more often"
+  ],
+  [
+   17,
+   "item 00417 turns into 417 as soon as I open the spreadsheet"
+  ],
+  [
+   34,
+   "I'll just show the battery warning the first time it reads low, simpler"
+  ],
+  [
+   11,
+   "everything in the schedule is saved without an offset, I'm going to normalise it all to zulu"
+  ],
+  [
+   9,
+   "make the confirmation friendlier, like \"see you Monday for your skin check!\""
+  ],
+  [
+   2,
+   "put a full-screen ad right after the tutorial"
+  ],
+  [
+   23,
+   "our mailing list is full of dead addresses, what do we do with folks who never read us?"
+  ],
+  [
+   51,
+   "the cooks only see half of \"slow-roasted shoulder of lamb with rosemary potatoes\""
+  ]
+ ],
+ "unrelated": [
+  "thanks",
+  "go on",
+  "ok cool",
+  "yes please",
+  "hmm, not quite",
+  "perfect",
+  "wait, stop",
+  "try again",
+  "looks good to me",
+  "lol fair enough",
+  "rename this variable to something clearer",
+  "write a unit test for the slugify function",
+  "pull this block out into its own function",
+  "fix the eslint warning on line 40",
+  "add a loading spinner to the profile page",
+  "write me a regex that matches hex colours",
+  "why is typescript saying this is possibly undefined?",
+  "add a --verbose flag to this script",
+  "remove the unused imports in this file",
+  "help me sort out this merge conflict in package.json",
+  "what's the difference between TCP and UDP?",
+  "how does a bloom filter work",
+  "explain monads like I'm five",
+  "what does idempotent mean",
+  "is rust worth learning if I already know go?",
+  "what's the capital of Mongolia",
+  "why is the sky blue",
+  "mutex vs semaphore, when do I use which",
+  "who came up with the linked list?",
+  "what's a good name for a grey cat"
+ ]
+}

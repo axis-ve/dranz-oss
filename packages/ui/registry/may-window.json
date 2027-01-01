@@ -1,0 +1,22 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "may-window",
+  "type": "registry:ui",
+  "title": "May Window",
+  "description": "Permissions list, read-only: what an agent may do.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn",
+    "@dranz/lamp",
+    "@dranz/text"
+  ],
+  "files": [
+    {
+      "path": "src/components/MayWindow.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/may-window.tsx",
+      "content": "import type { ComponentProps } from \"react\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { Lamp } from \"@/components/ui/dranz/lamp\";\nimport { Truncate } from \"@/components/ui/dranz/text\";\n\nexport interface MayRuleItem {\n  /** What the agent wants to do. */\n  label: string;\n  /** What happens then: \"Runs\", \"Asks first\". */\n  rule: string;\n  /** Goes ahead without asking. */\n  free: boolean;\n}\n\nexport interface MayWindowProps extends Omit<ComponentProps<\"ul\">, \"children\"> {\n  items: MayRuleItem[];\n}\n\n/** What may run, and what asks first. */\nexport function MayWindow({ items, className, ...rest }: MayWindowProps) {\n  return (\n    <ul\n      data-slot=\"may-window\"\n      className={cn(\"m-0 w-full min-w-0 list-none divide-y divide-border overflow-clip rounded-lg border border-border bg-card px-3 py-0 text-sm text-foreground\", className)}\n      {...rest}\n    >\n      {items.map((item) => (\n        <li key={item.label} className=\"flex h-8 items-center gap-2\">\n          <Lamp mode={item.free ? \"on\" : \"hollow\"} tone={item.free ? undefined : \"wait\"} />\n          <Truncate className=\"flex-1\">{item.label}</Truncate>\n          <span className={cn(\"shrink-0\", item.free ? \"text-foreground\" : \"text-muted-foreground\")}>{item.rule}</span>\n        </li>\n      ))}\n    </ul>\n  );\n}\n"
+    }
+  ]
+}

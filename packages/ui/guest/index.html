@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>The kit as a guest</title>
+    <style>
+      body { margin: 0; font: 14px system-ui; }
+      main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: #999; }
+      figure { margin: 0; background: #fff; }
+      figcaption, #result { padding: 8px 12px; }
+      iframe { width: 100%; height: 860px; border: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="result" role="status">Comparing…</div>
+    <main>
+      <figure><figcaption>Without the kit</figcaption><iframe src="/site.html?kit=without"></iframe></figure>
+      <figure><figcaption>theme.css before the site's own styles</figcaption><iframe src="/site.html?kit=first"></iframe></figure>
+      <figure><figcaption>theme.css after them</figcaption><iframe src="/site.html?kit=last"></iframe></figure>
+    </main>
+    <script type="module">
+      const frames = [...document.querySelectorAll("iframe")];
+      const ready = (frame) =>
+        new Promise((done) => {
+          const look = () => (frame.contentDocument?.documentElement.dataset.ready === undefined ? setTimeout(look, 50) : setTimeout(done, 300));
+          look();
+        });
+      await Promise.all(frames.map(ready));
+      /** Every style of every element that belongs to the site, its page included. */
+      const styles = (frame) => {
+        const page = frame.contentDocument;
+        return [page.documentElement, page.body, ...page.querySelectorAll("[data-theirs], [data-theirs] *")].map((element) => {
+          const style = frame.contentWindow.getComputedStyle(element);
+          const names = [...style].filter((name) => !name.startsWith("--"));
+          return [element.tagName.toLowerCase(), Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name)]))];
+        });
+      };
+      const [before, ...after] = frames.map(styles);
+      // The page itself grows with what was added to it.
+      const grows = /^(block-size|height|perspective-origin|transform-origin)$/;
+      const changed = after.flatMap((now, at) =>
+        now.flatMap(([tag, style], i) =>
+          Object.entries(style)
+            .filter(([name, value]) => before[i][1][name] !== value && !(i < 2 && grows.test(name)))
+            .map(([name, value]) => `${at ? "after" : "before"}: ${tag} ${name}: ${before[i][1][name]} → ${value}`),
+        ),
+      );
+      document.getElementById("result").textContent = changed.length ? `The site changed. ${changed.length} styles: ${changed.slice(0, 12).join("; ")}` : `The site is as it was: ${before.length} elements, every style the same.`;
+    </script>
+  </body>
+</html>
