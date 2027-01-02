@@ -4,7 +4,7 @@ import { createContext, runInContext, Script } from "node:vm";
 import { effectiveMode, findSensitivePath, isDeniedPath, loadRepoPolicy, openRegularFile, openRegularFileInside, physicalPath, readRegularFileInside, staysInside, writeRegularFileInside } from "@dranz-oss/handoff/permissions";
 import type { ComputerKind, ProviderTurnCallbacks } from "@dranz-oss/protocol";
 import { pathInProject } from "./copy-paths.js";
-import { executeInComputer, NEEDED_NETWORK, WALL_FS_BLOCKED } from "./computer.js";
+import { executeInComputer, NEEDED_NETWORK, stoppedAtFile } from "./computer.js";
 import type { McpToolBridge } from "./mcp-client.js";
 import { ruleQuestion } from "@dranz-oss/handoff/context";
 import { ruleProposedBy, runMemoryTool, type MemoryToolCallbacks } from "./memory-tools.js";
@@ -394,7 +394,7 @@ export async function executeLocalTool(ctx: ToolExecutionContext, callId: string
               ? "The OS sandbox wall kept this command offline. If it needs a website, run it again with network: true."
               : isSandbox(ctx.computer?.kind) && /sandbox_apply: Operation not permitted/.test(rawOut)
                 ? "This program starts a sandbox of its own, and that cannot run inside this one. Turn its own off, such as with `swift build --disable-sandbox --build-system native`."
-              : !res.ok && isSandbox(ctx.computer?.kind) && WALL_FS_BLOCKED.test(rawOut)
+              : !res.ok && isSandbox(ctx.computer?.kind) && stoppedAtFile(rawOut, ctx.computer?.kind, ctx.projectPath)
                 ? "The OS sandbox wall blocked access outside the allowed project boundaries (folders outside the project, saved sign-ins, or protected Git/config files). Ask for explicit approval if this change is genuinely needed."
                 : undefined;
           return finish({ ok: res.ok, isError: !res.ok, output: JSON.stringify(blockedNote ? { ...res, note: blockedNote } : res) });

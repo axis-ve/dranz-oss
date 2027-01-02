@@ -528,7 +528,8 @@ describe("security hardening: bypass regression tests", () => {
 
     for (const cmd of ["cat .[^a]nv", "grep -r SECRET sub*"]) {
       expect(
-        evaluatePermission({ mode: "scoped_auto", wallEnforced: true, toolName: "bash", command: cmd, projectPath: repo, branch: "main", grants: [] }).decision,
+        // For bash. In cmd.exe, `^` only stands for the letter after it.
+        evaluatePermission({ mode: "scoped_auto", wallEnforced: true, toolName: "bash", command: cmd, shell: "posix", projectPath: repo, branch: "main", grants: [] }).decision,
         cmd,
       ).toBe("ask");
     }

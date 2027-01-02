@@ -2,7 +2,7 @@ import path from "node:path";
 import * as acp from "@agentclientprotocol/sdk";
 import { quoteFor } from "@dranz-oss/handoff/permissions";
 import type { ComputerKind } from "@dranz-oss/protocol";
-import { executeInComputer, NEEDED_NETWORK, WALL_FS_BLOCKED } from "../computer.js";
+import { executeInComputer, NEEDED_NETWORK, stoppedAtFile } from "../computer.js";
 import type { PermissionGate } from "../permission-gate.js";
 import type { WallPolicyOptions } from "../wall.js";
 import { readShellCall } from "./codex-items.js";
@@ -68,10 +68,12 @@ export class AcpTerminals {
       terminal.output = text.slice(-limit);
     };
     const { inWall } = how;
+    // A login shell reads the person's own start-up files, which the sandbox keeps shut. It would say so after every command.
+    const run = inWall && script !== line ? line.replace(/^(\S+ )(['"]?)-lc\2(?=\s)/, "$1-c") : line;
     terminal.ended = executeInComputer({
       computer: { kind: inWall ? backend : "host" },
       projectPath,
-      command: cwd && path.resolve(cwd) !== path.resolve(projectPath) ? `cd ${quoteFor(cwd, "posix")} && ${line}` : line,
+      command: cwd && path.resolve(cwd) !== path.resolve(projectPath) ? `cd ${quoteFor(cwd, "posix")} && ${run}` : run,
       env: Object.fromEntries((env ?? []).map(({ name, value }) => [name, value])),
       maxOutputBytes: MAX_OUTPUT_CHARS,
       signal: stop.signal,
@@ -79,7 +81,7 @@ export class AcpTerminals {
       ...(inWall ? { wall: { ...rules, network: "ask", allowedHosts: gate.approvedHosts, onNetworkRequest: (r) => gate.authorizeNetworkHostDecision(r) } } : {}),
     }).then((res) => {
       const said = `${res.stdout}${res.stdout && res.stderr && !res.stdout.endsWith("\n") ? "\n" : ""}${res.stderr}${res.error ? `\n${res.error}` : ""}`;
-      const stopped = inWall && !res.ok && !res.aborted && (Boolean(res.blockedHosts?.length) || WALL_FS_BLOCKED.test(said) || NEEDED_NETWORK.test(said));
+      const stopped = inWall && !res.ok && !res.aborted && (Boolean(res.blockedHosts?.length) || stoppedAtFile(said, backend, projectPath) || NEEDED_NETWORK.test(said));
       if (stopped) this.tripped.add(script);
       show(stopped ? said + TRY_AGAIN : said);
       terminal.exit = { exitCode: res.exitCode ?? (res.aborted ? null : 1), ...(res.aborted ? { signal: "SIGTERM" } : {}) };

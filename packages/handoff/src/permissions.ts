@@ -15,6 +15,7 @@ import {
 import type { CommandCheck } from "./command-check.js";
 import { commandOf, inspectAction, runsMore, type ClassifyActionInput } from "./classify.js";
 import { agentOwnDirsForProject, isInside, physicalPath, projectFolder } from "./path-scope.js";
+import { canReadCommands } from "./shell-parser.js";
 import { findMatchingDenyPath, loadRepoPolicy, matchesCommandPattern, matchesPathPattern } from "./policy-file.js";
 
 const MODES: PermissionMode[] = ["ask", "scoped_auto", "full_auto"];
@@ -74,6 +75,8 @@ export interface EvaluatePermissionInput extends ClassifyActionInput {
 
 const WIPES_DISK =
   /\b(?:mkfs(?:\.\w+)?|newfs_\w+|wipefs|diskutil\s+(?:erase|partition|apfs\s+delete)\w*|dd\b[^|;&]*\bof=\/dev\/(?!null)|(?:cp|tee|shred)\b[^|;&]*\s\/dev\/r?(?:disk|sd|hd|vd|nvme)|format(?:\.com)?\s+[a-z]:)|>\s*\/dev\/r?(?:disk|sd|hd|vd|nvme)/i;
+
+const DELETES = /(?:^|[^\w-])(?:rm|rmdir|unlink|shred|find|xargs|del|erase|rd|ri|remove-item)(?![\w-])/i;
 
 /** What no mode does without a question: nobody means to lose the whole project, its history, their home folder or a disk. */
 function wipesEverything(shell: CommandCheck | undefined, removes: string[], command: string, projectPath: string): boolean {
@@ -173,6 +176,10 @@ export function evaluatePermission(input: EvaluatePermissionInput): PolicyEvalua
   }
 
   const isWalledShell = walled && Boolean(cmd) && mode !== "ask";
+  // Until the command reader has started, or when it never does, nobody can say what this would take with it.
+  if (full && cmd && !canReadCommands() && DELETES.test(cmd)) {
+    return answer("ask", { risk: "critical", destructive: true, matchedRule: "built_in:wipe", reason: "Deletes something, and this command could not be checked." });
+  }
   if (mode !== "ask" && wipesEverything(shell, shell?.removes ?? (cls.destructive ? action.paths : []), cmd, input.projectPath)) {
     return answer("ask", { risk: "critical", destructive: true, matchedRule: "built_in:wipe", reason: "Would delete the whole project, your home folder or a disk." });
   }

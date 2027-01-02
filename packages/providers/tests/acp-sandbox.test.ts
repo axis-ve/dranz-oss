@@ -7,15 +7,23 @@ import { type ApprovalDecision, type PermissionMode } from "@dranz-oss/protocol"
 import { AntigravityAcpAdapter, checkWallAvailability, GrokAcpAdapter } from "@dranz-oss/providers";
 
 const { available } = await checkWallAvailability();
-let dir: string, project: string;
+let dir: string, project: string, outside: string;
+const HOME = process.env.HOME;
 
 beforeEach(() => {
   dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "dranz-acp-wall-")));
   project = path.join(dir, "repo");
+  // Not in the temporary folder: the sandbox of Linux has one of its own.
+  const cache = path.join(import.meta.dirname, "../node_modules/.cache");
+  fs.mkdirSync(cache, { recursive: true });
+  outside = fs.mkdtempSync(path.join(cache, "outside-"));
   fs.mkdirSync(project);
   execFileSync("git", ["init", "-q"], { cwd: project });
 });
-afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+  process.env.HOME = HOME;
+  for (const made of [dir, outside]) fs.rmSync(made, { recursive: true, force: true });
+});
 
 interface Step { command: string; /** Goes to its client for the terminal. */ hands?: false; input?: Record<string, unknown> }
 
@@ -83,6 +91,10 @@ const write = (file: string) => `node -e 'require("fs").writeFileSync(${JSON.str
 
 describe.skipIf(!available)("the commands of Grok in Auto", () => {
   it("run in the sandbox without a question, and can't get at what it protects", async () => {
+    // Shut in the sandbox. A command must not complain about it.
+    process.env.HOME = path.join(dir, "home");
+    fs.mkdirSync(process.env.HOME);
+    for (const file of [".bash_profile", ".bashrc", ".profile"]) fs.writeFileSync(path.join(process.env.HOME, file), "export FROM=home\n");
     const { asked, heard } = await turn([{ command: "for f in a b; do echo $f $GIVEN; done" }, { command: write("in.txt") }, { command: write(".git/hooks/post-commit") }]);
     expect(asked).toEqual([]);
     expect(heard.results.slice(0, 2)).toEqual([[0, "a here\nb here\n"], [0, ""]]);
@@ -92,7 +104,7 @@ describe.skipIf(!available)("the commands of Grok in Auto", () => {
   });
 
   it("run outside of it once the person has said yes, and a command that it stopped can ask for that", async () => {
-    const out = path.join(dir, "out.txt");
+    const out = path.join(outside, "out.txt");
     const { asked, heard } = await turn([{ command: write(out) }, { command: write(out) }]);
     expect(asked).toEqual([expect.stringContaining("Run node -e")]);
     expect(heard.results.map((result) => result[0])).toEqual([1, 0]);

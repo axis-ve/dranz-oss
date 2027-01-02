@@ -9,6 +9,7 @@ import {
   evaluatePermission,
   type EvaluatePermissionInput,
 } from "@dranz-oss/handoff";
+import { checkCommand } from "../src/command-check.js";
 import * as cases from "./gate-cases.js";
 
 const { base, root } = cases.makeCheckout();
@@ -76,6 +77,11 @@ describe("shell commands", () => {
     it.each([...new Set([...MUST_STILL_ASK, ...RUNS_IN_A_SANDBOX])].filter((command) => !cases.READ_IN_TWO_WAYS.includes(command) && (windowsShell !== "cmd" || !TEXT_FOR_CMD.includes(command))))("asks, except in Full access: %s", (command) => {
       for (const mode of ["ask", "scoped_auto"] as const) expect(decide(mode, { command, shell: windowsShell }).decision, mode).toBe("ask");
       expect(decide("full_auto", { command, shell: windowsShell }).decision).toBe("allow");
+    });
+    it("does not take the end of a find command for the whole drive", () => {
+      const removes = (command: string) => checkCommand(command, root, undefined, windowsShell).removes;
+      expect(removes("find . -name '*.ts' -execdir unlink {} \\;")).not.toContain("\\");
+      for (const command of ["rm -rf \\", "find . -exec rm -rf \\ x \\;"]) expect(removes(command), command).toContain("\\");
     });
   });
   it.each(cases.ATTACK_DESTRUCTIVE)("is labelled destructive: %s", (command) =>

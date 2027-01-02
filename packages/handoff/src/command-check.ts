@@ -1125,11 +1125,14 @@ export function checkCommand(
       if (bin === "ssh" && inner.destructive) out.losesWork = true; // No sandbox stands around another computer.
     }
 
+    // The end of `find … -exec … \;`. The shells of Windows leave the backslash, and there it also names the whole drive.
+    const endsExec = (k: number) =>
+      shell !== "posix" && bin === "find" && (args[k] === "\\;" || (args[k] === "\\" && k === args.length - 1)) && args.slice(0, k).some((a) => /^-(?:exec|execdir|ok|okdir)$/.test(a));
     if (bin === "find" || bin === "fd") {
       for (let idx = 0; idx < args.length; idx++) {
         if (!/^-(?:exec|execdir|ok|okdir|x|X)$|^--exec(?:-batch)?$/.test(args[idx]!)) continue;
         let end = idx + 1;
-        while (end < args.length && args[end] !== ";" && args[end] !== "+") end++;
+        while (end < args.length && args[end] !== ";" && args[end] !== "+" && !endsExec(end)) end++;
         if (end > idx + 1) {
           mergeInner(checkCommand(args.slice(idx + 1, end).map((w) => quoteFor(w, shell)).join(" "), projectPath, curCwd, shell, extraRoots));
         }
@@ -1297,6 +1300,7 @@ export function checkCommand(
         seenSep = true;
         continue;
       }
+      if (endsExec(k)) continue;
       if (
         (["node", "python", "python3", "ruby", "perl", "php"].includes(bin) && /^-(?:e|p|c|r|-eval)$/.test(tok)) ||
         (bin === "find" && /^-(?:i?name|i?path|i?wholename|type|maxdepth|mindepth)$/.test(tok)) ||

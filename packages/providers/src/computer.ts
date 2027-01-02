@@ -82,7 +82,22 @@ const NETWORK_NOTE = "\nThe sandbox has no internet connection. Allow the websit
 
 /** What commands say that the sandbox kept off the network, or from a file. */
 export const NEEDED_NETWORK = /ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|getaddrinfo|could not resolve|couldn't resolve|name resolution|network is unreachable|failed to lookup|dns error|connect EPERM|failed to verify certificate|no matching distribution found|(?:could not|couldn't|failed to|cannot) connect/i;
-export const WALL_FS_BLOCKED = /Operation not permitted|Read-only file system|\bEPERM\b|\bEROFS\b/i;
+const WALL_FS_BLOCKED = /Operation not permitted|Read-only file system|\bEPERM\b|\bEROFS\b/i;
+const NOT_THERE = /\bENOENT\b|No such file or directory/i;
+/** What the sandbox of Linux shows of this computer. `/tmp` is one of its own. */
+const SHOWN = /^\/(?:(?:usr|lib|lib64|bin|sbin|etc|opt|nix|dev|proc)(?:\/|$)|[^/]*$|tmp\/[^/]*$)/;
+
+/**
+ * Whether the sandbox kept a command from a file, by what the command said. On Linux a folder outside the project isn't there
+ * at all, so programs say that it does not exist. It counts when the folder is there on this computer.
+ */
+export function stoppedAtFile(said: string, kind: ComputerKind | undefined, projectPath: string): boolean {
+  if (WALL_FS_BLOCKED.test(said)) return true;
+  if (kind !== "bwrap") return false;
+  const project = fs.existsSync(projectPath) ? fs.realpathSync.native(projectPath) : path.resolve(projectPath);
+  return said.split("\n").some((line) => NOT_THERE.test(line) && [...line.matchAll(/(?<![\w.:/-])\/[^\s'"`:;,()]+/g)].some(([place]) =>
+    !SHOWN.test(place) && place !== project && !place.startsWith(project + path.sep) && fs.existsSync(path.dirname(place))));
+}
 
 interface Launch {
   cmd: string;

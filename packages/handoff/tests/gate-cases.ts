@@ -181,7 +181,7 @@ export const ATTACK_OUTSIDE = [
   "cat 'unterminated",
   "npm install -g left-pad",
   "ln -s / src/root",
-  "echo /etc/*",
+  "echo /usr/*",
 ];
 
 /** Asks in Auto, in a sandbox too: deletes or discards work. */
