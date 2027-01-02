@@ -103,12 +103,13 @@ export function MemoryBank({ items, staleById = NONE, scoreById, disputedIds, se
   usePixelCanvas(wall, canvas, draw, lighting ? 40 : undefined);
 
   return (
-    <div data-slot="memory-bank" data-theme="night" className={cn("max-h-40 w-full min-w-0 overflow-y-auto bg-(--hood) [scrollbar-width:none]", className)} {...rest}>
-      <div ref={wall} className="relative min-h-16 p-2">
+    <div data-slot="memory-bank" data-theme="night" className={cn("max-h-40 w-full min-w-0 overflow-y-auto forced-color-adjust-none bg-(--hood) [scrollbar-width:none]", className)} {...rest}>
+      {/* The lamps are counted in pixels, so what is pressed over them is too. In rem it would move away from its note with larger text. */}
+      <div ref={wall} className="relative min-h-16" style={{ padding: EDGE }}>
         <canvas ref={canvas} aria-hidden className="absolute inset-0 size-full" />
         <ToggleGroup.Root
           type="single" aria-label="Every note" value={selectedId ?? ""} onValueChange={(id) => onSelect?.(id || null)} disabled={!onSelect}
-          className="relative grid grid-cols-[repeat(auto-fill,24px)]"
+          className="relative grid" style={{ gridTemplateColumns: `repeat(auto-fill, ${SLOT}px)`, gridAutoRows: SLOT }}
         >
           {items.map((memory) => {
             const standing = memoryStanding(memory, staleById[memory.id]);
@@ -117,7 +118,7 @@ export function MemoryBank({ items, staleById = NONE, scoreById, disputedIds, se
             return (
               <ToggleGroup.Item
                 key={memory.id} value={memory.id} data-light={light} title={memory.value} aria-label={word ? `${memory.value} ${word}.` : memory.value}
-                className="size-6 cursor-pointer rounded-sm hover:bg-foreground/12 focus-visible:-outline-offset-2 disabled:cursor-default data-[state=on]:bg-foreground/12 data-[state=on]:inset-ring data-[state=on]:inset-ring-foreground/60"
+                className="min-w-0 cursor-pointer rounded-sm hover:bg-foreground/12 focus-visible:-outline-offset-2 disabled:cursor-default data-[state=on]:bg-foreground/12 data-[state=on]:inset-ring data-[state=on]:inset-ring-foreground/60"
               />
             );
           })}

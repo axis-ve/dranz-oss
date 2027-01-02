@@ -27,7 +27,7 @@ export interface AgyHome {
  * settings can let it act without asking, and its `--settings` option does not override them. Here it asks before
  * everything, so the permission gate hears of everything. The sign-in is in the system's keychain and still applies.
  */
-export function privateAgyHome(opts: { personalMcpServers: boolean }): AgyHome {
+export function privateAgyHome(opts: { personalMcpServers: boolean; sandbox?: Record<string, unknown> }): AgyHome {
   const personal = path.join(os.homedir(), ".gemini");
   const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dranz-agy-")));
   const write = (file: string, text: string | Buffer) => {
@@ -42,7 +42,7 @@ export function privateAgyHome(opts: { personalMcpServers: boolean }): AgyHome {
     // Not there, or not readable: Antigravity's defaults then.
   }
   const carried = Object.fromEntries(CARRIED_SETTINGS.filter((key) => key in own).map((key) => [key, own[key]]));
-  write("antigravity-cli/settings.json", JSON.stringify({ ...carried, toolPermission: "strict" }));
+  write("antigravity-cli/settings.json", JSON.stringify({ ...carried, toolPermission: "strict", ...opts.sandbox }));
 
   const servers = path.join(personal, "config/mcp_config.json");
   if (opts.personalMcpServers && fs.existsSync(servers)) write("config/mcp_config.json", fs.readFileSync(servers));

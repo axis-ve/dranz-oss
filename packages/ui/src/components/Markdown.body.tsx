@@ -57,7 +57,7 @@ const ELEMENTS: Components = {
   input: ({ node, ...rest }) => (
     <input
       aria-label={rest.checked ? "Done" : "Not done"}
-      className="mr-2 size-4 appearance-none rounded-sm border border-input bg-clip-content p-0.5 align-[-3px] checked:border-foreground checked:bg-foreground" // scale-ok: optical, sits the box on the line
+      className="mr-2 size-4 appearance-none rounded-sm border border-input bg-clip-content p-0.5 align-[-3px] checked:border-foreground checked:bg-foreground forced-colors:checked:bg-[CanvasText]" // scale-ok: optical, sits the box on the line
       {...rest}
     />
   ),

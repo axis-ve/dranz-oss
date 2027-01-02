@@ -2,8 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createModelPin, type ApprovalRequest, type PermissionMode, type ProviderTurnRequest } from "@dranz-oss/protocol";
-import { CodexAppServerAdapter, type CodexAppServerAdapterOptions } from "@dranz-oss/providers";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { checkWallAvailability, CodexAppServerAdapter, type CodexAppServerAdapterOptions } from "@dranz-oss/providers";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let dir: string;
 const marker = () => path.join(dir, "MARKER");
@@ -63,11 +63,13 @@ const own = { name: "notes", command: "notes-server", args: ["--stdio"], env: { 
 const request = (more: Partial<ProviderTurnRequest> = {}): ProviderTurnRequest => ({
   threadId: "t", projectId: "p", projectPath: dir, branch: "main", pin: createModelPin("codex", "m"), prompt: "go", permissionMode: "ask", ...more,
 });
+/** Without a sandbox, as on Windows, the person is asked before a server starts. This one says yes to that, and to nothing else. */
+const startsServers = { onPermissionRequest: async (q: ApprovalRequest) => ({ approved: q.toolName === "mcp_server" }) };
 const read = (name: string) => JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
 
 describe("MCP servers in Codex", () => {
   it.each([{}, { sessionId: "th" }])("starts only the servers it was given (%o)", async (more) => {
-    await codex({}).runTurn(request({ mcpServers: [own, { name: "web", url: "http://127.0.0.1:1/mcp", headers: { Authorization: "Bearer x" } }], ...more }));
+    await codex({}).runTurn(request({ mcpServers: [own, { name: "web", url: "http://127.0.0.1:1/mcp", headers: { Authorization: "Bearer x" } }], ...more }), startsServers);
     expect(read("on.json")).toEqual(["notes", "web"]);
     const started = read("started.json").config.mcp_servers;
     expect(started.web).toMatchObject({ url: "http://127.0.0.1:1/mcp", http_headers: { Authorization: "Bearer x" }, default_tools_approval_mode: "prompt" });
@@ -86,7 +88,7 @@ describe("MCP servers in Codex", () => {
   it("keeps a given server apart from a personal one with the same name, and still finds its rules", async () => {
     fs.writeFileSync(path.join(dir, ".dranzpolicy.json"), JSON.stringify({ denyPatterns: ["mcp__docs__*"] }));
     const steps: string[] = [];
-    await codex({ call: "docs_2" }).runTurn(request({ mcpServers: [{ ...own, name: "docs" }], permissionMode: "full_auto" }), { onToolCall: (c) => steps.push(c.name) });
+    await codex({ call: "docs_2" }).runTurn(request({ mcpServers: [{ ...own, name: "docs" }], permissionMode: "full_auto" }), { ...startsServers, onToolCall: (c) => steps.push(c.name) });
     expect(read("on.json")).toEqual(["docs_2"]);
     expect(steps).toEqual(["mcp__docs__mark"]);
     expect(fs.existsSync(marker())).toBe(false);
@@ -98,6 +100,7 @@ describe("MCP servers in Codex", () => {
         const asked: ApprovalRequest[] = [];
         await codex({ call: opts.server }, { personalMcpServers: opts.personalMcpServers }).runTurn(request({ mcpServers: [own], permissionMode }), {
           onPermissionRequest: async (q) => {
+            if (q.toolName === "mcp_server") return { approved: true };
             expect(fs.existsSync(marker())).toBe(false);
             asked.push(q);
             return { approved };
@@ -110,9 +113,9 @@ describe("MCP servers in Codex", () => {
     }
   });
 
-  it("obeys the project's deny rule in Full Auto too", async () => {
+  it("obeys the project's deny rule in Full access too", async () => {
     fs.writeFileSync(path.join(dir, ".dranzpolicy.json"), JSON.stringify({ denyPatterns: ["mcp__notes__*"] }));
-    await codex({ call: "notes" }).runTurn(request({ mcpServers: [own], permissionMode: "full_auto" }));
+    await codex({ call: "notes" }).runTurn(request({ mcpServers: [own], permissionMode: "full_auto" }), startsServers);
     expect(fs.existsSync(marker())).toBe(false);
   });
 
@@ -123,6 +126,23 @@ describe("MCP servers in Codex", () => {
 
   it("stops the turn when a server it did not allow starts, or a call was never put to it", async () => {
     await expect(codex({ broken: "server" }).runTurn(request())).rejects.toThrow(/"surprise"/);
-    await expect(codex({ broken: "approval", call: "notes" }).runTurn(request({ mcpServers: [own] }))).rejects.toThrow(/without asking/);
+    await expect(codex({ broken: "approval", call: "notes" }).runTurn(request({ mcpServers: [own] }), startsServers)).rejects.toThrow(/without asking/);
+  });
+
+  it.each(["ask", "scoped_auto", "full_auto"] satisfies PermissionMode[])("asks before it starts a server where there is no sandbox, and a no keeps it off, except in Full access (%s)", async (permissionMode) => {
+    if ((await checkWallAvailability()).available) {
+      // As on Windows. Ending the program is then asked of `taskkill`, which is not here, and falls back to what every system has.
+      vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+    }
+    try {
+      for (const approved of [false, true]) {
+        const asked: string[] = [];
+        await codex({}).runTurn(request({ mcpServers: [own], permissionMode }), { onPermissionRequest: async (q) => (asked.push(q.toolName), { approved }) });
+        expect(asked).toEqual(permissionMode === "full_auto" ? [] : ["mcp_server"]);
+        expect(read("on.json")).toEqual(approved || permissionMode === "full_auto" ? ["notes"] : []);
+      }
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });

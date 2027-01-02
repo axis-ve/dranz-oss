@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 
 const entry = path.join(import.meta.dirname, "../dist/entries/permissions.js");
 const use = `gate.gateReady.then((ready) => {
-  const ask = (command) => gate.evaluatePermission({ mode: "ask", privacyTier: "any_cloud", projectPath: "/tmp", branch: "main", toolName: "Bash", grants: [], repoPolicy: null, command }).decision;
+  const ask = (command) => gate.evaluatePermission({ mode: "ask", privacyTier: "any_cloud", projectPath: "/tmp", branch: "main", toolName: "Bash", shell: "posix", grants: [], repoPolicy: null, command }).decision;
   console.log(ready, ask("git status"), ask("ls . ; rm -rf src"));
 });`;
 const node = (code: string) => execFileSync(process.execPath, ["--input-type=commonjs", "-e", code], { encoding: "utf8" }).trim();

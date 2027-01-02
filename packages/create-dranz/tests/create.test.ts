@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { create, packageName, providersFor, TEMPLATES, type Template } from "../src/create.js";
+import { create, nextSteps, packageName, providersFor, TEMPLATES, type Template } from "../src/create.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const CLI = path.join(ROOT, "packages/create-dranz/dist/index.js");
@@ -13,7 +13,9 @@ beforeEach(() => {
 });
 const read = (...parts: string[]) => fs.readFileSync(path.join(folder, ...parts), "utf8");
 const run = (...args: string[]) => {
-  const env = { ...process.env, npm_config_user_agent: "npm/11.0.0" };
+  // On Windows vitest hands on every name in capitals too, and the first of the two would count.
+  const others = Object.entries(process.env).filter(([name]) => name.toLowerCase() !== "npm_config_user_agent");
+  const env = { ...Object.fromEntries(others), npm_config_user_agent: "npm/11.0.0" };
   try {
     return { code: 0, text: execFileSync("node", [CLI, ...args], { cwd: folder, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) };
   } catch (err) {
@@ -25,9 +27,11 @@ const run = (...args: string[]) => {
 describe("create", () => {
   it.each(Object.keys(TEMPLATES) as Template[])("copies %s as it stands in examples/", (template) => {
     create({ directory: path.join(folder, "app"), template });
-    for (const file of ["server.ts", "src/App.tsx", "src/main.tsx", "src/styles.css", ".gitignore"]) {
+    for (const file of ["server.ts", "index.html", "src/App.tsx", "src/main.tsx", "src/styles.css", ".gitignore"]) {
       expect(read("app", file)).toBe(fs.readFileSync(path.join(ROOT, "examples", template, file), "utf8"));
     }
+    // Without it a Mac with a mouse, and Windows, draw a wide light grey bar over a dark page.
+    expect(read("app", "index.html")).toMatch(/<html[^>]* data-scrollbars="lit"/);
     const pkg = JSON.parse(read("app", "package.json"));
     expect(pkg.name).toBe("app");
     expect(pkg.dependencies.dranz).toMatch(/^\^\d/);
@@ -67,7 +71,7 @@ describe("create", () => {
 
     const packs = path.join(folder, "packs");
     fs.mkdirSync(packs);
-    const tarball = path.join(packs, "dranz-0.2.1.tgz");
+    const tarball = path.join(packs, "dranz-0.2.2.tgz");
     fs.writeFileSync(tarball, "");
     create({ directory: path.join(folder, "b"), template: "chat", packages: packs, git: false });
     expect(JSON.parse(read("b", "package.json")).dependencies.dranz).toBe(`file:${tarball}`);
@@ -89,11 +93,17 @@ describe("create", () => {
 });
 
 describe("the command", () => {
+  it("gives next steps that the terminal of the system takes", () => {
+    expect(nextSteps("my-app", "pnpm", "darwin")).toEqual(["cd my-app && pnpm install", "pnpm run dev"]);
+    // The PowerShell that comes with Windows stops at `&&`.
+    expect(nextSteps("my-app", "npm", "win32")).toEqual(["cd my-app", "npm install", "npm run dev"]);
+    expect(nextSteps("my first app", "npm", "win32")[0]).toBe('cd "my first app"');
+  });
+
   it("runs without questions and says what to do next", () => {
     const { code, text } = run("my-app", "--template", "coding-agent", "--provider", "codex", "--yes");
     expect(code).toBe(0);
-    expect(text).toContain("cd my-app && npm install");
-    expect(text).toContain("npm run dev");
+    for (const line of nextSteps("my-app", "npm")) expect(text).toContain(line);
     expect(read("my-app", "server.ts")).toContain('providers: ["codex"]');
   });
 

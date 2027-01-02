@@ -100,8 +100,6 @@ const ALWAYS: Setting[] = [["safe.bareRepository", "explicit"], ["diff.submodule
 const PROGRAMS: ReadonlyArray<[key: RegExp, instead: string, hidden?: boolean]> = [
   [/^core\.sshcommand$/, "ssh"],
   [/^core\.askpass$/, ""],
-  [/^remote\..+\.uploadpack$/s, "git-upload-pack"],
-  [/^remote\..+\.receivepack$/s, "git-receive-pack"],
   [/^gpg\.(?:openpgp\.)?program$/, "gpg"],
   [/^gpg\.x509\.program$/, "gpgsm"],
   [/^gpg\.ssh\.program$/, "ssh-keygen"],
@@ -115,6 +113,8 @@ const PROGRAMS: ReadonlyArray<[key: RegExp, instead: string, hidden?: boolean]> 
   [/^uploadpack\.packobjectshook$|^sendemail\.(?:smtpserver|validate|tocmd|cccmd)$|^imap\.tunnel$|^alias\..+$|^pager\..+$|^(?:diff|merge)tool\..+\.cmd$/s, "", true],
 ];
 
+/** Git takes the first of these it reads, which is the project's, so ours can't replace it. It runs here only when the other end is a folder here. */
+const REMOTE_PROGRAM = /^remote\..+\.(?:uploadpack|receivepack)$/s;
 const GIT_LFS = /^git-lfs (?:clean|smudge(?: --skip)?) -- %f$|^git-lfs filter-process(?: --skip)?$/;
 const YES_OR_NO = /^(?:true|false|yes|no|on|off|0|1|)$/i;
 
@@ -139,11 +139,11 @@ const lastOf = (settings: Setting[], key: string): string | undefined => {
 const idOf = (repository: string, name: string, content: string | Buffer) =>
   crypto.createHash("sha256").update(`${repository}\0${name}\0`).update(content).digest("hex");
 
-function neutralize(config: Config, projects: { settings: Setting[]; repository: string }[]): { settings: Setting[]; programs: ProjectProgram[]; noProxy: boolean } {
+function neutralize(config: Config, projects: { settings: Setting[]; repository: string }[]): { settings: Setting[]; programs: ProjectProgram[]; noProxy: boolean; noFolders: boolean } {
   const settings: Setting[] = [];
   const programs: ProjectProgram[] = [];
   const own = (key: string) => lastOf(config.own, key);
-  let resetHelpers = false, resetCleanup = false, noProxy = false;
+  let resetHelpers = false, resetCleanup = false, noProxy = false, noFolders = false;
 
   for (const { settings: theirs, repository } of projects) {
     const isAllowed = (key: string, value: string) => {
@@ -165,6 +165,8 @@ function neutralize(config: Config, projects: { settings: Setting[]; repository:
         if (value === own(key) || isAllowed(key, value)) continue;
         const kept = own(key);
         settings.push(kept === undefined ? [key.replace(/command$/, "enabled"), "false"] : [key, kept]);
+      } else if (REMOTE_PROGRAM.test(key)) {
+        if (own(key) === undefined && value !== "" && !isAllowed(key, value)) noFolders = true;
       } else if (key === "core.gitproxy") noProxy = true;
       else if (key === "gc.recentobjectshook") resetCleanup = true;
     }
@@ -176,7 +178,8 @@ function neutralize(config: Config, projects: { settings: Setting[]; repository:
   const watcher = [...config.own, ...projects.flatMap((p) => p.settings)].filter(([k]) => k === "core.fsmonitor").map(([, v]) => v);
   if (watcher.length > 0 && !watcher.every((v) => YES_OR_NO.test(v))) settings.push(["core.fsmonitor", own("core.fsmonitor") ?? "false"]);
   settings.push(["protocol.ext.allow", own("protocol.ext.allow") ?? "never"]);
-  return { settings, programs, noProxy };
+  if (noFolders) settings.push(["protocol.file.allow", "never"]);
+  return { settings, programs, noProxy, noFolders };
 }
 
 const HOOKS =
@@ -306,7 +309,7 @@ function* linkBack(top: string, dotGit: fs.Stats, gitDir: string, config: Config
   return "own";
 }
 
-interface Checked { config: Config; repository: string; programs: ProjectProgram[]; settings: Setting[]; noProxy: boolean; hooksDir?: string; }
+interface Checked { config: Config; repository: string; programs: ProjectProgram[]; settings: Setting[]; noProxy: boolean; noFolders: boolean; hooksDir?: string; }
 
 function* check(cwd: string, opts: { nested: boolean; hooks: boolean; env: Record<string, string> }): Steps<Checked | string> {
   const config = yield* readSettings(cwd);
@@ -364,13 +367,13 @@ function* check(cwd: string, opts: { nested: boolean; hooks: boolean; env: Recor
       return "This repository's working tree points outside this folder.";
     }
   }
-  const named = config.project.some(([k]) => PROGRAMS.some(([re]) => re.test(k)) || /^(?:credential|hook)\./.test(k));
+  const named = config.project.some(([k]) => PROGRAMS.some(([re]) => re.test(k)) || REMOTE_PROGRAM.test(k) || /^(?:credential|hook)\./.test(k));
   const common = commonRaw ?? (named || opts.hooks ? yield* ask("rev-parse", "--git-common-dir") : undefined);
   const repository = common ? physicalPath(path.resolve(cwd, common)) : "";
   const nested = opts.nested ? yield* readNested(cwd, opts.env) : [];
   if (!nested) return "Git could not look into the repositories in this folder.";
 
-  const { settings, programs, noProxy } = neutralize(config, [...nested.map((s) => ({ settings: s, repository: "" })), { settings: config.project, repository }]);
+  const { settings, programs, noProxy, noFolders } = neutralize(config, [...nested.map((s) => ({ settings: s, repository: "" })), { settings: config.project, repository }]);
   for (const [key, value] of config.project) {
     if (nested.length > 0 && PROGRAMS.some(([re]) => re.test(key)) && allowed.has(idOf(repository, key, value))) settings.push([key, value]);
   }
@@ -378,13 +381,13 @@ function* check(cwd: string, opts: { nested: boolean; hooks: boolean; env: Recor
   const theirHooks = lastOf(config.project, "core.hookspath");
   if (!opts.hooks || (theirHooks === undefined && ownHooks !== undefined)) {
     settings.push(["core.hooksPath", ownHooks ?? NO_HOOKS]);
-    return { config, repository, programs, settings, noProxy };
+    return { config, repository, programs, settings, noProxy, noFolders };
   }
   const top = (yield* ask("rev-parse", "--show-toplevel")) ?? cwd;
   const set = theirHooks?.replace(/^~(?=[\\/])/, process.env.HOME ?? "~");
   const hooksDir = set === undefined ? path.join(repository, "hooks") : path.resolve(top, set);
   settings.push(["core.hooksPath", set === "" ? NO_HOOKS : hooksDir]);
-  return { config, repository, programs: [...programs, ...(set === "" ? [] : readHooks(hooksDir, repository))], settings, noProxy, hooksDir };
+  return { config, repository, programs: [...programs, ...(set === "" ? [] : readHooks(hooksDir, repository))], settings, noProxy, noFolders, hooksDir };
 }
 
 function* prepare(cwd: string, args: string[], opts: GitOptions): Steps<Step | string> {
@@ -397,7 +400,12 @@ function* prepare(cwd: string, args: string[], opts: GitOptions): Steps<Step | s
   const checked = yield* check(cwd, { nested: !NOT_NESTED.has(command), hooks: opts.hooks === true, env: opts.env ?? {} });
   if (typeof checked === "string") return checked;
   if (opts.hooks && checked.programs.some((p) => !p.allowed)) return "This project's own programs have changed. Try again.";
-  return { args: gitArgs, env: environment(cwd, [...ALWAYS, ...checked.settings], { ...(checked.noProxy ? { GIT_PROXY_COMMAND: "" } : {}), ...opts.env }) };
+  // Where this one is set, Git no longer reads `protocol.*.allow`.
+  const protocols = checked.noFolders ? process.env.GIT_ALLOW_PROTOCOL?.split(":").filter((name) => name !== "file").join(":") : undefined;
+  return {
+    args: gitArgs,
+    env: environment(cwd, [...ALWAYS, ...checked.settings], { ...(checked.noProxy ? { GIT_PROXY_COMMAND: "" } : {}), ...(protocols === undefined ? {} : { GIT_ALLOW_PROTOCOL: protocols }), ...opts.env }),
+  };
 }
 
 const NOT_INSTALLED: GitResult = { ok: false, stdout: "", stderr: "Git is not installed.", code: "ENOENT" };

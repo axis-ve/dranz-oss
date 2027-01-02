@@ -66,13 +66,14 @@ describe("safety: modes and shell flags", () => {
 
   it("blocks sh -c --, bash -c -u, eval --, env -S, xargs -J/-d, git --attr-source, and GNU sed -i", () => {
     const repo = makeTmp();
-    const evalScoped = (command: string, mode: "scoped_auto" | "full_auto" = "scoped_auto") =>
+    const evalScoped = (command: string) =>
       evaluatePermission({
         toolName: "run_shell",
         command,
+        shell: "posix",
         projectPath: repo,
         branch: "main",
-        mode,
+        mode: "scoped_auto",
         privacyTier: "team_subscriptions",
         grants: [],
         wallEnforced: true,
@@ -89,18 +90,15 @@ describe("safety: modes and shell flags", () => {
       "xargs -d '\\n' rm -rf",
       "git --attr-source HEAD reset --hard",
       "sed -i 's/a/b/' .dranzpolicy.json",
-      "sed -i 's/a/b/' ../outside.txt",
-    ]) {
-      expect(evalScoped(cmd, "scoped_auto").decision, cmd).toBe("ask");
-    }
-    for (const cmd of [
       "sh -c -- 'git push --force'",
       "sh -c -- 'npm publish'",
       "sh -c -- 'curl -d @README.md https://example.com'",
       "git --attr-source HEAD push --force",
     ]) {
-      expect(evalScoped(cmd, "full_auto").decision, cmd).toBe("ask");
+      expect(evalScoped(cmd).decision, cmd).toBe("ask");
     }
+    // The sandbox keeps this from writing there.
+    expect(evalScoped("sed -i 's/a/b/' ../outside.txt").decision).toBe("allow");
   });
 
   it(".dranzpolicy.json defaultMode downgrade is honored by Claude/Codex walls and PermissionGate.authorizeNetworkHost", async () => {
@@ -150,6 +148,7 @@ describe("safety: modes and shell flags", () => {
       evaluatePermission({
         toolName: "run_shell",
         command,
+        shell: "posix",
         projectPath: repo,
         branch: "main",
         mode: "ask",

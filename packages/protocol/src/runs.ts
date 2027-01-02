@@ -3,7 +3,7 @@ import { ProviderIdSchema } from "./base.js";
 
 /** Checks a `RunResult`. */
 export const RunResultSchema = z.enum(["running", "finished", "failed", "stopped", "blocked", "interrupted"]);
-/** How a run ended, or whether it is still in flight. `stopped` means by the user, `blocked` that something other than the model was in the way, `interrupted` that the app closed before it finished. */
+/** How a run ended, or whether it is still in flight. `stopped` means by the user, `blocked` that something other than the model was in the way, `interrupted` that it ended before it was finished: the app closed, or the answer was cut off. */
 export type RunResult = z.infer<typeof RunResultSchema>;
 
 /** Checks a `RunKind`. */

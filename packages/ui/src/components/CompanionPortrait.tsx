@@ -249,7 +249,7 @@ export function CompanionPortrait({
   }, [state, tone, cols, live, watch, hue.dye]);
 
   return (
-    <div data-slot="hood-wall" role="img" aria-label={label} className={cn("relative size-full overflow-clip rounded-lg bg-(--hood) leading-none", className)} {...rest}>
+    <div data-slot="hood-wall" role="img" aria-label={label} className={cn("relative size-full overflow-clip rounded-lg forced-color-adjust-none bg-(--hood) leading-none", className)} {...rest}>
       {/* Out of the flow: the canvas keeps the shape it was last drawn in, which must not hold the box open. */}
       <div ref={wrapRef} className="absolute inset-0">
         <canvas ref={canvasRef} className="block size-full" />

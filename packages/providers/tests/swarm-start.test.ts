@@ -101,11 +101,11 @@ describe("a swarm starts without waiting for its whole plan", () => {
     expect(new Set(folders).size).toBe(2);
     expect(snapshot.tasks.some((one) => one.sharedFolder)).toBe(false);
     expect(git("worktree", "list").trim().split("\n")).toHaveLength(1);
-    expect(folders.every((folder) => folder.startsWith(fs.realpathSync(temp)))).toBe(true);
+    expect(folders.every((folder) => folder.startsWith(fs.realpathSync.native(temp)))).toBe(true);
     expect(fs.readdirSync(temp)).toEqual([]);
   });
 
-  it("gives what is left to one more agent when the plan breaks off after work has begun", async () => {
+  it("keeps the tasks it has when the plan breaks off, invents none, and says that the rest is open", async () => {
     const briefs: string[] = [];
     const { team, thread } = setUp({
       plan: async (_req, { onDelta }) => {
@@ -115,16 +115,115 @@ describe("a swarm starts without waiting for its whole plan", () => {
       },
       work: async (req) => { briefs.push(req.prompt); return "Done."; },
     });
-    const { snapshot } = await team.runSwarm({ threadId: thread.id, goal: "The whole goal", maxWorkers: 2 });
-    expect(snapshot.tasks.map(({ title }) => title)).toEqual(["Part 1", "Everything else"]);
-    expect(briefs[1]).toContain("Others already do these parts: Part 1.");
-    expect(briefs[1]).toContain("The whole goal");
+    const { snapshot, synthesisText } = await team.runSwarm({ threadId: thread.id, goal: "The whole goal", maxWorkers: 2 });
+    expect(snapshot.tasks.map(({ title, state }) => [title, state])).toEqual([["Part 1", "done"]]);
+    expect(synthesisText).toContain("The plan broke off after one task. Nobody has done the rest of the job yet.");
   });
 
-  it.each([["nothing that can be read", "I cannot do that."], ["only one task", `{"tasks":[${task(1)}]}`]])("falls back to its own plan when the model gives %s", async (_what, text) => {
-    const { team, thread } = setUp({ plan: async () => text });
-    const { snapshot } = await team.runSwarm({ threadId: thread.id, goal: "Go", maxWorkers: 3 });
-    expect(snapshot.tasks.map(({ title }) => title)).toEqual(["Design & plan", "Implement core changes", "Verify & review"]);
+  it.each([
+    ["nothing that can be read", "I cannot do that.", "This could not be split into tasks, so Venice does it alone."],
+    ["an error", undefined, "This could not be split into tasks, so Venice does it alone."],
+    ["no tasks for a question", `{"tasks":[]}`, "This is one job, so Venice does it alone."],
+    ["only one task", `{"tasks":[${task(1)}]}`, "This is one job, so Venice does it alone."],
+  ])("lets the thread's agent answer once, as a normal turn, when the plan is %s", async (_what, text, sentence) => {
+    const asked: ProviderTurnRequest[] = [];
+    const seen: SwarmSnapshot[] = [];
+    const words: string[] = [];
+    const { team, thread, store, git } = setUp({
+      plan: async () => { if (text === undefined) throw new Error("It broke"); return text; },
+      work: async (req, { onDelta }) => { asked.push(req); onDelta?.("Nobody"); return "Nobody."; },
+    });
+    await team.sendMessage({ threadId: thread.id, text: "Hello" });
+    const run = await team.runSwarm({ threadId: thread.id, goal: "Which VC will fund this?", maxWorkers: 3 }, { onSwarmUpdate: (now) => seen.push(now), onAlone: { onDelta: (word) => words.push(word) } });
+    expect(asked).toHaveLength(2);
+    expect(asked[1]!.prompt).toBe("Which VC will fund this?");
+    expect(asked[1]!.enableTools).not.toBe(false);
+    // Once as the message to answer, and not again in what was said before.
+    expect(JSON.stringify(asked[1]!.history)).not.toContain("Which VC");
+    expect(words).toEqual(["Nobody"]);
+    expect(run).toMatchObject({ synthesisText: "Nobody.", snapshot: { phase: "done", tasks: [], note: sentence }, alone: { result: { text: "Nobody." } } });
+    expect(seen.every(({ tasks }) => tasks.length === 0)).toBe(true);
+    const events = store.listEvents(thread.id).slice(2);
+    expect(events.map(({ type }) => type)).toEqual(["user_message", "swarm_skipped", "assistant_message"]);
+    expect(events[1]!.payload.text).toBe(sentence);
+    expect(git("worktree", "list").trim().split("\n")).toHaveLength(1);
+  });
+
+  it("goes on with only what was not finished, tells it what was, and then adds the work of both", async () => {
+    const stop = new AbortController();
+    const prompts: string[] = [];
+    const { team, thread, store, git } = setUp({
+      plan: async () => `{"tasks":[${task(1)},${task(2)}]}`,
+      work: async (req) => {
+        prompts.push(req.prompt);
+        const n = partOf(req);
+        fs.writeFileSync(path.join(req.projectPath, `part${n}.txt`), `${n}\n`);
+        if (n === 2 && !stop.signal.aborted) {
+          await until(() => store.listEvents(thread.id).some(({ type }) => type === "delegate_completed"));
+          stop.abort();
+          throw new Error("aborted");
+        }
+        return `Wrote part ${n}.`;
+      },
+    });
+    const first = await team.runSwarm({ threadId: thread.id, goal: "Two parts", maxWorkers: 2, signal: stop.signal });
+    expect(first.snapshot).toMatchObject({ phase: "stopped", tasks: [{ state: "done", joined: "skipped", keptIn: expect.any(String) }, { state: "stopped" }] });
+    const saved = store.listEvents(thread.id).findLast(({ type }) => type === "swarm_failed");
+    expect(saved?.payload.snapshot).toMatchObject({ swarmId: first.snapshot.swarmId, phase: "stopped" });
+
+    prompts.length = 0;
+    const second = await team.runSwarm({ threadId: thread.id, goal: "", resume: first.snapshot.swarmId });
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain("Do part 2");
+    expect(prompts[0]).toContain("finished already");
+    expect(prompts[0]).toContain("Part 1 (changed part1.txt): Wrote part 1.");
+    expect(second.snapshot).toMatchObject({ swarmId: first.snapshot.swarmId, goal: "Two parts", phase: "done", tasks: [{ state: "done", joined: "applied" }, { state: "done", joined: "applied" }] });
+    expect(second.snapshot.tasks[0]).not.toHaveProperty("keptIn");
+    expect(git("status", "--porcelain")).toContain("part1.txt");
+    expect(git("status", "--porcelain")).toContain("part2.txt");
+    // What the person asked is in the thread once.
+    expect(store.listEvents(thread.id).filter(({ type }) => type === "user_message")).toHaveLength(1);
+    await expect(team.runSwarm({ threadId: thread.id, goal: "", resume: first.snapshot.swarmId })).rejects.toThrow("nothing left to go on with");
+  });
+
+  it.each([
+    ["after its first task", `{"tasks":[${task(1)},{"title":"Part 2","brief":"Do`, 1],
+    ["before its first task", `{"tasks":[`, 0],
+  ])("plans what is missing when it was stopped while planning, %s", async (_when, soFar, known) => {
+    const stop = new AbortController();
+    const plans: string[] = [];
+    const done: number[] = [];
+    const { team, thread, store, git } = setUp({
+      plan: async (req, { onDelta }) => {
+        plans.push(req.prompt);
+        if (plans.length === 1) {
+          onDelta?.(soFar);
+          if (known) await until(() => store.listEvents(thread.id).some(({ type }) => type === "swarm_started"));
+          stop.abort();
+          throw new Error("aborted");
+        }
+        return `{"tasks":[${[1, 2, 3].slice(known).map(task).join(",")}]}`;
+      },
+      work: async (req) => {
+        if (!stop.signal.aborted || plans.length === 1) { await until(() => stop.signal.aborted); throw new Error("aborted"); }
+        const n = partOf(req);
+        done.push(n);
+        fs.writeFileSync(path.join(req.projectPath, `part${n}.txt`), `${n}\n`);
+        return `Wrote part ${n}.`;
+      },
+    });
+    const first = await team.runSwarm({ threadId: thread.id, goal: "Three parts", maxWorkers: 3, signal: stop.signal });
+    expect(first.snapshot).toMatchObject({ phase: "stopped", unplanned: true });
+    expect(first.snapshot.tasks).toHaveLength(known);
+
+    const second = await team.runSwarm({ threadId: thread.id, goal: "", resume: first.snapshot.swarmId });
+    expect(plans).toHaveLength(2);
+    expect(plans[1]!.includes("Taken: Part 1. Do part 1")).toBe(known === 1);
+    expect(done.sort()).toEqual([1, 2, 3]);
+    expect(second.snapshot.phase).toBe("done");
+    expect(second.snapshot).not.toHaveProperty("unplanned");
+    expect(new Set(second.snapshot.tasks.map(({ id }) => id)).size).toBe(3);
+    for (const n of done) expect(git("status", "--porcelain")).toContain(`part${n}.txt`);
   });
 
   it("starts nothing more once it is stopped, and leaves no copy", async () => {

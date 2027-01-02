@@ -7,6 +7,7 @@
  *
  * It also writes src/vendor/web-tree-sitter.js: the same program's JavaScript, which looks for its own address when it
  * starts. In a CommonJS bundle a module has none, and it would not start. It needs no address here, so it gets a folder.
+ * The two places where it could run a script out of a grammar are closed.
  *
  * Only the .wasm is taken. The npm package itself is 20 MB, with native builds and an install script.
  */
@@ -40,9 +41,14 @@ fs.writeFileSync(
 const code = fs.readFileSync(path.join(runtimeFolder, "web-tree-sitter.js"), "utf8").replace(/\n\/\/# sourceMappingURL=.*\n?$/, "\n");
 const own = code.split("import.meta.url");
 if (own.length !== 4) throw new Error("web-tree-sitter.js asks for its address in other places now. Check them.");
+
+// It can run scripts that a grammar brings along as text. Ours brings none, and a program that judges commands should not be able to.
+const scripts = /= eval\(func\);/g;
+if (code.match(scripts)?.length !== 2) throw new Error("web-tree-sitter.js runs text in other places now. Check them.");
+const bare = (text) => text.replace(scripts, '= (() => { throw new Error("This grammar brings a script."); })();');
 fs.mkdirSync(path.join(import.meta.dirname, "../src/vendor"), { recursive: true });
 fs.writeFileSync(
   path.join(import.meta.dirname, "../src/vendor/web-tree-sitter.js"),
-  `/*! Written by scripts/embed-parser.mjs. Do not edit.\n\n${runtime.title}\n\n${runtime.licence}\n*/\nconst HERE = \`${"${globalThis.process?.cwd()}"}/\`;\n${own.join("HERE")}`,
+  `/*! Written by scripts/embed-parser.mjs. Do not edit.\n\n${runtime.title}\n\n${runtime.licence}\n*/\nconst HERE = \`${"${globalThis.process?.cwd()}"}/\`;\n${bare(own.join("HERE"))}`,
 );
 fs.writeFileSync(path.join(import.meta.dirname, "../src/vendor/web-tree-sitter.d.ts"), 'export * from "web-tree-sitter";\n');

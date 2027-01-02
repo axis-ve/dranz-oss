@@ -8,6 +8,7 @@ import { withoutModelKeys } from "./model-keys.js";
 import { run } from "./process.js";
 import { buildBwrapArgs, buildSeatbeltProfile, bwrapVersion, CONTROL_FILES_AND_DIRS, expandProjectGlobs, findEscapingControlSymlink, GIT_RUNS, hasBwrap, hasSeatbelt, linkedGit, lockGitFiles, portsInUse, PRIVATE_IN_HOME, privateFolders, SANDBOX_EXEC, walkProjectSpecials, type LinkedGit } from "./sandbox.js";
 import { withoutSecrets } from "./sandbox-env.js";
+import type { MissingServer } from "./reply-text.js";
 import { toolCache } from "./sandbox-tools.js";
 import { startWallProxy, type WallNetworkRequest, type WallProxy } from "./wall-proxy.js";
 
@@ -269,7 +270,7 @@ export async function wrapProgramWithWall(opts: {
   }
 }
 
-/** Wraps stdio MCP server specs inside the OS sandbox wall; returns transformed specs plus a single `cleanup()`. */
+/** Wraps stdio MCP server specs inside the OS sandbox wall; returns transformed specs, those that cannot start and why, and a single `cleanup()`. */
 export async function wrapMcpSpecsWithWall(
   specs: McpServerSpec[],
   opts: {
@@ -278,9 +279,10 @@ export async function wrapMcpSpecsWithWall(
     allowUnsandboxedFallback?: boolean;
     onUnsandboxedFallback?: (info: { name?: string; command: string; reason: string }) => Promise<boolean>;
   },
-): Promise<{ specs: McpServerSpec[]; cleanup: () => Promise<void> }> {
+): Promise<{ specs: McpServerSpec[]; failed: MissingServer[]; cleanup: () => Promise<void> }> {
   const cleanups: Array<() => Promise<void>> = [];
   const wrapped: McpServerSpec[] = [];
+  const failed: MissingServer[] = [];
   for (const spec of specs) {
     if (!spec.command) {
       wrapped.push(spec);
@@ -296,12 +298,16 @@ export async function wrapMcpSpecsWithWall(
       allowUnsandboxedFallback: opts.allowUnsandboxedFallback,
       onUnsandboxedFallback: opts.onUnsandboxedFallback,
     });
-    if ("error" in res) continue;
+    if ("error" in res) {
+      failed.push({ name: spec.name, reason: res.error });
+      continue;
+    }
     cleanups.push(res.cleanup);
     wrapped.push({ ...spec, command: res.command, args: res.args, env: res.env });
   }
   return {
     specs: wrapped,
+    failed,
     cleanup: async () => { await Promise.allSettled(cleanups.map((fn) => fn())); },
   };
 }
@@ -388,6 +394,27 @@ export function buildClaudeSandboxSettings(opts: {
     network: {
       allowLocalBinding: opts.privacyTier !== "strict_local",
       ...(openInternet ? { allowedDomains: ["*"] } : opts.proxyPort ? { httpProxyPort: opts.proxyPort } : {}),
+    },
+  };
+}
+
+/**
+ * The same wall for Antigravity's own sandbox, as settings. It keeps the network, the home folder and all of `.git` shut by
+ * itself, so a commit needs `.git` opened, less the places where Git keeps what it runs. Its `deny` rules hold in the sandbox.
+ */
+export function buildAgySandboxSettings({ projectPath, repoPolicy }: { projectPath: string; repoPolicy?: DranzPolicyFile | null }) {
+  const projectReal = fs.existsSync(projectPath) ? fs.realpathSync.native(projectPath) : path.resolve(projectPath);
+  const rules = wallRulesFromPolicy(repoPolicy);
+  const hidden = projectPatternsToPaths(projectReal, rules.denyReadWrite ?? []);
+  const linked = linkedGit(projectReal);
+  const locked = [...projectProtectedControlPaths(projectReal), ...projectPatternsToPaths(projectReal, rules.denyWrite ?? []), ...hidden, ...(linked?.locked ?? [])];
+  const git = path.join(projectReal, ".git");
+  const opened = [...(fs.lstatSync(git, { throwIfNoEntry: false })?.isDirectory() ? [git] : []), ...gitWrites(linked)];
+  return {
+    enableTerminalSandbox: true,
+    permissions: {
+      allow: opened.map((place) => `write_file(${place})`),
+      deny: [...[...wallDeniedHomePaths().filter((place) => place !== projectReal && !projectReal.startsWith(place + path.sep)), ...hidden].map((place) => `read_file(${place})`), ...locked.map((place) => `write_file(${place})`)],
     },
   };
 }

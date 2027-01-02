@@ -141,12 +141,12 @@ export interface AppShellRailProps extends ComponentProps<"aside">, NavProps {
  */
 export function AppShellRail({ items, value, onValueChange, footer, footerFolded, className, children, ...rest }: AppShellRailProps) {
   return (
-    <aside data-slot="app-shell-rail" className={cn("@container/rail relative z-2 row-start-2 flex min-h-0 w-full flex-col justify-between overflow-x-clip max-sm:hidden", !children && "overflow-y-auto", className)} {...rest}>
+    <aside data-slot="app-shell-rail" className={cn("@container/rail relative z-2 row-start-2 flex min-h-0 w-full [anchor-name:--app-rail] flex-col justify-between overflow-x-clip max-sm:hidden", !children && "overflow-y-auto", className)} {...rest}>
       <nav className="flex shrink-0 flex-col gap-0.5 p-2" aria-label="Pages">
         {items.map((item) => (
           <button
             key={item.id} type="button" title={item.label} aria-current={value === item.id ? "page" : undefined}
-            className={cn(NAV_ITEM, "h-(--control-compact) shrink-0 gap-3 px-2 text-left text-sm @max-[100px]/rail:w-10 @max-[100px]/rail:justify-center @max-[100px]/rail:px-0")}
+            className={cn(NAV_ITEM, "h-(--control-compact) shrink-0 gap-3 px-2 text-left text-sm @max-[100px]/rail:w-full @max-[100px]/rail:justify-center @max-[100px]/rail:px-0")}
             onClick={() => onValueChange?.(item.id)}
           >
             <Sign name={item.sign} />
@@ -182,7 +182,7 @@ export function AppShellRailToggle({ rail, className, ...rest }: Omit<ComponentP
 /** Arrow keys move the edge this far, in pixels. */
 const EDGE_STEP = 16;
 
-/** The rail's right edge. Drag it, or move it with the arrow keys. Far to the left it folds, two clicks set it back. */
+/** The rail's right edge, on the grid's own line. Drag it, or move it with the arrow keys. Far to the left it folds, two clicks set it back. */
 export function AppShellRailEdge({ rail, className, ...rest }: Omit<ComponentProps<"div">, "children" | "role"> & { rail: Rail }) {
   const { folded, setFolded, toggle, width, setWidth } = rail;
   const [dragging, setDragging] = useState(false);
@@ -192,7 +192,8 @@ export function AppShellRailEdge({ rail, className, ...rest }: Omit<ComponentPro
   const move = (event: PointerEvent) => {
     const now = at.current;
     if (!now) return;
-    const x = event.clientX - now.frame.getBoundingClientRect().left;
+    // The rail starts after the room a phone keeps clear beside its notch.
+    const x = event.clientX - now.frame.getBoundingClientRect().left - (Number.parseFloat(getComputedStyle(now.frame).paddingLeft) || 0);
     const fold = x < (RAIL_WIDTH.folded + RAIL_WIDTH.min) / 2;
     if (fold !== now.folded) setFolded((now.folded = fold));
     if (fold) return;
@@ -233,7 +234,7 @@ export function AppShellRailEdge({ rail, className, ...rest }: Omit<ComponentPro
       data-separator={dragging ? "active" : undefined}
       className={cn(
         RESIZE_LINE,
-        "absolute top-12 bottom-0 left-(--rail-now) z-3 w-px cursor-col-resize touch-none bg-transparent! before:absolute before:inset-y-0 before:-inset-x-1 hover:after:bg-input pointer-coarse:before:-inset-x-2 max-sm:hidden motion-safe:transition-[left] motion-safe:duration-120 motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)] group-data-rail-drag/rail:transition-none",
+        "absolute inset-y-0 -right-px col-[1/2] row-[2/3] z-3 w-px cursor-col-resize touch-none bg-transparent! before:absolute before:inset-y-0 before:-inset-x-1 hover:after:bg-input pointer-coarse:before:-inset-x-2 max-sm:hidden",
         className,
       )}
       onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}

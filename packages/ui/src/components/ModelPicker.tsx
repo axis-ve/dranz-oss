@@ -95,7 +95,7 @@ export function ModelPickerTrigger({ providers, value, refreshing = false, short
       {/* Beside the name only when the name leaves room for it. */}
       {effort && label.length <= 24 ? <span className="shrink-0 font-normal text-muted-foreground @max-md/composer:hidden">{effort}</span> : null}
       {gone ? <Lamp mode="on" tone="wait" label="No longer offered" /> : null}
-      <Sign name="open-menu" className="-mr-0.5 -ml-1 shrink-0 text-muted-foreground" />
+      <Sign name="open-menu" className="-mr-0.5 -ml-1 shrink-0 text-muted-foreground @max-sm/composer:hidden" />
     </button>
   );
 }

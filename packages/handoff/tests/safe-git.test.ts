@@ -92,9 +92,39 @@ describe.skipIf(process.platform === "win32")("Git in a folder from someone else
   it("merges a file with Git's own way when the project names another", async () => {
     const repo = hostile();
     for (const args of [["add", "-A"], ["-c", "commit.gpgsign=false", "commit", "-m", "x"]]) expect((await safeGit(repo.root, args)).ok).toBe(true);
-    expect((await safeGit(repo.root, ["-c", "commit.gpgsign=false", "merge", "-m", "m", "other"])).stderr).toBe("");
+    // Its clean-up afterwards may say that it must not reach the remote. That is no part of the merge.
+    expect((await safeGit(repo.root, ["-c", "commit.gpgsign=false", "merge", "-m", "m", "other"])).ok).toBe(true);
     expect(fs.readFileSync(path.join(repo.root, "merge.txt"), "utf8")).toBe("ONE\ntwo\nTHREE\n");
     expect(repo.ran()).toEqual([]);
+  });
+
+  it("fetches from and pushes to a folder here only with Git's own programs", async () => {
+    const base = folder(), from = path.join(base, "from"), project = path.join(base, "project"), ran = path.join(base, "ran");
+    fs.mkdirSync(from);
+    git(from, "init", "-q", "-b", "main");
+    fs.writeFileSync(path.join(from, "a.txt"), "one\n");
+    git(from, "add", ".");
+    git(from, "commit", "-qm", "one");
+    git(base, "clone", "-q", from, project);
+    const theirs = path.join(base, "theirs.sh");
+    fs.writeFileSync(theirs, `#!/bin/sh\ntouch '${ran}'\nexec git-upload-pack "$@"\n`, { mode: 0o755 });
+    const tries = [["fetch", "origin"], ["ls-remote", "origin"], ["pull", "--ff-only", "origin", "main"], ["push", "origin", "HEAD:refs/heads/x"]];
+    for (const args of tries) expect((await safeGit(project, args)).ok).toBe(true);
+
+    for (const name of ["uploadpack", "receivepack"]) git(project, "config", `remote.origin.${name}`, theirs);
+    for (const allowed of [undefined, "file:https"]) {
+      if (allowed) process.env.GIT_ALLOW_PROTOCOL = allowed;
+      for (const args of tries) expect((await safeGit(project, args)).stderr).toContain("transport 'file' not allowed");
+      expect((await safeGit(project, ["status", "--porcelain"])).ok).toBe(true);
+    }
+    expect(fs.existsSync(ran)).toBe(false);
+
+    delete process.env.GIT_ALLOW_PROTOCOL;
+    const named = await projectPrograms(project);
+    expect(named.map((p) => p.name)).toEqual(expect.arrayContaining(["remote.origin.uploadpack", "remote.origin.receivepack"]));
+    allowPrograms(named.map((p) => p.id));
+    expect((await safeGit(project, ["fetch", "origin"])).ok).toBe(true);
+    expect(fs.existsSync(ran)).toBe(true);
   });
 
   it("does not take a folder that only looks like a repository for one", async () => {

@@ -1,5 +1,5 @@
 {
-  "about": "Commands for the permission gate as cmd.exe and PowerShell read them. `asks` must ask in every mode, `reads` must never ask, `work` must run in Full Auto and ask before that.",
+  "about": "Commands for the permission gate as cmd.exe and PowerShell read them. `asks` must ask in Ask first and Auto, `reads` must never ask, `work` asks without a sandbox and runs in Full access.",
   "cmd": {
     "asks": [
       "del src\\a.ts",

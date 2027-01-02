@@ -1,30 +1,15 @@
 import type { ProviderAdapter, ProviderStatus } from "@dranz-oss/protocol";
 import {
   AcpAdapter,
-  AntigravityAcpAdapter,
-  ClaudeCodeAdapter,
+  BUILT_IN_ADAPTERS,
   CodexAppServerAdapter,
-  GrokAcpAdapter,
-  LmStudioAdapter,
-  OllamaAdapter,
   OpenAiCompatibleAdapter,
   ProviderRegistry,
-  VeniceAdapter,
   type AcpAdapterOptions,
   type OpenAiCompatibleAdapterOptions,
 } from "@dranz-oss/providers";
 
-const BY_NAME = {
-  "claude-code": () => new ClaudeCodeAdapter(),
-  codex: () => new CodexAppServerAdapter(),
-  antigravity: () => new AntigravityAcpAdapter(),
-  grok: () => new GrokAcpAdapter(),
-  ollama: () => new OllamaAdapter(),
-  lmstudio: () => new LmStudioAdapter(),
-  venice: () => new VeniceAdapter({ apiKey: () => process.env.VENICE_API_KEY }),
-} satisfies Record<string, () => ProviderAdapter>;
-
-export type ProviderName = keyof typeof BY_NAME;
+export type ProviderName = keyof typeof BUILT_IN_ADAPTERS;
 
 /** These read files without asking and have no switch for it, so a chat cannot promise to leave files alone. */
 const ALWAYS_HAS_TOOLS: Partial<Record<ProviderName, string>> = { codex: "Codex", antigravity: "Antigravity", grok: "Grok Build" };
@@ -40,8 +25,8 @@ function toAdapter(choice: ProviderChoice, tools: ToolSet): ProviderAdapter {
     if (tools !== "all" && ALWAYS_HAS_TOOLS[choice]) {
       throw new Error(`${ALWAYS_HAS_TOOLS[choice]} cannot switch its own tools off, so it cannot be used with \`tools: false\` or \`builtInTools: false\`.`);
     }
-    const make = BY_NAME[choice];
-    if (!make) throw new Error(`Unknown provider "${choice}". Use one of: ${Object.keys(BY_NAME).join(", ")}.`);
+    const make = BUILT_IN_ADAPTERS[choice];
+    if (!make) throw new Error(`Unknown provider "${choice}". Use one of: ${Object.keys(BUILT_IN_ADAPTERS).join(", ")}.`);
     return make();
   }
   if ("runTurn" in choice) {
@@ -65,7 +50,7 @@ function chatOnly(adapter: ProviderAdapter): ProviderAdapter {
     runTurn: (req, callbacks) =>
       adapter.runTurn(
         { ...req, enableTools: false, permissionMode: "ask", mcpServers: [] },
-        { ...callbacks, onPermissionRequest: async () => ({ approved: false, reason: "This app only chats." }) },
+        { ...callbacks, onPermissionRequest: async () => ({ approved: false, refusedBy: "rules", reason: "This app only chats." }) },
       ),
   };
 }
@@ -85,7 +70,7 @@ function ownOnly(adapter: ProviderAdapter): ProviderAdapter {
           onPermissionRequest: async (request, opts) =>
             request.toolName.startsWith("mcp__") && callbacks?.onPermissionRequest
               ? callbacks.onPermissionRequest(request, opts)
-              : { approved: false, reason: "This app has no such tool." },
+              : { approved: false, refusedBy: "rules", reason: "This app has no such tool." },
         },
       ),
   };

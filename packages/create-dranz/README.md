@@ -49,5 +49,5 @@ mkdir -p /tmp/packs
 pnpm --dir packages/dranz pack --pack-destination /tmp/packs
 pnpm --dir packages/create-dranz pack --pack-destination /tmp/packs
 cd /tmp
-npx --package /tmp/packs/create-dranz-0.2.1.tgz create-dranz my-app --packages /tmp/packs
+npx --package /tmp/packs/create-dranz-0.2.2.tgz create-dranz my-app --packages /tmp/packs
 ```

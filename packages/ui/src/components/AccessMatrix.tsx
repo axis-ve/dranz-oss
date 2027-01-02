@@ -2,6 +2,7 @@
 
 import { Fragment, useRef, useState, type KeyboardEvent } from "react";
 import { cn } from "../lib/cn.js";
+import { INK_FILL } from "../lib/surfaces.js";
 import { countText } from "../lib/format.js";
 import { useFocusHeir } from "../lib/use-focus-heir.js";
 import { Button } from "./Button.js";
@@ -126,7 +127,7 @@ export function AccessMatrix({
                           onClick={(event) => { lastCell.current = event.currentTarget; onValueChange({ ...value, [r.id]: { ...value[r.id], [p.id]: NEXT[now] } }); }}
                         >
                           <LevelMark level={now} />
-                          {changed ? <i className="absolute top-1 right-1 size-1 bg-foreground" /> : null}
+                          {changed ? <i className={cn("absolute top-1 right-1 size-1", INK_FILL)} /> : null}
                         </button>
                       ) : (
                         <span className="flex h-8 items-center justify-center">

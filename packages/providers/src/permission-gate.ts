@@ -84,10 +84,14 @@ export interface GatedAction {
   detail?: string;
   network?: boolean;
   mustAsk?: string;
+  /** True when `mustAsk` comes from the project's rules, which also hold in Full access. */
+  projectRule?: boolean;
   /** Other words for the answers, when "Allow once" would say the wrong thing. */
   labels?: { once: string; deny: string };
   /** True when the action explicitly requests running outside an OS sandbox (e.g. Claude `dangerouslyDisableSandbox`, Codex retry). */
   unsandboxed?: boolean;
+  /** True when this action runs in an OS sandbox, in a turn where not everything does. */
+  inWall?: boolean;
 }
 
 export interface GateOutcome {
@@ -119,9 +123,24 @@ export class PermissionGate {
     }
   }
 
+  private policy(): ReturnType<typeof loadRepoPolicy> {
+    const { policyRoot, policyApprovals, projectPath } = this.ctx;
+    return (policyRoot ? loadRepoPolicy(policyRoot, policyApprovals) : null) ?? loadRepoPolicy(projectPath, policyApprovals);
+  }
+
+  /** Whether nobody is asked now, so that what the gate allows counts as a yes. */
+  get fullAccess(): boolean {
+    try {
+      return effectiveMode(modeNow(this.ctx), this.policy()) === "full_auto";
+    } catch {
+      return false;
+    }
+  }
+
   evaluate(action: GatedAction, grants = this.grants): PolicyEvaluation {
     const { ctx } = this;
     try {
+      const policy = this.policy();
       const ev = evaluatePermission({
         mode: modeNow(ctx),
         privacyTier: ctx.privacyTier ?? "team_subscriptions",
@@ -134,14 +153,15 @@ export class PermissionGate {
         targetPaths: action.targetPaths?.map((p) => path.resolve(ctx.projectPath, p)),
         cwd: action.cwd,
         shell: action.shell,
-        wallEnforced: action.unsandboxed ? false : ctx.wallEnforced,
+        wallEnforced: action.unsandboxed ? false : (action.inWall ?? ctx.wallEnforced),
         grants: ctx.copyOf
           ? grants.map((g) => ({ ...g, scopePattern: movePath(g.scopePattern, ctx.copyOf!, ctx.projectPath) }))
           : grants,
-        repoPolicy:
-          (ctx.policyRoot ? loadRepoPolicy(ctx.policyRoot, ctx.policyApprovals) : null) ??
-          loadRepoPolicy(ctx.projectPath, ctx.policyApprovals),
+        repoPolicy: policy,
       });
+      // Full access answers these too. What the project's rules block or need a yes for stays so, and a chat that stays on this computer stays there.
+      const leaves = Boolean(action.network || action.unsandboxed) && ctx.privacyTier === "strict_local";
+      if (ev.decision === "allow" && !action.projectRule && !leaves && effectiveMode(modeNow(ctx), policy) === "full_auto") return ev;
       if (action.network && ev.decision !== "deny") {
         const { matchedGrantId: _, grantPattern: __, ...rest } = ev;
         return {
@@ -200,9 +220,7 @@ export class PermissionGate {
     if (!host || this.ctx.privacyTier === "strict_local") return { allowed: false, remember: false };
     let policy = null;
     try {
-      policy =
-        (this.ctx.policyRoot ? loadRepoPolicy(this.ctx.policyRoot, this.ctx.policyApprovals) : null) ??
-        loadRepoPolicy(this.ctx.projectPath, this.ctx.policyApprovals);
+      policy = this.policy();
     } catch {
       return { allowed: false, remember: false };
     }
@@ -273,9 +291,7 @@ export class PermissionGate {
     const hookDirs = configuredRepoHooksPaths(projectReal).map((rel) => norm(rel));
     let policy: ReturnType<typeof loadRepoPolicy> = null;
     try {
-      policy =
-        (this.ctx.policyRoot ? loadRepoPolicy(this.ctx.policyRoot, this.ctx.policyApprovals) : null) ??
-        loadRepoPolicy(this.ctx.projectPath, this.ctx.policyApprovals);
+      policy = this.policy();
     } catch { /* ignore */ }
     const approvalPatterns = policy?.requireApprovalPatterns ?? [];
 
@@ -303,9 +319,9 @@ export class PermissionGate {
     return [...new Set(candidates.filter(Boolean).flatMap((raw) => [physicalPath(raw, this.ctx.projectPath), path.resolve(this.ctx.projectPath, raw)]).filter(isProtectedCandidate))];
   }
 
-  /** Whether the person said yes to this, now or for the branch. */
+  /** Whether the person said yes to this: now, for the branch, or to everything. */
   saidYes(action: GatedAction, outcome: GateOutcome): boolean {
-    return outcome.allowed && (outcome.asked === true || this.evaluate(action).matchedGrantId !== undefined);
+    return outcome.allowed && (outcome.asked === true || this.fullAccess || this.evaluate(action).matchedGrantId !== undefined);
   }
 
   private settle(action: GatedAction, ev: PolicyEvaluation): GateOutcome {
@@ -411,8 +427,8 @@ export class PermissionGate {
         }),
       ]);
       if (dec.approved !== true) {
-        const ref = { allowed: false, reason: dec.reason ?? "The user said no." };
-        return signal.aborted ? ref : this.report(fields.toolName, fields.risk, ref, dec.unanswered ? "nobody" : "person");
+        const ref = { allowed: false, reason: dec.reason ?? (dec.unanswered ? "Nobody answered this question. Nobody said no to it either." : "The user said no.") };
+        return signal.aborted ? ref : this.report(fields.toolName, fields.risk, ref, dec.refusedBy ?? (dec.unanswered ? "nobody" : "person"));
       }
       if (grant && dec.optionId === ALLOW_BRANCH) this.grants.push(grant);
       const policyWriteRule = matchedRule?.startsWith("requireApprovalPatterns:") ? matchedRule : undefined;
@@ -451,7 +467,7 @@ export class PermissionGate {
     const { copyOf, projectPath } = this.ctx;
     const seen = (f: string) => {
       const r = path.relative(projectPath, path.resolve(projectPath, f));
-      return !r ? "." : r.startsWith("..") || path.isAbsolute(r) ? f : r;
+      return !r ? "." : r.startsWith("..") || path.isAbsolute(r) ? f : r.split(path.sep).join("/");
     };
     const run = runOf(action);
     const cmd = run && showHidden(copyOf ? commandFromFolder(run, projectPath) : run);

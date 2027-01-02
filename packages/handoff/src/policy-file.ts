@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DranzPolicyFileSchema, type DranzPolicyFile, type PolicyApprovalCheck } from "@dranz-oss/protocol";
-import { escapeRegExp, globToRegExp, isInside, physicalPath } from "./path-scope.js";
+import { escapeRegExp, globToRegExp, isInside, physicalPath, projectFolder } from "./path-scope.js";
 
 export const REPO_POLICY_FILENAME = ".dranzpolicy.json";
 
@@ -26,7 +26,7 @@ export function matchesCommandPattern(subject: string, pattern: string, mode: "e
 export function matchesPathPattern(candidate: string, pattern: string, projectPath: string): boolean {
   const name = tidy(pattern);
   if (!name) return false;
-  const root = physicalPath(projectPath);
+  const root = projectFolder(projectPath);
   const real = path.relative(root, physicalPath(candidate, root)).replace(/\\/g, "/");
   const given = candidate.trim().replace(/\\/g, "/").replace(/^\.\//, "");
   const targets = [real, given].filter(Boolean);
@@ -82,7 +82,7 @@ export function findMatchingDenyPath(
     .filter((t) => t && !t.startsWith("-"));
   const words = input.commands.flat().filter((t) => t && !t.startsWith("-"));
   const candidates = new Set([...input.targets, ...input.paths, ...words, ...rawTokens].flatMap(splitRev));
-  const root = physicalPath(input.projectPath);
+  const root = projectFolder(input.projectPath);
 
   return policy.denyPaths.find((pattern) => {
     if (
@@ -133,9 +133,8 @@ export function readPolicyFile(projectPath: string): { policy: DranzPolicyFile; 
   try {
     if (!noFollow) {
       const st = fs.lstatSync(policyPath);
-      if (st.isSymbolicLink() || !st.isFile()) {
-        throw new Error(`Refusing to read ${REPO_POLICY_FILENAME}: must be a regular non-symlink file.`);
-      }
+      if (st.isSymbolicLink()) throw new Error(`Refusing to read ${REPO_POLICY_FILENAME}: symbolic links are not allowed.`);
+      if (!st.isFile()) throw new Error(`Refusing to read ${REPO_POLICY_FILENAME}: must be a regular file.`);
     }
     fd = fs.openSync(policyPath, fs.constants.O_RDONLY | noFollow | nonBlock);
     if (!fs.fstatSync(fd).isFile()) {

@@ -83,11 +83,15 @@ describe("usage ledger upgrade", () => {
     (step) => {
       const { version: _before, ...before } = inspect();
       const real = DatabaseSync.prototype.exec;
+      let opened: DatabaseSync | undefined;
       vi.spyOn(DatabaseSync.prototype, "exec").mockImplementation(function (this: DatabaseSync, sql: string) {
+        opened = this;
         if (sql.startsWith(step)) throw new Error("disk full");
         return real.call(this, sql);
       });
       expect(() => new DranzStore(file)).toThrow("disk full");
+      // On Windows nobody could move, restore or delete the file while it is open.
+      expect(opened?.isOpen).toBe(false);
       vi.restoreAllMocks();
       const { version: _after, ...after } = inspect();
       expect(after).toEqual(before);

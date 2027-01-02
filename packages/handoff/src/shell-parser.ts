@@ -23,12 +23,15 @@ async function start(): Promise<boolean> {
 
 /**
  * Resolves once commands can be read, a moment after this package loads, or with false when they never can. Until then
- * the gate asks about every command. Nothing waits for it while loading: `require()` and CommonJS bundles could not.
+ * the gate asks about every command, and with Full access about those that delete. Nothing waits for it while loading: `require()` and CommonJS bundles could not.
  */
 export const gateReady: Promise<boolean> = start().catch((err: unknown) => {
   console.warn("The gate cannot read commands, so it will ask about every one.", err);
   return false;
 });
+
+/** @internal */
+export const canReadCommands = (): boolean => parser !== undefined;
 
 /**
  * Gives the syntax tree of a shell command to `read`. Throws when there is none, and then the gate asks.

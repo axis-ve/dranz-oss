@@ -1,10 +1,13 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { createModelPin } from "@dranz-oss/protocol";
-import { OllamaAdapter, VeniceAdapter } from "../src/index.js";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createModelPin, type McpServerSpec } from "@dranz-oss/protocol";
+import { McpToolBridge, OllamaAdapter, VeniceAdapter } from "../src/index.js";
 
 const servers: http.Server[] = [];
 const tmpDirs: string[] = [];
@@ -269,5 +272,44 @@ rl.on("line", (line) => {
     expect(sawTool).toBe(true);
     expect(toolOutput).toBe("ECHO:local-ok");
     expect(out.text).toBe("Ollama MCP OK");
+  });
+});
+
+describe("a server made with the first MCP SDK", () => {
+  it.each(["stdio", "http"])("works over %s: answers, pictures, errors, a long answer, a stop, and its end in the middle of a call", async (kind) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dranz-mcp-old-"));
+    tmpDirs.push(dir);
+    const log = path.join(dir, "log");
+    fs.writeFileSync(log, "");
+    const seen = () => fs.readFileSync(log, "utf8").split("\n").filter(Boolean);
+    const args = [fileURLToPath(new URL("./fixtures/old-mcp-server.mjs", import.meta.url)), kind, log];
+    let spec: McpServerSpec = { name: "old", command: process.execPath, args };
+    const child = kind === "http" ? spawn(process.execPath, args) : undefined;
+    if (child) spec = { name: "old", url: String((await once(child.stdout, "data"))[0]).trim() };
+
+    const bridge = await McpToolBridge.connect([spec]);
+    try {
+      expect(bridge.failed).toEqual([]);
+      const use = (tool: string, input = {}, signal?: AbortSignal) => bridge.callTool(`mcp__old__${tool}`, input, signal);
+      expect(await use("echo", { text: "hello" })).toEqual({ ok: true, isError: false, output: "hello" });
+      expect((await use("picture")).output).toBe('{"type":"image","data":"aGk=","mimeType":"image/png"}\nA picture.');
+      expect(await use("fails")).toEqual({ ok: false, isError: true, output: "It broke." });
+      expect((await use("echo", { text: 1 })).isError).toBe(true);
+      expect(await use("count")).toMatchObject({ ok: true, output: "3" });
+      expect((await use("long", { length: 3_000_000 })).output).toHaveLength(3_000_000);
+
+      const stop = new AbortController();
+      const waiting = use("waits", {}, stop.signal);
+      await vi.waitFor(() => expect(seen()).toContain("waiting"), { timeout: 5_000 });
+      stop.abort("The person stopped it.");
+      expect(await waiting).toMatchObject({ ok: false, output: expect.stringContaining("The person stopped it.") });
+      await vi.waitFor(() => expect(seen()).toContain("stopped"), { timeout: 5_000 });
+      if (kind === "http") expect(seen().filter((line) => line === "session")).toHaveLength(1);
+
+      expect((await use("dies")).isError).toBe(true);
+    } finally {
+      await bridge.close();
+      child?.kill();
+    }
   });
 });

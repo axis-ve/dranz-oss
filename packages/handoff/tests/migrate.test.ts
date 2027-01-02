@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -30,7 +31,38 @@ function setUp(sql: string): void {
   db.close();
 }
 
+describe("opening a new database", () => {
+  it("works for several programs at the same moment", async () => {
+    const open = `
+      const { DranzStore } = await import(${JSON.stringify(import.meta.resolve("@dranz-oss/handoff"))});
+      const [file, at] = process.argv.slice(1);
+      while (Date.now() < Number(at));
+      new DranzStore(file).close();`;
+    for (let round = 0; round < 6; round++) {
+      const at = String(Date.now() + 500);
+      const problems = await Promise.all([1, 2, 3].map(() => new Promise<string>((done) => {
+        const child = spawn(process.execPath, ["--no-warnings", "--input-type=module", "-e", open, path.join(dir, `new-${round}.db`), at]);
+        let said = "";
+        child.stderr.on("data", (text) => (said += text));
+        child.on("close", () => done(said));
+      })));
+      expect(problems).toEqual(["", "", ""]);
+    }
+  });
+});
+
 describe("opening an older database", () => {
+  it("finds a thread that an earlier version renamed by its new title", () => {
+    const old = new DranzStore(file);
+    const { id } = old.createThread({ projectId: old.createProject({ name: "P", path: dir }).id, title: "Untitled draft", activeProvider: "venice", activeModel: "m" });
+    old.db.prepare("UPDATE threads SET title = 'Invoice export' WHERE id = ?").run(id);
+    old.close();
+    const store = new DranzStore(file);
+    expect(store.search("invoice").map((hit) => hit.entityId)).toEqual([id]);
+    expect(store.search("untitled")).toEqual([]);
+    store.close();
+  });
+
   it("moves saved memories over once, and again if an older version writes more", () => {
     setUp(PROJECT + OLD_MEMORIES);
     let store = new DranzStore(file);

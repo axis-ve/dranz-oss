@@ -4,7 +4,7 @@ import { USUAL_REASONS, type RiskLevel, type ToolKind } from "@dranz-oss/protoco
 import { brief } from "./brief.js";
 import { checkCommand, type CommandCheck } from "./command-check.js";
 import { defaultShell, type CommandShell } from "./command-shell.js";
-import { findSensitive, findSensitivePath, isInside, physicalPath, relativePath } from "./path-scope.js";
+import { findSensitive, findSensitivePath, isInside, onOtherComputer, physicalPath, projectFolder, relativePath } from "./path-scope.js";
 import { REPO_POLICY_FILENAME } from "./policy-file.js";
 import { readRegularFileInside } from "./safe-fs.js";
 
@@ -119,7 +119,7 @@ export function inspectAction(input: ClassifyActionInput): Classified {
   const namedKind: ToolKind | undefined = mcp ? "network" : kindOf(name);
   const text = cmd || trimBlanks(input.command);
   const extraRoots = input.allowedAgentDirs ?? [];
-  const root = physicalPath(input.projectPath);
+  const root = projectFolder(input.projectPath);
   const allowedRoots = [root, ...extraRoots.map((d) => physicalPath(d))];
   const found = text ? checkCommand(text, input.projectPath, input.cwd, input.shell ?? defaultShell(), extraRoots) : undefined;
   const shell = cmd ? found : undefined;
@@ -133,7 +133,7 @@ export function inspectAction(input: ClassifyActionInput): Classified {
     found?.outside ??
     targets
       .map((target, idx) =>
-        /^\\\\|^\/\//.test(target) || !allowedRoots.some((r) => isInside(targetResolved[idx]!, r))
+        (/^\\\\|^\/\//.test(target) && (path.sep === "/" || onOtherComputer(target))) || !allowedRoots.some((r) => isInside(targetResolved[idx]!, r))
           ? `Reaches outside this folder: ${brief(target)}.`
           : undefined,
       )

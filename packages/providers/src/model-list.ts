@@ -153,7 +153,7 @@ export function askCli<T>(binPath: string, args: string[], opts: AskCliOptions<T
     });
     const finish = (settle: () => void) => {
       clearTimeout(timer);
-      terminateProcessGroup(child, 2_000);
+      void terminateProcessGroup(child, 2_000);
       settle();
     };
     const fail = (message: string) => finish(() => reject(new Error(message)));

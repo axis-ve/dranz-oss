@@ -6,6 +6,7 @@ import {
   type PermissionMode, type ProviderAdapter, type ProviderTurnCallbacks, type ProviderTurnResult,
 } from "@dranz-oss/protocol";
 import { mergeLocation, scrubTurnRequestForCloud } from "./prompt.js";
+import { runSpokenTurn } from "./run-outcome.js";
 
 /** One completed stage inside a Local ↔ Venice paired run. */
 export interface HybridPairStageResult {
@@ -114,7 +115,7 @@ export async function runHybridPair(opts: HybridPairOptions): Promise<HybridPair
       { ...baseReq, pin, privacyTier: isLocal ? "strict_local" : "venice_plus_local", ...turn },
       !isLocal,
     );
-    const result = await adapter.runTurn(stageReq, opts.callbacks);
+    const result = await runSpokenTurn(adapter, stageReq, opts.callbacks ?? {});
     const completed: HybridPairStageResult = { stage, role, location: mergeLocation(result, loc[role]), result };
     stages.push(completed);
     opts.onStageComplete?.(completed);

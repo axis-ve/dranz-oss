@@ -17,7 +17,8 @@ export const SwarmTaskSchema = z.object({
   title: z.string().min(1),
   brief: z.string().optional(),
   provider: ProviderIdSchema,
-  model: z.string().min(1),
+  /** Empty for an agent of a council that could not start, because it has no model to offer. */
+  model: z.string(),
   state: SwarmTaskStateSchema,
   /** The tool it used last, or the one it asks about, with the file, command or address it was for. */
   step: z.object({ tool: z.string().min(1), target: z.string().optional(), finished: z.boolean().optional() }).optional(),
@@ -36,7 +37,11 @@ export const SwarmTaskSchema = z.object({
   conflictFiles: z.array(z.string()).optional(),
   /** What it said at the end. */
   summary: z.string().optional(),
+  /** In a council, what it said after reading the others' answers. */
+  reply: z.string().optional(),
   error: z.string().optional(),
+  /** The file its changes are kept in while they are not in the project. */
+  keptIn: z.string().optional(),
 });
 /** One task of a swarm and the agent that does it. */
 export type SwarmTask = z.infer<typeof SwarmTaskSchema>;
@@ -45,6 +50,8 @@ export type SwarmTask = z.infer<typeof SwarmTaskSchema>;
 export const SwarmSnapshotSchema = z.object({
   swarmId: z.string().min(1),
   threadId: z.string().min(1),
+  /** `council` when every agent answers the same question. Without it, each does its own part of a job. */
+  kind: z.literal("council").optional(),
   goal: z.string().min(1),
   phase: SwarmPhaseSchema,
   /** How many work at once. */
@@ -55,6 +62,10 @@ export const SwarmSnapshotSchema = z.object({
   tokens: z.number().int().nonnegative(),
   /** Of the tasks that have ended. Null when one of them has no known price. */
   costUsd: z.number().nonnegative().nullable(),
+  /** One sentence about the whole of it, such as why it ended early. */
+  note: z.string().optional(),
+  /** It was stopped before all of the job was split into tasks. Going on plans what is missing. */
+  unplanned: z.literal(true).optional(),
   startedAt: z.string().min(1),
   updatedAt: z.string().min(1),
 });

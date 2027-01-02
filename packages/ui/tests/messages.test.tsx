@@ -157,6 +157,17 @@ describe("AgentStep", () => {
 });
 
 describe("MessageList", () => {
+  it("keeps room for the scrollbar on the left only when the list is wide", () => {
+    const { container } = render(<MessageList items={[{ id: "a", role: "user", text: "Hello" }]} />);
+    const list = container.querySelector<HTMLElement>("[data-slot=message-list]")!;
+    expect(list.className.split(" ")).toContain("@container");
+    const scroller = list.querySelector<HTMLElement>("[class*=scrollbar-gutter]")!.className.split(" ");
+    expect(scroller.filter((name) => name.includes("both-edges"))).toEqual(["@min-[50rem]:[scrollbar-gutter:stable_both-edges]"]);
+    // The column gives the room of the scrollbar from its own margin.
+    expect(scroller).toContain("[--scrollbar:calc(100cqi-100%)]");
+    expect(list.querySelector("[class*=max-w-3xl]")!.className).toContain("@max-[50rem]:pr-[calc(1rem-var(--scrollbar,0px))]");
+  });
+
   const sized = (items: MessageData[]) => (
     <VirtuosoMockContext value={{ viewportHeight: 900, itemHeight: 100 }}>
       <MessageList items={items} />

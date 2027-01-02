@@ -35,18 +35,18 @@ export interface SettingsShellProps extends Omit<ComponentProps<"div">, "default
 const TAB =
   "inline-flex h-(--control-compact) max-w-full shrink-0 cursor-pointer items-center gap-2 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:-outline-offset-2 data-[state=active]:text-foreground";
 const LAYOUT = {
-  tabs: "relative px-2 after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 data-[state=active]:after:bg-foreground",
-  rail: "rounded-md justify-between px-3 text-left hover:bg-muted/60 data-[state=active]:bg-muted md:w-full",
+  tabs: "relative px-2 after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 data-[state=active]:after:bg-foreground forced-colors:data-[state=active]:after:bg-[CanvasText]",
+  rail: "rounded-md justify-between px-3 text-left hover:bg-muted/60 data-[state=active]:bg-muted @2xl/settings:w-full",
 };
 
-/** Settings in categories, with an optional search. You draw the open category as its children. */
+/** Settings in categories, with an optional search. You draw the open category as its children. It follows the width of its own place, not of the window. */
 export function SettingsShell({
   items, value, onValueChange, layout = "tabs", query = "", onQueryChange,
   searchPlaceholder = "Search settings", "aria-label": label = "Settings", header, footer, children, className, dir: _dir, ...rest
 }: SettingsShellProps) {
   const rail = layout === "rail";
   const tabs = useRef<HTMLDivElement>(null);
-  // On a phone the row scrolls sideways, so the open tab may start outside it.
+  // In a narrow pane the row scrolls sideways, so the open tab may start outside it.
   useEffect(() => {
     const row = tabs.current;
     const open = row?.querySelector<HTMLElement>("[data-state=active]");
@@ -56,7 +56,7 @@ export function SettingsShell({
   const search = onQueryChange ? (
     <Input
       type="search" value={query} onChange={(event) => onQueryChange(event.target.value)}
-      placeholder={searchPlaceholder} aria-label={searchPlaceholder} className={cn("h-(--control-compact) px-2", !rail && "sm:w-60")}
+      placeholder={searchPlaceholder} aria-label={searchPlaceholder} className={cn("h-(--control-compact) px-2", !rail && "@xl/settings:w-60")}
     />
   ) : null;
 
@@ -65,7 +65,7 @@ export function SettingsShell({
       ref={tabs}
       aria-label={label}
       // Each tab carries its own side padding, so the focus line clears the words and the rule keeps the page edge.
-      className={cn("flex min-w-0 flex-wrap", rail ? "gap-1 md:flex-col md:flex-nowrap" : "relative -mx-2 -mb-px gap-x-2 gap-y-1 max-md:flex-nowrap max-md:overflow-x-auto max-md:[scrollbar-width:none]")}
+      className={cn("flex min-w-0 flex-wrap", rail ? "gap-1 @2xl/settings:flex-col @2xl/settings:flex-nowrap" : "relative -mx-2 -mb-px gap-x-2 gap-y-1 @max-2xl/settings:flex-nowrap @max-2xl/settings:overflow-x-auto @max-2xl/settings:[scrollbar-width:none]")}
     >
       {items.map((item) => (
         <Tabs.Trigger key={item.id} value={item.id} className={cn(TAB, LAYOUT[layout])}>
@@ -85,21 +85,21 @@ export function SettingsShell({
   return (
     <Tabs.Root
       data-slot="settings-shell" value={value} onValueChange={onValueChange} orientation={rail ? "vertical" : "horizontal"}
-      className={cn(rail ? "grid w-full min-w-0 grid-cols-1 items-start gap-6 md:grid-cols-[192px_minmax(0,1fr)]" : "flex w-full min-w-0 flex-col gap-6", className)}
+      className={cn("@container/settings w-full min-w-0", !rail && "flex flex-col gap-6", className)}
       {...rest}
     >
       {rail ? (
-        <>
-          <div className="flex min-w-0 flex-col gap-3 md:sticky md:top-4">
+        <div className="grid grid-cols-1 items-start gap-6 @2xl/settings:grid-cols-[192px_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col gap-3 @2xl/settings:sticky @2xl/settings:top-4">
             {search}{list}
-            {footer ? <div className="hidden pt-2 text-xs text-muted-foreground md:block">{footer}</div> : null}
+            {footer ? <div className="hidden pt-2 text-xs text-muted-foreground @2xl/settings:block">{footer}</div> : null}
           </div>
           <div className="flex min-w-0 flex-col gap-8">{header}{body}</div>
-        </>
+        </div>
       ) : (
         <>
           {header || search ? (
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex flex-col gap-3 @xl/settings:flex-row @xl/settings:items-start @xl/settings:justify-between">
               <div className="min-w-0 flex-1">{header}</div>{search}
             </div>
           ) : null}
@@ -143,7 +143,7 @@ export interface SettingsRowProps extends Omit<ComponentProps<"div">, "title"> {
   htmlFor?: string;
   /** The control, or the buttons for this row. */
   control?: ReactNode;
-  /** Buttons for the whole row. They stand beside the status, and on a phone under everything else, where they share the width. */
+  /** Buttons for the whole row. They stand beside the status, and in a narrow pane under everything else, where they share the width. */
   actions?: ReactNode;
   /** How it is doing: a `Lamp` or a `Badge`. */
   status?: ReactNode;
@@ -163,7 +163,7 @@ export function SettingsRow({ title, description, icon, htmlFor, control, action
   const name = wrap ? <span className="font-normal wrap-anywhere">{title}</span> : <Truncate>{title}</Truncate>;
   return (
     <Collapsible.Root asChild open={open} onOpenChange={onOpenChange}>
-      <div data-slot="settings-row" className={cn("flex min-h-12 flex-col justify-center gap-3 px-3 py-2", details && "relative transition-colors hover:bg-foreground/3", className)} {...rest}>
+      <div data-slot="settings-row" className={cn("@container/row flex min-h-12 w-full min-w-0 flex-col justify-center gap-3 px-3 py-2", details && "relative transition-colors hover:bg-foreground/3", className)} {...rest}>
         {/* A switch stays beside its name at any width. Only a control too wide for that drops below. */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <div className="flex min-w-0 flex-[1_1_9rem] items-start gap-2">
@@ -175,11 +175,11 @@ export function SettingsRow({ title, description, icon, htmlFor, control, action
             </div>
           </div>
           {control || actions || status || details ? (
-            // On a phone the status stays beside the name, in one column with the rows around it, and a wide control goes below.
-            <div className="contents sm:ml-auto sm:flex sm:max-w-full sm:shrink-0 sm:items-center sm:gap-2">
+            // In a narrow pane the status stays beside the name, in one column with the rows around it, and a wide control goes below.
+            <div className="contents @md/row:ml-auto @md/row:flex @md/row:max-w-full @md/row:shrink-0 @md/row:items-center @md/row:gap-2">
               {/* The whole row opens the details, so what has a job of its own stands above that. */}
-              {control ? <div className={cn("ml-auto flex max-w-full flex-wrap items-center justify-end gap-2 max-sm:order-1", details && "relative z-1")}>{control}</div> : null}
-              {actions ? <div className={cn("flex items-center gap-2 max-sm:hidden", details && "relative z-1")}>{actions}</div> : null}
+              {control ? <div className={cn("ml-auto flex max-w-full flex-wrap items-center justify-end gap-2 @max-md/row:order-1", details && "relative z-1")}>{control}</div> : null}
+              {actions ? <div className={cn("flex items-center gap-2 @max-md/row:hidden", details && "relative z-1")}>{actions}</div> : null}
               {status || details ? <div className="flex shrink-0 items-center gap-2">
               {status}
               {details ? (
@@ -191,9 +191,9 @@ export function SettingsRow({ title, description, icon, htmlFor, control, action
             </div>
           ) : null}
         </div>
-        {details ? <Collapsible.Content className={cn("relative z-1 min-w-0 text-xs text-muted-foreground", icon && "sm:pl-6")}>{details}</Collapsible.Content> : null}
+        {details ? <Collapsible.Content className={cn("relative z-1 min-w-0 text-xs text-muted-foreground", icon && "@md/row:pl-6")}>{details}</Collapsible.Content> : null}
         {children}
-        {actions ? <div className="mb-1 grid auto-cols-fr grid-flow-col gap-2 sm:hidden">{actions}</div> : null}
+        {actions ? <div className="mb-1 grid auto-cols-fr grid-flow-col gap-2 @md/row:hidden">{actions}</div> : null}
       </div>
     </Collapsible.Root>
   );

@@ -7,18 +7,17 @@ import type {
   CanUseTool, EffortLevel, HookCallback, McpServerConfig, Options, PreToolUseHookInput, Query, SDKAssistantMessageError,
   SDKMessage, SDKStartupFailureReason, SDKUserMessage, SpawnOptions, SpawnedProcess,
 } from "@anthropic-ai/claude-agent-sdk";
-import { effectiveMode, loadRepoPolicy, sensitiveFilesIn } from "@dranz-oss/handoff/permissions";
+import { effectiveMode, loadRepoPolicy, onOtherComputer, sensitiveFilesIn } from "@dranz-oss/handoff/permissions";
 import { safeGitSync } from "@dranz-oss/handoff/git";
 import {
   assertProviderAllowed, ProviderError, type ArtifactRef, type DranzPolicyFile, type PlanUsageWindow, type ProviderAdapter, type ProviderCapabilities, type ProviderErrorCode,
   type ProviderModelInfo, type ProviderStatus, type ProviderTurnCallbacks, type ProviderTurnRequest,
-  type ProviderTurnResult,
+  type ProviderTurnResult, type TurnUsage,
 } from "@dranz-oss/protocol";
 import { CLAUDE_NO_TELEMETRY_ENV, claudeCliEnv } from "../claude-telemetry.js";
 import { cliProbeStatus, createCliTurnHarness } from "../cli-turn.js";
 import { allowedImageRoots, pathInProject, readableImages, readImageFileSafe } from "../copy-paths.js";
 import { findClaude } from "../discovery.js";
-import { filterMcpServersForPrivacy } from "../mcp-privacy.js";
 import { LiveModelList, namedEfforts } from "../model-list.js";
 import { clipToolOutput, type GatedAction, runTitle } from "../permission-gate.js";
 import { runProgram, startProgram, terminateProcessGroup } from "../process.js";
@@ -28,9 +27,9 @@ import { watchSettings } from "../sandbox-tools.js";
 import { expandNestedBraces, onlyNamesText } from "../search-pattern.js";
 import { claudeCloudSignIn, claudeCommandsWithout } from "../sign-in-env.js";
 import { TtlCache } from "../ttl-cache.js";
-import { buildClaudeSandboxSettings, checkWallAvailability, wallRulesFromPolicy, wrapMcpSpecsWithWall } from "../wall.js";
+import { buildClaudeSandboxSettings, checkWallAvailability } from "../wall.js";
 import { startWallProxy, type WallProxy } from "../wall-proxy.js";
-import { DEFAULT_CLI_IDLE_TIMEOUT_MS, DEFAULT_TOOL_HEARTBEAT_MS } from "../watchdog.js";
+import { DEFAULT_CLI_IDLE_TIMEOUT_MS, DEFAULT_TOOL_HEARTBEAT_MS, orStopped } from "../watchdog.js";
 import { claudeRepositoryRules } from "./claude-repository.js";
 
 type ClaudeSdk = typeof import("@anthropic-ai/claude-agent-sdk");
@@ -160,9 +159,11 @@ const SAFE_SEARCH_TYPES = /^(?:ts|tsx|js|jsx|py|rs|go|java|kt|swift|rb|php|c|cpp
 
 /** The first file with keys that Claude's own Grep would read here. It looks in hidden files, and leaves out what `.gitignore` names. */
 function keysInSearch(root: string): string | undefined {
+  if (onOtherComputer(root)) return root;
   const found = sensitiveFilesIn(root, { hidden: true });
   if (found.length === 0) return undefined;
-  const ignored = new Set(safeGitSync(root, ["check-ignore", "--", ...found]).stdout.split("\n"));
+  // With `-z` Git writes the names as they are. Otherwise it puts those with a backslash or an accent in quotes.
+  const ignored = new Set(safeGitSync(root, ["check-ignore", "-z", "--stdin"], { input: found.join("\0") }).stdout.split("\0"));
   return found.find((file) => !ignored.has(file));
 }
 
@@ -232,6 +233,7 @@ function toGatedAction(projectPath: string, toolName: string, input: Record<stri
     title: command ? runTitle(command) : `${toolName} ${shownTarget ?? text("url") ?? text("query") ?? ""}`.trim(),
     detail: command ?? JSON.stringify(input, null, 2),
     ...(unsandboxed ? { unsandboxed: true } : {}),
+    ...(ask.repoPolicy?.denyPaths?.length && externalSearchReason ? { projectRule: true } : {}),
     ...(personOnly
       ? {
           mustAsk: unsandboxed
@@ -258,6 +260,7 @@ function parseClaudeUsage(usage: Record<string, unknown>) {
 
 const ASSISTANT_ERROR_MAP: Partial<Record<SDKAssistantMessageError, { code: ProviderErrorCode; retryable: boolean }>> = {
   model_not_found: { code: "model_unavailable", retryable: false },
+  billing_error: { code: "rate_limited", retryable: false },
   max_output_tokens: { code: "provider_error", retryable: false },
   server_error: { code: "provider_error", retryable: true },
 };
@@ -278,6 +281,7 @@ export function classifyClaudeError(info: {
     return ASSISTANT_ERROR_MAP[info.assistantError as SDKAssistantMessageError] ?? { code: "provider_error", retryable: false };
   }
   if (info.apiErrorStatus === 401 || info.apiErrorStatus === 403) return { code: "auth_failed", retryable: false };
+  if (info.apiErrorStatus === 402) return { code: "rate_limited", retryable: false };
   if (info.apiErrorStatus === 429) return { code: "rate_limited", retryable: true };
   if (typeof info.apiErrorStatus === "number" && info.apiErrorStatus >= 500) return { code: "provider_error", retryable: true };
   if (info.hadSessionId && (info.errors ?? []).some((e) => /no conversation found with session id/i.test(e))) return { code: "session_missing", retryable: false };
@@ -297,11 +301,11 @@ function buildSdkPrompt(prompt: string, artifacts?: ArtifactRef[], sessionId?: s
   return single();
 }
 
-function spawnSdkChild(spawnOpts: SpawnOptions, onSpawn?: (child: ChildProcessWithoutNullStreams) => void): SpawnedProcess {
+function spawnSdkChild(spawnOpts: SpawnOptions, onSpawn?: (child: ChildProcessWithoutNullStreams) => void, stop?: () => void): SpawnedProcess {
   const child = startProgram(spawnOpts.command, spawnOpts.args, { cwd: spawnOpts.cwd, env: spawnOpts.env, stdio: ["pipe", "pipe", "pipe"] });
   onSpawn?.(child);
   child.stdin.on("error", () => {});
-  const onAbort = () => terminateProcessGroup(child);
+  const onAbort = stop ?? (() => void terminateProcessGroup(child));
   if (spawnOpts.signal.aborted) onAbort();
   else spawnOpts.signal.addEventListener("abort", onAbort, { once: true });
   child.once("exit", () => spawnOpts.signal.removeEventListener("abort", onAbort));
@@ -311,7 +315,7 @@ function spawnSdkChild(spawnOpts: SpawnOptions, onSpawn?: (child: ChildProcessWi
     get killed() { return child.killed; },
     get exitCode() { return child.exitCode; },
     get signalCode() { return child.signalCode; },
-    kill() { terminateProcessGroup(child); return true; },
+    kill() { onAbort(); return true; },
     on: child.on.bind(child) as SpawnedProcess["on"],
     once: child.once.bind(child) as SpawnedProcess["once"],
     off: child.off.bind(child) as SpawnedProcess["off"],
@@ -399,7 +403,7 @@ export class ClaudeCodeAdapter implements ProviderAdapter {
     } finally {
       clearTimeout(timer);
       q.close();
-      if (child && child.exitCode === null) terminateProcessGroup(child);
+      if (child && child.exitCode === null) void terminateProcessGroup(child);
     }
   }
 
@@ -482,34 +486,11 @@ export class ClaudeCodeAdapter implements ProviderAdapter {
     const effMode = effectiveMode(req.permissionMode, repoPolicy);
     const outbound = scrubTurnRequestForCloud(req, true);
     const withTools = req.enableTools !== false;
-    const allowedMcp = filterMcpServersForPrivacy(req.mcpServers, req.privacyTier);
-    const mcpNetwork: "none" | "ask" | "full" =
-      req.privacyTier === "strict_local" ? "none" : effMode === "full_auto" ? "full" : "ask";
-    const wrappedMcp = withTools && allowedMcp.length > 0
-      ? await wrapMcpSpecsWithWall(allowedMcp, {
-          projectPath: req.projectPath,
-          policy: {
-            ...wallRulesFromPolicy(repoPolicy),
-            network: mcpNetwork,
-            allowedHosts: gate.approvedHosts,
-            onNetworkRequest: (r) => gate.authorizeNetworkHostDecision(r),
-          },
-          onUnsandboxedFallback: async ({ name, command, reason }) => {
-            const auth = await gate.authorize({
-              toolName: "mcp_server",
-              title: `Start tool server ${name ?? command} without OS sandbox`,
-              detail: `${command}\n\n${reason}`,
-              unsandboxed: true,
-              mustAsk: `No OS sandbox is available to isolate tool server ${name ?? command}. ${reason}`,
-            });
-            return auth.allowed;
-          },
-        })
-      : { specs: [], cleanup: async () => {} };
+    const toolServers = await harness.toolServers(repoPolicy);
     const mcpServers: Record<string, McpServerConfig> | undefined =
-      wrappedMcp.specs.length > 0
+      toolServers.length > 0
         ? Object.fromEntries(
-            wrappedMcp.specs.flatMap((s): Array<[string, McpServerConfig]> =>
+            toolServers.flatMap((s): Array<[string, McpServerConfig]> =>
               s.command ? [[s.name, { command: s.command, args: s.args ?? [], env: s.env ?? {} }]]
                 : s.url ? [[s.name, { type: "http", url: s.url, headers: s.headers ?? {} }]] : [],
             ),
@@ -594,7 +575,7 @@ export class ClaudeCodeAdapter implements ProviderAdapter {
       settingsDelivery: "argv",
       abortController: sdkAbort, hooks: { PreToolUse: [{ hooks: [preToolUseHook] }] }, canUseTool,
       spawnClaudeCodeProcess: (spawnOpts: SpawnOptions) =>
-        spawnSdkChild(spawnOpts, (child) => harness.attachChild(child, { command: spawnOpts.command, args: spawnOpts.args, cwd: spawnOpts.cwd }, { captureStderr: true })),
+        spawnSdkChild(spawnOpts, (child) => harness.attachChild(child, { command: spawnOpts.command, args: spawnOpts.args, cwd: spawnOpts.cwd }, { captureStderr: true }), harness.killChild),
     };
 
     let streamedDelta = false, sessionId: string | undefined = req.sessionId;
@@ -604,6 +585,19 @@ export class ClaudeCodeAdapter implements ProviderAdapter {
     let resultErrors: string[] = [];
     const toolNames = new Map<string, string>();
 
+    // Until the result tells the total, each request to the model is counted by itself. It says its numbers more than once.
+    const requests = new Map<string, TurnUsage>(), requestOf = new Map<unknown, string>();
+    const countRequest = (usage: Record<string, unknown> | undefined, id: string | undefined) => {
+      if (!usage || !id) return;
+      const now = parseClaudeUsage(usage), before = requests.get(id) ?? now;
+      requests.set(id, {
+        inputTokens: Math.max(before.inputTokens, now.inputTokens), outputTokens: Math.max(before.outputTokens, now.outputTokens), cachedInputTokens: Math.max(before.cachedInputTokens, now.cachedInputTokens),
+      });
+      const all = [...requests.values()];
+      const sum = (key: keyof TurnUsage) => all.reduce((total, one) => total + one[key], 0);
+      callbacks.onUsage?.({ inputTokens: sum("inputTokens"), outputTokens: sum("outputTokens"), cachedInputTokens: sum("cachedInputTokens") });
+    };
+
     const applyUsage = (usage: Record<string, unknown> | undefined) => {
       if (!usage) return;
       const parsed = parseClaudeUsage(usage);
@@ -612,7 +606,11 @@ export class ClaudeCodeAdapter implements ProviderAdapter {
       cachedInputTokens = Math.max(cachedInputTokens, parsed.cachedInputTokens);
     };
 
+    /** The model that took over after the chosen one declined. Nobody picked it, so the reply says so. */
+    let insteadOf: string | undefined;
+
     const handleMessage = (msg: SDKMessage) => {
+      if (sdkAbort.signal.aborted) return;
       watchdog.touch();
       if ("session_id" in msg && typeof msg.session_id === "string" && msg.session_id && msg.session_id !== sessionId) {
         sessionId = msg.session_id;
@@ -620,6 +618,16 @@ export class ClaudeCodeAdapter implements ProviderAdapter {
       }
 
       switch (msg.type) {
+        case "system": {
+          for (const { name, status } of msg.subtype === "init" ? (msg.mcp_servers ?? []) : []) {
+            if (!mcpServers?.[name]) continue;
+            if (status === "failed") harness.serverFailed(name, "Claude Code could not start it.");
+            if (status === "needs-auth") harness.serverFailed(name, "It wants you to sign in.");
+          }
+          // One that only a helper fell back to doesn't answer the person.
+          if (msg.subtype === "model_refusal_fallback" && msg.scope !== "local") insteadOf = msg.direction === "revert" ? undefined : msg.fallback_model;
+          break;
+        }
         case "stream_event": {
           const event = msg.event as unknown as Record<string, unknown> | undefined;
           const delta = event?.delta as Record<string, unknown> | undefined;
@@ -629,16 +637,21 @@ export class ClaudeCodeAdapter implements ProviderAdapter {
           } else if (event?.type === "content_block_delta" && delta?.type === "thinking_delta" && typeof delta.thinking === "string") {
             callbacks.onThinking?.(delta.thinking);
           } else if (event?.type === "message_start") {
-            applyUsage((event.message as Record<string, unknown> | undefined)?.usage as Record<string, unknown> | undefined);
+            const message = event.message as { id?: string; usage?: Record<string, unknown> } | undefined;
+            if (message?.id) requestOf.set(msg.parent_tool_use_id, message.id);
+            applyUsage(message?.usage);
+            countRequest(message?.usage, message?.id);
           } else if (event?.type === "message_delta") {
             applyUsage(event.usage as Record<string, unknown> | undefined);
+            countRequest(event.usage as Record<string, unknown> | undefined, requestOf.get(msg.parent_tool_use_id));
           }
           break;
         }
         case "assistant": {
           if (msg.error) lastAssistantError = msg.error;
-          const assistantMsg = msg.message as unknown as { content?: Array<Record<string, unknown>>; usage?: Record<string, unknown> } | undefined;
+          const assistantMsg = msg.message as unknown as { id?: string; content?: Array<Record<string, unknown>>; usage?: Record<string, unknown> } | undefined;
           applyUsage(assistantMsg?.usage);
+          countRequest(assistantMsg?.usage, assistantMsg?.id);
           // An API error also arrives as an assistant message; never emit it as Claude's reply.
           for (const block of msg.error ? [] : (assistantMsg?.content ?? [])) {
             if (block.type === "text" && typeof block.text === "string" && !streamedDelta) {
@@ -693,7 +706,10 @@ export class ClaudeCodeAdapter implements ProviderAdapter {
     const settingsSince = watchSettings(req.projectPath);
     try {
       activeQuery = query({ prompt: buildSdkPrompt(composePrompt(outbound), outbound.artifacts, req.sessionId, allowedImageRoots(req.projectPath, req.copyOf ? [req.copyOf] : [])), options });
-      for await (const msg of activeQuery) handleMessage(msg);
+      const messages = activeQuery;
+      // The SDK waits until the program is gone, and one that is busy can take two seconds over that.
+      await orStopped((async () => { for await (const msg of messages) handleMessage(msg); })(), sdkAbort.signal, () => new Error("The turn was ended."));
+      if (failure === undefined) harness.endReply(stopReason);
     } catch (err) {
       if (watchdog.didTimeout) throw harness.timeoutError();
       if (req.signal?.aborted || (err instanceof Error && err.name === "AbortError")) throw harness.abortedError();
@@ -705,20 +721,20 @@ export class ClaudeCodeAdapter implements ProviderAdapter {
     } finally {
       activeQuery?.close();
       await claudeProxy?.close().catch(() => {});
-      await wrappedMcp.cleanup().catch(() => {});
       try {
         const notice = settingsSince(gate.approvedControlPaths);
         if (notice) reply.add(`\n\n${notice}`);
       } catch { /* The turn has ended either way. */ }
-      harness.dispose();
+      await harness.dispose();
     }
 
     if (watchdog.didTimeout) throw harness.timeoutError();
     if (req.signal?.aborted) throw harness.abortedError();
     if (failure !== undefined) throw classifiedError(`Claude Code: ${failure}`);
 
+    if (insteadOf) reply.add(`\n\n[${req.pin.model} declined this, so Claude Code let ${insteadOf} answer.]`);
     return {
-      provider: this.id, model: req.pin.model, text: reply.text,
+      provider: this.id, model: insteadOf ?? req.pin.model, text: reply.text,
       ...(sessionId ? { sessionId } : {}),
       inputTokens, outputTokens, cachedInputTokens,
       ...(stopReason ? { stopReason } : {}),

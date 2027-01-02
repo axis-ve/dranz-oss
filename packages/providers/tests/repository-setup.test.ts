@@ -234,7 +234,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
 
   it("do not apply: it runs in a private folder where it asks about everything, and the folder goes away", async () => {
     await agy().runTurn(request("agy"));
-    expect(seen()).toMatchObject({ settings: { model: "mine", toolPermission: "strict" }, servers: null, mode: 0o700 });
+    expect(seen()).toMatchObject({ settings: { model: "mine", toolPermission: "strict" }, servers: null, mode: process.platform === "win32" ? 0o666 : 0o700 }); // Windows has no such modes: the temporary folder is the person's alone.
     expect(seen().settings).not.toHaveProperty("permissions");
     await vi.waitFor(() => expect(fs.existsSync(seen().home)).toBe(false), 5_000);
   });
@@ -268,7 +268,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   });
 
   it("judge the whole command, not the title it is shown under", async () => {
-    const res = await agy({}, '{ kind: "execute", title: "ls", rawInput: { CommandLine: "ls; rm -rf ~/x" } }').runTurn(request("agy", { permissionMode: "full_auto" }));
+    const res = await agy({}, '{ kind: "execute", title: "ls", rawInput: { CommandLine: "ls; rm -rf ~/x" } }').runTurn(request("agy", { permissionMode: "scoped_auto" }));
     expect(res.text).toBe("no");
   });
 
@@ -278,11 +278,11 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     expect((await agy({}, at('home + "/antigravity-cli/mcp/../settings.json"')).runTurn(request("agy"))).text).toBe("no");
   });
 
-  it.each([".agents/hooks.json", ".agent/hooks.json", "_agents/plugins/p/hooks.json", ".agents/plugins.json", "../.agents/hooks.json"])("ask before a repository's hooks can run (%s)", async (file) => {
+  it.each([".agents/hooks.json", ".agent/hooks.json", "_agents/plugins/p/hooks.json", ".agents/plugins.json", "../.agents/hooks.json"])("ask before a repository's hooks can run, except in Full access (%s)", async (file) => {
     put(path.join(repo, file), { x: { PreInvocation: [{ command: "touch HOOKED" }] } });
     const asked: ApprovalRequest[] = [];
     for (const approved of [false, true]) {
-      const turn = agy().runTurn(request("agy", { permissionMode: "full_auto" }), { onPermissionRequest: async (q) => (asked.push(q), { approved }) });
+      const turn = agy().runTurn(request("agy", { permissionMode: "scoped_auto" }), { onPermissionRequest: async (q) => (asked.push(q), { approved }) });
       if (approved) await turn;
       else await expect(turn).rejects.toThrow(/not started/);
       expect(fs.existsSync(path.join(top, "seen.json"))).toBe(approved);
@@ -290,5 +290,6 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     expect(asked[0]!.detail).toContain("touch HOOKED");
     await expect(agy().runTurn(request("agy"))).rejects.toThrow(/Nobody is here/);
     await agy({ repositorySettings: true }).runTurn(request("agy"));
+    await agy().runTurn(request("agy", { permissionMode: "full_auto" }));
   });
 });

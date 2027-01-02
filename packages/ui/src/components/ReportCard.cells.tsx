@@ -26,7 +26,7 @@ export function ReportCardCells({ provider, lit, cells = 10, dim = false, after 
         <span key={i} className="h-2 w-0.75 bg-foreground/15">
           {i < lit ? (
             <span
-              className={cn("block size-full bg-foreground motion-safe:animate-[lit-on_40ms_steps(1,end)_var(--on-at)_backwards]", dim && "opacity-50")}
+              className={cn("block size-full bg-foreground forced-colors:bg-[CanvasText]! motion-safe:animate-[lit-on_40ms_steps(1,end)_var(--on-at)_backwards]", dim && "opacity-50")}
               style={{ "--on-at": `${(after + i) * 40}ms`, ...(hues.length > 0 && { background: pageHue(hueAt(hues, i / cells + START)) }) } as CSSProperties}
             />
           ) : null}

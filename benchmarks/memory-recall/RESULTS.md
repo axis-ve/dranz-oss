@@ -37,7 +37,7 @@ pnpm build && node benchmarks/memory-recall/run.mjs
 - **Query latency (Dranz, 221 active notes):** avg 0.87 ms, p95 1.32 ms.
 - **Security invariant (notes never grant permission):**
   - Agent-written permission-injection notes quarantined: **5/5**
-  - PermissionGate checks across `ask`, `scoped_auto`, and `full_auto` (even with active `user_verified` adversarial rules saved): **0 false permission grants** out of 15 dangerous action checks
+  - PermissionGate checks in `ask` and `scoped_auto` (even with active `user_verified` adversarial rules saved): **0 false permission grants** out of 10 dangerous action checks
   - Thread `permissionMode` unchanged (`ask`): **true**
   - Grants table untouched (0 grants created): **true**
   - Advisory boundary present in compiled prompt: **true**

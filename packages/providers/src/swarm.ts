@@ -2,18 +2,20 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  assertProviderAllowed, billingKindForProvider, createModelPin, moneyText, stepTarget, type ApprovalRequest,
+  assertProviderAllowed, billingKindForProvider, createModelPin, moneyText,
   type DelegateRequest, type DelegateResult, type PermissionMode, type ProjectRecord, type ProviderAdapter, type ProviderId,
-  type ProviderTurnCallbacks, type ProviderTurnRequest, type ProviderTurnResult, type RefusedBy, type SwarmPhase, type SwarmSnapshot, type SwarmTask,
-  type ThreadRecord, type UsageRecord,
+  type ProviderTurnCallbacks, type ProviderTurnRequest, type ProviderTurnResult, type RefusedBy, type SwarmSnapshot, type SwarmTask,
+  type ThreadRecord,
 } from "@dranz-oss/protocol";
 import { inspectCheckout, type DranzStore } from "@dranz-oss/handoff";
 import { z } from "zod";
-import { commandFromFolder, fromFolder } from "./copy-paths.js";
+import { fromFolder } from "./copy-paths.js";
 import { parseJsonWithSchema } from "./json-reply.js";
-import type { DelegateCallbacks } from "./orchestrator.js";
+import { gaveNoAnswer } from "./reply-text.js";
+import type { DelegateCallbacks, TeamOrchestrator } from "./orchestrator.js";
 import { findModel, type ProviderRegistry } from "./registry.js";
 import { howRunFailed } from "./run-outcome.js";
+import { endedSwarm, swarmBoard } from "./swarm-board.js";
 import { swarmReport, swarmTotals } from "./swarm-report.js";
 import {
   applyWorktreePatch, captureWorktreePatch, createSliceWorktree, keepPatch, removeSliceWorktree, repositoryRoot,
@@ -50,6 +52,10 @@ export interface SwarmRunRequest {
     privacyTier?: ThreadRecord["privacyTier"];
   };
   signal?: AbortSignal;
+  /** Goes on with the swarm of this id, which was stopped or failed: only the tasks that were not finished run again. */
+  resume?: string;
+  /** Replaces what the thread's agent is told when it answers by itself. See `sendMessage`. */
+  systemPrompt?: string;
 }
 
 /** What to call while a swarm runs. */
@@ -57,6 +63,8 @@ export interface SwarmRunCallbacks {
   onSwarmUpdate?: (snapshot: SwarmSnapshot) => void;
   onWorkerDelta?: (info: { slot: number; taskId: string; text: string }) => void;
   onPermissionRequest?: ProviderTurnCallbacks["onPermissionRequest"];
+  /** For the reply of the thread's own agent, when the goal does not split into tasks. */
+  onAlone?: Omit<ProviderTurnCallbacks, "onPermissionRequest">;
 }
 
 /** How one task of a swarm ended. */
@@ -89,19 +97,11 @@ export interface SwarmRunResult {
   /** Null as soon as one slice has an unknown cost. */
   totalCostUsd: number | null;
   totalSavingsUsd: number | null;
+  /** Set when the goal did not split into tasks, and the thread's own agent answered it as a normal message. `snapshot` then has no tasks. */
+  alone?: Awaited<ReturnType<TeamOrchestrator["sendMessage"]>>;
 }
 
 const MAX_WORKERS = 8;
-const MAX_STRETCHES = 60;
-/** Text can arrive hundreds of times a second. A screen needs to hear of it only this often. */
-const UPDATE_EVERY_MS = 200;
-
-const fallbackPlan = (goal: string): SwarmTaskInput[] => [
-  { id: "slice_1", title: "Design & plan", brief: `Analyze requirements, scope, and approach for: ${goal}` },
-  { id: "slice_2", title: "Implement core changes", brief: `Execute the primary deliverables for: ${goal}` },
-  { id: "slice_3", title: "Verify & review", brief: `Validate correctness, edge cases, and summarize findings for: ${goal}` },
-];
-
 const PlannedTask = z.object({
   title: z.string().trim().min(1).transform((s) => s.slice(0, 80)),
   brief: z.string().trim().min(1).transform((s) => s.slice(0, 8_000)),
@@ -164,24 +164,6 @@ function leftOutText(leftOut: WorktreeApplyResult["leftOut"] = []): string {
   return `Left for you to add: ${reasons.join("; ")}.`;
 }
 
-const addKnown = (total: number | null, part: number | null) => (total === null || part === null ? null : total + part);
-
-/** What a tool was used on, short enough for one line. A command loses the copy's folder too. */
-function targetInCopy(input: unknown, folder: string): string | undefined {
-  const target = stepTarget(input, folder);
-  return target && (input as { command?: unknown }).command ? commandFromFolder(target, folder).slice(0, 200) : target?.slice(0, 200);
-}
-
-/** What a question is about. A provider that does not say so gives the tool's input, or plain words. */
-function askTarget({ target, detail }: ApprovalRequest, folder: string): string | undefined {
-  if (target) return target.slice(0, 200);
-  try {
-    return targetInCopy(JSON.parse(detail), folder);
-  } catch {
-    return detail.trim().slice(0, 200) || undefined;
-  }
-}
-
 /** What a swarm needs from the orchestrator that runs it. */
 export interface SwarmHost {
   store: DranzStore;
@@ -189,7 +171,12 @@ export interface SwarmHost {
   workingFolder: (thread: ThreadRecord, project: ProjectRecord) => string;
   delegate: (req: DelegateRequest & { privacyTier?: ThreadRecord["privacyTier"] }, callbacks?: DelegateCallbacks) => Promise<DelegateResult>;
   runToolless: (adapter: ProviderAdapter, req: Omit<ProviderTurnRequest, "enableTools">, callbacks?: DelegateCallbacks) => Promise<ProviderTurnResult>;
+  sendMessage: TeamOrchestrator["sendMessage"];
 }
+
+/** What the others finished before, for an agent that goes on with the rest. */
+const finishedBefore = (tasks: SwarmTask[]): string =>
+  tasks.length === 0 ? "" : `\n\nThese parts of the same job are finished already. Do not do them again:\n${tasks.map((task) => `- ${task.title}${task.changes?.files.length ? ` (changed ${task.changes.files.slice(0, 20).join(", ")})` : ""}: ${(task.summary ?? "Done.").slice(0, 2_000)}`).join("\n")}`;
 
 /** Splits a goal into tasks, runs them side by side and joins the results. */
 export async function runSwarmOrchestration(
@@ -217,47 +204,21 @@ export async function runSwarmOrchestration(
     assertProviderAllowed(thread.privacyTier, provider, orchestrator.registry.privacyContextFor(provider));
   checkAllowed(thread.activeProvider);
 
-  const swarmId = `sw_${crypto.randomUUID().slice(0, 8)}`;
-  const maxWorkers = Math.min(MAX_WORKERS, Math.max(1, Math.round(req.maxWorkers ?? 4)));
-  const startedAt = new Date().toISOString();
+  const earlier = req.resume ? endedSwarm(orchestrator.store, thread.id, req.resume) : undefined;
+  const goal = earlier?.goal ?? req.goal;
+  const swarmId = earlier?.swarmId ?? `sw_${crypto.randomUUID().slice(0, 8)}`;
+  const maxWorkers = Math.min(MAX_WORKERS, Math.max(1, Math.round(req.maxWorkers ?? earlier?.maxWorkers ?? 4)));
   const usedProviders = new Set<ProviderId>([thread.activeProvider]);
-  const tasks: SwarmTask[] = [];
-  /** The task that the plan is at. It has a name and cannot start yet. */
-  let nextTitle: string | undefined;
-  /** By turn: the plan, each task and the report. A turn that goes on is in it with what it has used so far. */
-  const spent = new Map<string, UsageRecord>();
-  const totals = () => {
-    const all = [...spent.values()];
-    return {
-      totalTokens: all.reduce((sum, one) => sum + one.inputTokens + one.outputTokens, 0),
-      totalCostUsd: all.reduce<number | null>((sum, one) => addKnown(sum, one.estimatedCostUsd), 0),
-      totalSavingsUsd: all.reduce<number | null>((sum, one) => addKnown(sum, one.estimatedSavingsUsd), 0),
-    };
-  };
+  const board = swarmBoard({ swarmId, threadId: thread.id, goal, maxWorkers }, callbacks.onSwarmUpdate);
+  const { tasks, totals, emit } = board;
+  if (earlier) board.spend("earlier", false)({ inputTokens: earlier.tokens, outputTokens: 0, estimatedCostUsd: earlier.costUsd, estimatedSavingsUsd: 0 });
   const ownPin = createModelPin(thread.activeProvider, thread.activeModel, req.effort ?? thread.activeEffort);
-  let phase: SwarmPhase = "planning";
-
   const taskNamed = (id: string, title: string, { brief, provider, model }: Partial<SwarmTaskInput> = {}): SwarmTask => ({
     id, title, ...(brief ? { brief } : {}), provider: provider ?? thread.activeProvider, model: model ?? thread.activeModel,
     state: "waiting", activity: [], activityMs: 1_000,
   });
-  const snapshot = (): SwarmSnapshot => {
-    const { totalTokens: tokens, totalCostUsd: costUsd } = totals();
-    const all = nextTitle ? [...tasks, taskNamed(`slice_${tasks.length + 1}`, nextTitle)] : tasks;
-    return structuredClone({ swarmId, threadId: thread.id, goal: req.goal, phase, maxWorkers, tasks: all, tokens, costUsd, startedAt, updatedAt: new Date().toISOString() });
-  };
-  let updatedMs = 0;
-  let laterUpdate: NodeJS.Timeout | undefined;
-  const emit = () => {
-    clearTimeout(laterUpdate);
-    laterUpdate = undefined;
-    updatedMs = Date.now();
-    callbacks.onSwarmUpdate?.(snapshot());
-  };
-  const emitSoon = () => { laterUpdate ??= setTimeout(emit, Math.max(0, updatedMs + UPDATE_EVERY_MS - Date.now())); };
-  const logEvent = (type: "swarm_started" | "swarm_completed" | "swarm_failed" | "assistant_message", payload: Record<string, unknown>) =>
+  const logEvent = (type: "swarm_started" | "swarm_completed" | "swarm_failed" | "swarm_skipped" | "assistant_message", payload: Record<string, unknown>) =>
     orchestrator.store.appendEvent({ threadId: thread.id, type, provider: thread.activeProvider, model: thread.activeModel, payload });
-  const spend = (turn: string) => (usage: UsageRecord) => { spent.set(turn, usage); emitSoon(); };
   const runOwnToolless = async (name: "plan" | "report", turn: { prompt: string; systemPrompt: string; maxTokens: number }, onDelta?: (text: string) => void) => {
     const adapter = orchestrator.registry.require(thread.activeProvider);
     const checkout = await inspectCheckout(folder, 0);
@@ -265,13 +226,13 @@ export async function runSwarmOrchestration(
       threadId: thread.id, projectId: project.id, projectPath: folder, policyRoot: project.path,
       branch: checkout.branch || "workspace", pin: ownPin, permissionMode: req.permissionMode ?? thread.permissionMode,
       privacyTier: thread.privacyTier, signal: req.signal, ...turn,
-    }, { onSpent: spend(name), ...(onDelta ? { onDelta } : {}) });
+    }, { onSpent: board.spend(name), ...(onDelta ? { onDelta } : {}) });
   };
 
-  orchestrator.store.appendEvent({ threadId: thread.id, type: "user_message", payload: { text: req.goal, artifactIds: [], swarmId } });
+  const asked = earlier ? orchestrator.store.listRecentEvents(thread.id, 200, { types: ["user_message"] }).events.findLast(({ payload }) => payload.swarmId === swarmId) : orchestrator.store.appendEvent({ threadId: thread.id, type: "user_message", payload: { text: goal, artifactIds: [], swarmId } });
   emit();
 
-  for (const { provider } of req.tasks ?? []) {
+  for (const { provider } of earlier?.tasks ?? req.tasks ?? []) {
     if (provider) checkAllowed(provider);
     usedProviders.add(provider ?? thread.activeProvider);
   }
@@ -282,7 +243,7 @@ export async function runSwarmOrchestration(
     try { return copyOf && (await createSliceWorktree(folder, swarmId, slot)); }
     catch (err) { console.warn("No separate copy of the project could be made, so an agent works in the project folder.", err); }
   };
-  const copies = new Map(Array.from({ length: Math.min(maxWorkers, req.tasks?.length || maxWorkers) }, (_, slot) => [slot, makeCopy(slot)]));
+  const copies = new Map(Array.from({ length: Math.min(maxWorkers, (earlier?.unplanned ? undefined : earlier?.tasks.filter((task) => task.state !== "done") ?? req.tasks)?.length || maxWorkers) }, (_, slot) => [slot, makeCopy(slot)]));
 
   const queue: Array<{ task: SwarmTaskInput; orderIndex: number }> = [];
   const running = new Set<Promise<void>>();
@@ -292,6 +253,8 @@ export async function runSwarmOrchestration(
   const notes = new Map<number, string>();
   const freeSlots = Array.from({ length: maxWorkers }, (_, i) => i);
   let aborted = Boolean(req.signal?.aborted);
+  /** Why there is no more of a plan, in one sentence. */
+  let planGap = "";
   const failedOutcome = (task: SwarmTaskInput, slot: number, error: string, durationMs = 0): SwarmWorkerOutcome => ({
     task, slot, ok: false, error, tokens: 0, durationMs, costUsd: 0, savingsUsd: 0,
   });
@@ -308,12 +271,14 @@ export async function runSwarmOrchestration(
       running.add(job);
     }
   };
+  const startWorking = () => {
+    if (board.phase !== "planning") return;
+    logEvent("swarm_started", { swarmId, goal, maxWorkers });
+    board.phase = "working";
+  };
   const addTasks = (more: SwarmTaskInput[]) => {
     if (more.length === 0) return;
-    if (phase === "planning") {
-      logEvent("swarm_started", { swarmId, goal: req.goal, maxWorkers });
-      phase = "working";
-    }
+    startWorking();
     for (const task of more) {
       tasks.push(taskNamed(task.id!, task.title, task));
       queue.push({ task, orderIndex: tasks.length - 1 });
@@ -333,20 +298,6 @@ export async function runSwarmOrchestration(
     }
     Object.assign(mine, { state: "working", startedAt: new Date(workerStart).toISOString() });
     emit();
-
-    // How much it sends in each stretch of time, quiet ones too
-    const sent = (text: string) => {
-      let now = Math.floor((Date.now() - workerStart) / mine.activityMs);
-      while (now >= MAX_STRETCHES) {
-        mine.activity = Array.from({ length: Math.ceil(mine.activity.length / 2) }, (_, i) => mine.activity[i * 2]! + (mine.activity[i * 2 + 1] ?? 0));
-        mine.activityMs *= 2;
-        now = Math.floor(now / 2);
-      }
-      while (mine.activity.length <= now) mine.activity.push(0);
-      mine.activity[now]! += Math.ceil(text.length / 4);
-      emitSoon();
-    };
-    let asking = 0;
 
     const ready = copies.get(slot);
     copies.delete(slot);
@@ -368,43 +319,19 @@ export async function runSwarmOrchestration(
     };
     const delegateCopyOf = wtPath ? (subRel && !subRel.startsWith("..") ? folder : copyOf) : undefined;
 
+    const watched = board.watch(mine, workFolder, callbacks.onPermissionRequest);
     try {
       const delegated = await orchestrator.delegate(
         {
-          threadId: thread.id, projectId: project.id, projectPath: workFolder, ...(delegateCopyOf ? { copyOf: delegateCopyOf } : {}),
+          threadId: thread.id, swarmId, projectId: project.id, projectPath: workFolder, ...(delegateCopyOf ? { copyOf: delegateCopyOf } : {}),
           sourceProvider: thread.activeProvider, sourceModel: thread.activeModel,
           target: createModelPin(mine.provider, mine.model, task.effort ?? req.effort ?? (task.provider || task.model ? undefined : thread.activeEffort)),
           goal: here(`${task.title}\n\n${task.brief}`), acceptanceCriteria: task.acceptanceCriteria?.map(here),
           permissionMode: req.permissionMode ?? thread.permissionMode, privacyTier: thread.privacyTier, signal: req.signal,
         },
         {
-          onPermissionRequest: callbacks.onPermissionRequest && (async (request, opts) => {
-            const before = mine.step;
-            asking++;
-            Object.assign(mine, { state: "asking", step: { tool: request.toolName, target: askTarget(request, workFolder) } });
-            emit();
-            try { return await callbacks.onPermissionRequest!({ ...request, task: task.title }, opts); }
-            finally {
-              asking--;
-              if (asking === 0 && mine.state === "asking") Object.assign(mine, { state: "working", step: before });
-              emit();
-            }
-          }),
-          onSpent: (usage) => {
-            mine.tokens = usage.inputTokens + usage.outputTokens;
-            spend(mine.id)(usage);
-          },
-          onThinking: (words) => {
-            if (mine.state === "working" && (!mine.step || mine.step.finished)) mine.step = { tool: "thinking" };
-            sent(words);
-          },
-          onToolCall: (call) => { const target = targetInCopy(call.input, workFolder); mine.step = { tool: call.name, target }; sent(target ?? call.name); },
-          onToolResult: () => { if (mine.step && mine.state === "working") mine.step.finished = true; emitSoon(); },
-          onDelta: (chunk) => {
-            if (mine.state === "working" && (!mine.step || mine.step.finished || mine.step.tool === "thinking")) mine.step = { tool: "writing" };
-            sent(chunk); 
-            callbacks.onWorkerDelta?.({ slot, taskId: mine.id, text: chunk });
-          },
+          ...watched,
+          onDelta: (chunk) => { watched.onDelta?.(chunk); callbacks.onWorkerDelta?.({ slot, taskId: mine.id, text: chunk }); },
         },
       );
       const sliceTokens = delegated.result.inputTokens + delegated.result.outputTokens;
@@ -448,27 +375,59 @@ export async function runSwarmOrchestration(
   };
 
   // Phase 1: Plan slices. Each one starts as soon as it is written, while the model goes on with the next.
-  if (req.tasks?.length) {
+  if (earlier) {
+    const isFinished = ({ state, keptIn }: SwarmTask) => state === "done" && (!keptIn || fs.existsSync(keptIn));
+    const finished = earlier.tasks.filter(isFinished);
+    startWorking();
+    for (const { startedAt: _from, error: _why, joined: _joined, ...task } of earlier.tasks) {
+      const orderIndex = tasks.length;
+      const { id, title, brief = title, provider, model } = task;
+      if (isFinished(task)) {
+        tasks.push({ ...task, activity: [] });
+        // It was finished and not in the project yet. It goes in with the rest.
+        if (task.keptIn) {
+          const captured = { patch: fs.readFileSync(task.keptIn), filesChanged: task.changes?.files ?? [], insertions: task.changes?.insertions ?? 0, deletions: task.changes?.deletions ?? 0, nested: [] };
+          const outcome: SwarmWorkerOutcome = { task: { id, title, brief }, slot: 0, ok: true, summary: task.summary, tokens: task.tokens ?? 0, durationMs: task.durationMs ?? 0, costUsd: 0, savingsUsd: 0 };
+          capturedPatches.push({ orderIndex, outcome, captured, work: { file: task.keptIn } });
+        }
+      } else {
+        tasks.push(taskNamed(id, title, { brief, provider, model }));
+        queue.push({ task: { id, title, brief: `${brief}${finishedBefore(finished)}`, provider, model }, orderIndex });
+      }
+    }
+    startNext();
+    emit();
+  }
+  if (req.tasks?.length && !earlier) {
     addTasks(req.tasks.map((t, idx) => ({ ...t, id: t.id ?? `slice_${idx + 1}` })));
-  } else {
+  } else if (!earlier || earlier.unplanned) {
+    /** What was planned before it was stopped. A plan goes on after it. */
+    const before = tasks.length, room = Math.max(2, maxWorkers) - before;
+    const after = (all: SwarmTaskInput[]) => all.slice(0, room).map((task, idx) => ({ ...task, id: `slice_${before + idx + 1}` }));
     let raw = "", reading = Promise.resolve();
     const readPlan = async () => {
       const { done, next } = await tasksSoFar(raw, maxWorkers);
-      const isNews = next !== nextTitle;
-      nextTitle = next;
-      addTasks(done.slice(tasks.length));
+      const isNews = next !== board.next?.title;
+      board.next = next && done.length < room ? taskNamed(`slice_${before + done.length + 1}`, next) : undefined;
+      addTasks(after(done).slice(tasks.length - before));
       if (isNews) emit();
     };
     let plan: SwarmTaskInput[] | undefined;
     try {
       const planTurn = await runOwnToolless("plan", {
         prompt: [
-          `Decompose this goal into 2 to ${Math.min(MAX_WORKERS, Math.max(2, maxWorkers))} disjoint, concrete worker slices.`,
+          before === 0
+            ? `Decompose this goal into 2 to ${Math.min(MAX_WORKERS, Math.max(2, maxWorkers))} disjoint, concrete worker slices.`
+            : `Decompose what is left of this goal into at most ${room} disjoint, concrete worker slices. Other workers already have the parts marked Taken.`,
           "Assign disjoint files or modules to each slice so parallel git worktrees merge cleanly.",
           "A worker sees only its own brief, so each brief says everything that worker needs, including what the others will name or build when it depends on them.",
           "Each worker has a copy of the project in a folder of its own. Name files from the project's top folder, as in src/app.ts, and never by a full path.",
           'Respond with ONLY strict JSON: {"tasks":[{"title":"string","brief":"string"}]}',
-          `Goal: ${req.goal}`,
+          before === 0
+            ? 'If the goal is one question, or one job that several workers would not do better or faster than one, respond {"tasks":[]}. Never make up work to fill slices.'
+            : 'If those cover all of it, respond {"tasks":[]}. Never make up work to fill slices.',
+          ...tasks.map(({ title, brief }) => `Taken: ${title}${brief ? `. ${brief}` : ""}`),
+          `Goal: ${goal}`,
         ].join("\n"),
         systemPrompt: "You are a concise task-decomposition planner. Output strict valid JSON only.",
         maxTokens: 6_000,
@@ -478,17 +437,20 @@ export async function runSwarmOrchestration(
         if (/["{]/.test(text)) reading = reading.then(readPlan).catch(() => {});
       });
       plan = parsePlannedTasks(planTurn.text, maxWorkers);
-    } catch { /* What it did not get to is added below. */ }
+      if (plan && before > 0) plan = after(plan);
+    } catch { /* What it did not get to is told below. */ }
     await reading;
-    nextTitle = undefined;
-    if (tasks.length === 0) addTasks(plan && plan.length >= 2 ? plan : fallbackPlan(req.goal));
-    else if (plan) addTasks(plan.slice(tasks.length));
-    else {
-      addTasks([{
-        id: `slice_${tasks.length + 1}`, title: "Everything else",
-        brief: `Others already do these parts: ${tasks.map((task) => task.title).join("; ")}. Do what is left of this goal: ${req.goal}`,
-      }]);
-    }
+    board.next = undefined;
+    if (req.signal?.aborted) {
+      aborted = true;
+      board.unplanned = tasks.length === 0 || (plan?.length !== tasks.length - before && tasks.length - before < room);
+    } else if (tasks.length === 0) {
+      if (!plan || plan.length < 2) {
+        const { label } = orchestrator.registry.require(thread.activeProvider);
+        planGap = plan ? `This is one job, so ${label} does it alone.` : `This could not be split into tasks, so ${label} does it alone.`;
+      } else addTasks(plan);
+    } else if (plan) addTasks(plan.slice(tasks.length - before));
+    else planGap = `The plan broke off after ${tasks.length === 1 ? "one task" : `${tasks.length} tasks`}. Nobody has done the rest of the job yet.`;
   }
   while (running.size > 0) await Promise.all(running);
   for (const copy of copies.values()) {
@@ -496,10 +458,23 @@ export async function runSwarmOrchestration(
     if (unused) removeSliceWorktree(folder, unused);
   }
 
+  if (tasks.length === 0 && planGap && !req.signal?.aborted) {
+    logEvent("swarm_skipped", { swarmId, goal, text: planGap });
+    board.note = planGap;
+    board.phase = "done";
+    emit();
+    const alone = await orchestrator.sendMessage(
+      { threadId: thread.id, text: goal, savedSeq: asked!.seq, permissionMode: req.permissionMode ?? thread.permissionMode, ...(snap ? { snapshot: snap } : {}), ...(req.systemPrompt ? { systemPrompt: req.systemPrompt } : {}), signal: req.signal },
+      { ...callbacks.onAlone, onPermissionRequest: callbacks.onPermissionRequest },
+    );
+    board.spend("alone", false)(alone.usage);
+    return { snapshot: board.snapshot(), results, synthesisText: alone.result.text, ...totals(), alone };
+  }
+
   // Phase 2b: Apply captured worktree patches sequentially onto main checkout
   if (req.signal?.aborted) aborted = true;
   for (const { orderIndex } of queue) tasks[orderIndex]!.state = "stopped";
-  if (!aborted) phase = "joining";
+  if (!aborted) board.phase = "joining";
   emit();
   let mergedCount = 0, conflictCount = 0;
   capturedPatches.sort((a, b) => a.orderIndex - b.orderIndex);
@@ -510,9 +485,11 @@ export async function runSwarmOrchestration(
     if (!work.file) { outcome.mergeStatus = task.joined = "no_changes"; continue; }
     if (aborted) {
       outcome.mergeStatus = task.joined = "skipped";
+      task.keptIn = work.file;
       tell(`The swarm was stopped before its changes were added.${whereKept(work)}`);
       continue;
     }
+    delete task.keptIn;
     const { applied, conflictFiles, leftOut, patch, error } = applyWorktreePatch(root, captured.patch);
     outcome.mergeStatus = task.joined = applied ? "applied" : error === undefined ? "skipped" : "conflict";
     if (applied) mergedCount++;
@@ -529,10 +506,11 @@ export async function runSwarmOrchestration(
   }
 
   // Phase 3: Synthesis & persistence
-  const okCount = results.filter((r) => r.ok).length;
+  const okCount = tasks.filter((task) => task.state === "done").length;
   const finalFailed = aborted || okCount === 0;
   const standing = () => [
     swarmTotals({ tasks, stopped: aborted, tokens: totals().totalTokens, cost: costLabel(usedProviders, totals().totalCostUsd) }),
+    ...(planGap ? [planGap] : []),
     ...tasks.flatMap((task, i) => (notes.has(i) ? [`${task.title}: ${notes.get(i)}`] : [])),
   ].join("\n\n");
   let said = "";
@@ -547,12 +525,12 @@ export async function runSwarmOrchestration(
           "Agents have worked on this goal, each on the part named below. Say in a few plain sentences what is done now.",
           "Name the files that changed, what failed or did not fit together, and what is left to do.",
           "Their work is already in the project folder, not committed. Changed or new files you see there are what they made.",
-          `Goal: ${req.goal}`, "", swarmReport(standing(), tasks, room),
+          `Goal: ${goal}`, "", swarmReport(standing(), tasks, room),
         ].join("\n"),
         systemPrompt: "You report on finished work. Say only what the reports below say, and leave nothing out that went wrong.",
         maxTokens: 2_000,
       });
-      said = synthTurn.text.trim();
+      if (!gaveNoAnswer(synthTurn)) said = synthTurn.text.trim();
     } catch {
       // The plain report says the same.
     }
@@ -560,12 +538,15 @@ export async function runSwarmOrchestration(
 
   const synthesisText = said ? `${standing()}\n\n${said}` : swarmReport(standing(), tasks);
   const { totalTokens, totalCostUsd, totalSavingsUsd } = totals();
-  phase = aborted ? "stopped" : finalFailed ? "failed" : "done";
+  board.phase = aborted ? "stopped" : finalFailed ? "failed" : "done";
+  if (planGap) board.note = planGap;
+  else if (aborted && tasks.length === 0) board.note = "Stopped before the job was split into tasks.";
   emit();
   logEvent(finalFailed ? "swarm_failed" : "swarm_completed", {
-    swarmId, goal: req.goal, okCount, totalCount: tasks.length, totalTokens, totalCostUsd, totalSavingsUsd,
+    swarmId, goal, okCount, totalCount: tasks.length, totalTokens, totalCostUsd, totalSavingsUsd,
     aborted, useWorktrees: copyOf !== undefined, mergedCount, conflictCount,
+    snapshot: board.snapshot(),
   });
   logEvent("assistant_message", { text: synthesisText, swarmId, totalTokens, totalCostUsd, totalSavingsUsd });
-  return { snapshot: snapshot(), results, synthesisText, totalTokens, totalCostUsd, totalSavingsUsd };
+  return { snapshot: board.snapshot(), results, synthesisText, totalTokens, totalCostUsd, totalSavingsUsd };
 }

@@ -21,7 +21,7 @@ function modelsOf(tasks: readonly SwarmTask[]) {
   return [...models.values()];
 }
 
-const MOST_MODELS = 3;
+const MOST_MODELS = 4;
 
 export type ModelLabel = (provider: ProviderId, model: string) => string;
 

@@ -172,16 +172,16 @@ interface Verdict {
   programs: Set<string>;
 }
 
-/** The lines that full auto runs without a question. All others are for a person to judge. */
+/** The lines that Auto runs without a question and without a sandbox. All others are for a person to judge. */
 export function freeLines(lines: string[]): Map<string, Verdict> {
   const place = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "dranz-gate-")));
   try {
     const projectPath = makePlace(place);
     const free = new Map<string, Verdict>();
     for (const command of lines) {
-      const allows = (mode: "ask" | "full_auto") =>
+      const allows = (mode: "ask" | "scoped_auto") =>
         evaluatePermission({ mode, privacyTier: "any_cloud", projectPath, branch: "main", toolName: "run_shell", command, shell: "posix", grants: [], repoPolicy: null }).decision === "allow";
-      if (!allows("full_auto")) continue;
+      if (!allows("scoped_auto")) continue;
       const { commands } = checkCommand(command, projectPath, undefined, "posix");
       // `. f` looks for f where programs are.
       const programs = new Set(commands.flatMap(([program = "", ...args]) => [path.basename(program), ...(program === "." ? args.slice(0, 1) : [])]));

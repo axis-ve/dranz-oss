@@ -1,0 +1,21 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "page",
+  "type": "registry:ui",
+  "title": "Page",
+  "description": "Scrolling page with one column, as wide as the messages in a message list, and its parts.",
+  "dependencies": [],
+  "registryDependencies": [
+    "@dranz/theme",
+    "@dranz/cn",
+    "@dranz/surfaces"
+  ],
+  "files": [
+    {
+      "path": "src/components/Page.tsx",
+      "type": "registry:ui",
+      "target": "@ui/dranz/page.tsx",
+      "content": "import type { ComponentProps, Ref } from \"react\";\nimport { cn } from \"@/lib/dranz/cn\";\nimport { PAGE_COLUMN } from \"@/lib/dranz/surfaces\";\n\n/** The one column of an app, as wide as the messages in a `MessageList`. Put a composer, a notice and a page in it, and their edges are one line. */\nexport function PageColumn({ className, ...rest }: ComponentProps<\"div\">) {\n  return <div data-slot=\"page-column\" className={cn(PAGE_COLUMN, className)} {...rest} />;\n}\n\nexport interface PageScrollProps extends ComponentProps<\"div\"> {\n  /** The box that scrolls, to send it back to the top. */\n  scrollRef?: Ref<HTMLDivElement>;\n}\n\n/** Scrolls what is in it, and fills its parent. The column stays in the middle where a scrollbar takes room. In a narrow pane the scrollbar stands in the margin on the right. */\nexport function PageScroll({ scrollRef, tabIndex, className, children, ...rest }: PageScrollProps) {\n  // A flush button reaches 8px into the margin, so a scrollbar never takes those.\n  return (\n    <div data-slot=\"page-scroll\" className={cn(\"@container h-full min-h-0 w-full\", className)} {...rest}>\n      <div ref={scrollRef} tabIndex={tabIndex} className=\"h-full overflow-y-auto outline-none [--scrollbar:min(0.5rem,calc(100cqi-100%))] md:[--scrollbar:calc(100cqi-100%)] [scrollbar-gutter:stable] @min-[50rem]:[scrollbar-gutter:stable_both-edges]\">\n        {children}\n      </div>\n    </div>\n  );\n}\n\n/** A page that scrolls: a `PageHeader` and what follows it, in the one column. Give `tabIndex={-1}` to move the focus there. */\nexport function Page({ children, ...rest }: PageScrollProps) {\n  return (\n    <PageScroll data-slot=\"page\" {...rest}>\n      <PageColumn className=\"flex flex-col gap-6 pt-6 pb-12\">{children}</PageColumn>\n    </PageScroll>\n  );\n}\n"
+    }
+  ]
+}

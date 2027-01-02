@@ -56,7 +56,8 @@ describe("Claude Code", () => {
     const mcpServers = [{ name: "notes", command: "notes-server" }];
     const run = async (more: Partial<ProviderTurnRequest>, personalMcpServers?: boolean) => {
       const cli = fakeClaude(DONE);
-      await new ClaudeCodeAdapter({ binaryPath: cli.path, personalMcpServers }).runTurn(request(more));
+      // Without a sandbox, as on Windows, the person is asked before a server starts.
+      await new ClaudeCodeAdapter({ binaryPath: cli.path, personalMcpServers }).runTurn(request(more), { onPermissionRequest: async (q) => ({ approved: q.toolName === "mcp_server" }) });
       const s = cli.seen();
       const hasMcp = Boolean(s.init && s.init.mcpServers && Object.keys(s.init.mcpServers as Record<string, unknown>).length > 0);
       return [s.args.includes("--strict-mcp-config"), hasMcp];
@@ -66,6 +67,14 @@ describe("Claude Code", () => {
     expect(await run({ mcpServers }, true)).toEqual([false, true]);
     // A chat without tools gets none of them, asked for or not.
     expect(await run({ mcpServers, enableTools: false }, true)).toEqual([true, false]);
+  });
+
+  it("says when another model answered than the one that was chosen", async () => {
+    const swap = (more: string) => `say({ type: "system", subtype: "model_refusal_fallback", trigger: "refusal", direction: "retry", original_model: "m", fallback_model: "other", session_id: "s1"${more} }); say({ type: "assistant", message: { content: [{ type: "text", text: "Here." }] }, session_id: "s1" }); `;
+    const answer = (lines: string) => new ClaudeCodeAdapter({ binaryPath: fakeClaude(lines + DONE).path }).runTurn(request());
+    expect(await answer(swap(""))).toMatchObject({ model: "other", text: "Here.\n\n[m declined this, so Claude Code let other answer.]" });
+    // Only a helper of it fell back.
+    expect(await answer(swap(', scope: "local"'))).toMatchObject({ model: "m", text: "Here." });
   });
 
   it("reports an error result with its structured SDK error code, not as the reply", async () => {

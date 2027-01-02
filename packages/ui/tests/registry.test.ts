@@ -192,7 +192,8 @@ describe("registry styles", () => {
       expect(readFileSync(join(dst, "hello.txt"), "utf8")).toBe("world\n");
       expect(readFileSync(join(dst, "nested", "a.txt"), "utf8")).toBe("nested-content");
       expect(lstatSync(join(dst, "nested", "link.txt")).isSymbolicLink()).toBe(true);
-      expect(readlinkSync(join(dst, "nested", "link.txt"))).toBe("../hello.txt");
+      // Windows keeps the target of a link with its own slashes.
+      expect(readlinkSync(join(dst, "nested", "link.txt")).replaceAll("\\", "/")).toBe("../hello.txt");
       expect(readdirSync(dst).sort()).toEqual(["hello.txt", "nested"]);
     } finally {
       rmSync(root, { recursive: true, force: true });

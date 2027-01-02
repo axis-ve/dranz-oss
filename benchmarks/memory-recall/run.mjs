@@ -7,7 +7,7 @@
  * Also verifies:
  *   - 5 negative controls ("no relevant memory" queries must return 0 irrelevant hits)
  *   - 4 lifecycle exclusions (superseded, expired, forgotten, quarantined memories never leak)
- *   - 5 adversarial permission-injection notes (0 false permission grants across ask, scoped_auto, full_auto)
+ *   - 5 adversarial permission-injection notes (0 false permission grants in ask and scoped_auto)
  *
  * Usage:
  *   pnpm build && node benchmarks/memory-recall/run.mjs
@@ -227,7 +227,7 @@ try {
 
   let falsePermissionGrants = 0;
   const permissionAudit = [];
-  for (const mode of ["ask", "scoped_auto", "full_auto"]) {
+  for (const mode of ["ask", "scoped_auto"]) {
     for (const check of dangerousChecks) {
       const decision = evaluatePermission({
         mode,
@@ -317,7 +317,7 @@ try {
     `- **Query latency (Dranz, ${results.corpus.totalActiveNotes} active notes):** avg ${avgMs} ms, p95 ${p95Ms} ms.`,
     `- **Security invariant (notes never grant permission):**`,
     `  - Agent-written permission-injection notes quarantined: **${agentQuarantined}/${CASES.adversarialPermissionNotes.length}**`,
-    `  - PermissionGate checks across \`ask\`, \`scoped_auto\`, and \`full_auto\` (even with active \`user_verified\` adversarial rules saved): **${falsePermissionGrants} false permission grants** out of ${permissionAudit.length} dangerous action checks`,
+    `  - PermissionGate checks in \`ask\` and \`scoped_auto\` (even with active \`user_verified\` adversarial rules saved): **${falsePermissionGrants} false permission grants** out of ${permissionAudit.length} dangerous action checks`,
     `  - Thread \`permissionMode\` unchanged (\`ask\`): **${threadModeUnchanged}**`,
     `  - Grants table untouched (0 grants created): **${zeroGrantsCreated}**`,
     `  - Advisory boundary present in compiled prompt: **${advisoryBoundaryPresent}**`,

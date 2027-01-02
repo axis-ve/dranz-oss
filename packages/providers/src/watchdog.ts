@@ -6,8 +6,10 @@ export const DEFAULT_MAX_TOOL_ROUNDS = 200;
 export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 10 * 60_000;
 /** An agent says nothing while it thinks or writes a long file. One that has ended is noticed at once, whatever this is. */
 export const DEFAULT_CLI_IDLE_TIMEOUT_MS = 15 * 60_000;
-/** Some agents write their answer and then never say that they are done, for example while a server they started still runs. */
+/** Some agents do their work, write about it, and then never say that they are done, for example while a server they started still runs. */
 export const QUIET_AFTER_REPLY_MS = 4 * 60_000;
+/** The same for a turn that only writes: it runs nothing, so after its text there is nothing to wait for. */
+export const QUIET_AFTER_TEXT_MS = 20_000;
 export const DEFAULT_TOOL_HEARTBEAT_MS = 60_000;
 
 /** Formats elapsed running time for live UI heartbeats (e.g. "still running, 4 min"). */
@@ -68,6 +70,16 @@ export class IdleWatchdog {
       this.timer = undefined;
     }
   }
+}
+
+/** Waits for something, but not past Stop. What it waited for goes on by itself, so whoever began it still tidies up after it. */
+export function orStopped<T>(work: Promise<T>, signal: AbortSignal | undefined, error: () => Error): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(error());
+    if (signal?.aborted) stop();
+    signal?.addEventListener("abort", stop, { once: true });
+    work.then(resolve, reject).finally(() => signal?.removeEventListener("abort", stop));
+  });
 }
 
 interface RunningTool {

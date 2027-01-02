@@ -44,11 +44,15 @@ const get = (
   );
 
 describe("npm run dev", () => {
-  // People name folders like this, and brackets mean something else in a pattern.
+  // People name folders like this, and brackets mean something else in a pattern. One folder can also have two names that are
+  // no links: `C:\Users\RUNNER~1` on Windows, where the temporary folder is called that, and two ways to write é on macOS.
+  const folders = [
+    "my-app",
+    "My app (new) [2]",
+    ...(process.platform === "darwin" ? ["Cafe\u0301"] : []),
+  ];
   it.each(
-    starters.flatMap((name) =>
-      ["my-app", "My app (new) [2]"].map((folder) => [name, folder]),
-    ),
+    starters.flatMap((name) => folders.map((folder) => [name, folder])),
   )(
     "%s keeps what it saved to itself, in a folder called %s",
     async (name, folder) => {
@@ -63,7 +67,7 @@ describe("npm run dev", () => {
         }),
       );
       const app = path.join(parent, folder);
-      fs.cpSync(path.join(EXAMPLES, name), app, {
+      fs.cpSync(path.join(EXAMPLES, name), app.normalize("NFC"), {
         recursive: true,
         filter: (from) => path.basename(from) !== "node_modules",
       });

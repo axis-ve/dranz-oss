@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { findSensitivePath, isInside, physicalPath, relativePath } from "./path-scope.js";
+import { findSensitivePath, isInside, knowShareOf, onOtherComputer, physicalPath, relativePath } from "./path-scope.js";
 
 /** Maps `filePath` into `rootReal` if it was given relative to `root` (handles macOS `/var` -> `/private/var` & `/tmp` -> `/private/tmp`). */
 function normalizeUnderRoot(root: string, rootReal: string, filePath: string): { abs: string; rel: string } {
@@ -49,8 +49,10 @@ export function openRegularFile(file: string, check: (real: string) => void): nu
 
 /** Opens a regular file inside `root`. A link may lead to it, unless it hides that the file may hold passwords or keys. */
 export function openRegularFileInside(root: string, filePath: string): number {
+  knowShareOf(root);
   const rootReal = fs.realpathSync.native(path.resolve(root));
   const { abs, rel } = normalizeUnderRoot(root, rootReal, filePath);
+  if (onOtherComputer(abs)) throw new Error(`Path escapes allowed directory: ${path.basename(filePath)}`);
   return openRegularFile(abs, (real) => {
     if (!isInside(real, rootReal)) throw new Error(`Path escapes allowed directory: ${path.basename(filePath)}`);
     if (findSensitivePath(`/${relativePath(rootReal, real)}`) && !findSensitivePath(`/${rel.split(path.sep).join("/")}`)) {

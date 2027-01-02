@@ -10,7 +10,7 @@ This project includes or depends on the following open-source software and asset
 | `@agentclientprotocol/sdk` | Apache-2.0 | Official ACP v1 client SDK |
 | `ai`, `@ai-sdk/openai-compatible` | Apache-2.0 | Vercel AI SDK — Streaming text & tool loop for Ollama, LM Studio, Venice, and OpenAI-compatible servers |
 | `@anthropic-ai/claude-agent-sdk` `0.3.358` | Commercial Terms (Anthropic PBC) | Official Claude Agent SDK (`SEE LICENSE IN README.md`) |
-| `@modelcontextprotocol/sdk` | MIT | Official Model Context Protocol SDK |
+| `@modelcontextprotocol/client`, `@modelcontextprotocol/server`, `@modelcontextprotocol/node` | Apache-2.0 / MIT | Official Model Context Protocol SDK |
 | `@secretlint/core` `15.5.0` | MIT | Copyright (c) 2020 azu — Secret detection engine and built-in rules for DLP |
 | `@radix-ui/react-*` | MIT | Accessible headless UI primitives |
 | `eventsource` | MIT | Event stream that can send a header |
@@ -48,7 +48,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## Apache-2.0 and BSD-3-Clause Dependencies
 
-Dependencies licensed under the Apache License, Version 2.0 (including `@agentclientprotocol/sdk`, `ai`, `@ai-sdk/openai-compatible`, and `class-variance-authority`) are provided under the terms of the Apache License 2.0 (<https://www.apache.org/licenses/LICENSE-2.0>). Dependencies licensed under the BSD 3-Clause License (including `highlight.js` and `diff`) retain their upstream copyright notices and disclaimers in their respective package distributions.
+Dependencies licensed under the Apache License, Version 2.0 (including `@agentclientprotocol/sdk`, `@modelcontextprotocol/client`, `@modelcontextprotocol/server`, `@modelcontextprotocol/node`, `ai`, `@ai-sdk/openai-compatible`, and `class-variance-authority`) are provided under the terms of the Apache License 2.0 (<https://www.apache.org/licenses/LICENSE-2.0>). Dependencies licensed under the BSD 3-Clause License (including `highlight.js` and `diff`) retain their upstream copyright notices and disclaimers in their respective package distributions.
 
 ## Third-Party Trademarks
 
@@ -57,3 +57,4 @@ Names, logos, and monochrome brand marks displayed by `@dranz-oss/ui` (`Provider
 ## Acknowledgments
 
 - **[T3 Code](https://github.com/pingdotgg/t3code)** (Ping Labs) — The inbox-first thread sidebar model (`ThreadInbox` and `useThreadInbox`, with active attention triage, settle/reopen actions, pinning, unread flags, and a collapsed Settled shelf) was inspired by T3 Code's Sidebar V2 inbox design. Dranz's implementation is written from scratch on Radix UI and Tailwind CSS v4.
+  The idea for the council review (`runCouncil`), where several agents answer the same question and their answers are compared, came from Theo and T3 Code too. The code is our own.

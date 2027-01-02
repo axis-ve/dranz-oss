@@ -1,10 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join } from "node:path/posix";
 import { DranzPolicyFileSchema } from "../../packages/protocol/src/index.js";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-const ROOT = join(import.meta.dirname, "../..");
+// With `/` on Windows too, because that is how the compiler names every file.
+const ROOT = join(import.meta.dirname.replaceAll("\\", "/"), "../..");
 
 /** Each document, and a folder whose dependencies its examples may use. */
 const DOCS = [

@@ -50,15 +50,15 @@ describe("`command` on a tool that runs none", () => {
       expect(ask({ toolName, command: "ls", targetPath: "a.ts" }).decision, toolName).toBe("ask");
       expect(runsCommand(toolName)).toBe(false);
     }
-    expect(ask({ toolName: "mystery", command: "ls", mode: "full_auto" }).decision).toBe("ask");
-    expect(ask({ toolName: "mcp__db__delete_row", command: "ls", mode: "full_auto" }).destructive).toBe(true);
-    expect(ask({ toolName: "write_file", command: "ls", targetPath: "../x", mode: "full_auto" }).decision).toBe("ask");
-    expect(ask({ toolName: "write_file", command: "ls", mode: "full_auto" }).reason).toBe("Does not say which file it touches.");
+    expect(ask({ toolName: "mystery", command: "ls", mode: "scoped_auto" }).decision).toBe("ask");
+    expect(ask({ toolName: "mcp__db__delete_row", command: "ls", mode: "scoped_auto" }).destructive).toBe(true);
+    expect(ask({ toolName: "write_file", command: "ls", targetPath: "../x", mode: "scoped_auto" }).decision).toBe("ask");
+    expect(ask({ toolName: "write_file", command: "ls", mode: "scoped_auto" }).reason).toBe("Does not say which file it touches.");
     const grants = [{ id: "g", projectId: "p", branch: "main", toolKind: "edit" as const, scopePattern: "npm test", duration: "for_project" as const, createdAt: "2026-01-01" }];
     expect(ask({ toolName: "write_file", command: "npm test", targetPath: "a.ts", grants }).decision).toBe("ask");
   });
   it("still counts when what it says is bad", () => {
-    for (const command of ["rm -rf src", "cat ../../x", "gh auth token"]) expect(ask({ toolName: "mcp__box__run", command, mode: "full_auto" }).decision, command).toBe("ask");
+    for (const command of ["rm -rf src", "cat ../../x", "gh auth token"]) expect(ask({ toolName: "mcp__box__run", command, mode: "scoped_auto" }).decision, command).toBe("ask");
     expect(ask({ toolName: "mcp__box__run", command: "npm test", mode: "full_auto" }).decision).toBe("allow");
   });
   it("is what shell tools run, under every name they have", () => {

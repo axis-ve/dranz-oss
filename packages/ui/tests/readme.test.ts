@@ -1,10 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join } from "node:path/posix";
 import ts from "typescript";
 import { expect, it } from "vitest";
 import * as kit from "../src/index.js";
 
-const ROOT = join(import.meta.dirname, "..");
+/** With `/` on Windows too, because that is how the compiler names every file. */
+const ROOT = join(import.meta.dirname.replaceAll("\\", "/"), "..");
 const README = readFileSync(join(ROOT, "README.md"), "utf8");
 
 /** What a strict compiler says about each piece of code, in a project that has the built kit. */
@@ -94,7 +95,9 @@ it("says which parts take no ref and no className", () => {
 
 it("has no comment that the compiler takes for a tag, which cuts off the rest of it in the table of props", () => {
   const cut: string[] = [];
-  for (const source of program.getSourceFiles().filter((file) => file.fileName.startsWith(join(ROOT, "src")))) {
+  const own = program.getSourceFiles().filter((file) => file.fileName.startsWith(join(ROOT, "src")));
+  expect(own.length).toBeGreaterThan(100);
+  for (const source of own) {
     const visit = (node: ts.Node) => {
       for (const tag of ts.getJSDocTags(node)) cut.push(`${source.fileName.split("/").pop()}: @${tag.tagName.text}`);
       ts.forEachChild(node, visit);

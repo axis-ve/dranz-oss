@@ -200,6 +200,8 @@ function verify({ expectedExports, expectedDeps, expectedPeers }) {
       if (/\.js$/.test(name) && /\bfrom\s+["']openai["']|import\(["']openai["']\)/.test(text)) {
         problems.push(`removed openai SDK import in ${path.relative(PKG_DIR, file)}`);
       }
+      // It brings Express, which nobody here uses. Only tests have it, to play the servers and clients people already run.
+      if (/["']@modelcontextprotocol\/sdk\b/.test(text)) problems.push(`first MCP SDK in ${path.relative(PKG_DIR, file)}`);
     });
   } else {
     problems.push("packages/dranz/dist does not exist");

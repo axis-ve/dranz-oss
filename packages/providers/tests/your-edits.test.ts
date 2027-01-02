@@ -20,7 +20,7 @@ afterEach(() => made.splice(0).forEach((dir) => fs.rmSync(dir, { recursive: true
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t.local", ...args], { cwd, encoding: "utf8", stdio: "pipe" }).trim();
 
 function project() {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "your-edits-")));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "your-edits-")));
   made.push(dir);
   git(dir, "init", "-q", "-b", "main");
   fs.mkdirSync(path.join(dir, ".vscode"));
@@ -190,6 +190,8 @@ describe("what the person is told after a turn", () => {
     expect(since()).toBe("");
     git(dir, "worktree", "add", "-q", "-b", "third", path.join(copy, "inner"));
     expect(since()).toContain("changed while the agent worked: inner/.git, inner/.vscode/settings.json.");
+    // Git hides this file on Windows, and a hidden file cannot be written over there.
+    fs.rmSync(path.join(copy, ".git"));
     fs.writeFileSync(path.join(copy, ".git"), "gitdir: /somewhere/else\n");
     expect(since()).toContain("changed while the agent worked: .git, inner/.git, inner/.vscode/settings.json.");
   });

@@ -14,7 +14,7 @@ fs.writeFileSync(path.join(root, "bare/HEAD"), "ref: refs/heads/main\n");
 
 const grant = (scopePattern: string, toolKind: ToolKind = "shell", branch = "main"): GrantRecord => ({ id: `g:${scopePattern}`, projectId: "p", branch, toolKind, scopePattern, duration: "for_project", createdAt: "2026-01-01" });
 const judge = (command: string, grants: GrantRecord[] = [], more: Partial<EvaluatePermissionInput> = {}) =>
-  evaluatePermission({ mode: "ask", privacyTier: "team_subscriptions", projectPath: root, branch: "main", toolName: "run_shell", command, grants, repoPolicy: null, ...more });
+  evaluatePermission({ mode: "ask", privacyTier: "team_subscriptions", projectPath: root, branch: "main", toolName: "run_shell", command, shell: "posix", grants, repoPolicy: null, ...more });
 const npmTest = [grant("npm test")];
 
 describe("a line of several commands", () => {

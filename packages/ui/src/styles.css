@@ -16,8 +16,8 @@
 
   /*
    * Quiet, square scrollbars in place of the system's grey ones. An app puts data-scrollbars="lit"
-   * on <html>. On a Mac too: with a mouse, or under the pointer, macOS draws a wide grey track. A phone keeps its own,
-   * which lie over the page. These take 12px, and would push everything in from both edges.
+   * on <html>, as every starter does. On a Mac too: with a mouse, or under the pointer, macOS draws a wide grey track.
+   * They take 12px at the edge they stand on. A phone keeps its own, which lie over the page and take no room.
    */
   @media (forced-colors: none) and (pointer: fine) {
     [data-scrollbars="lit"] ::-webkit-scrollbar {

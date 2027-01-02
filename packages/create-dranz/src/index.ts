@@ -2,7 +2,7 @@
 import path from "node:path";
 import { parseArgs } from "node:util";
 import * as p from "@clack/prompts";
-import { create, PROVIDERS, providersFor, TEMPLATE_LABELS, TEMPLATES, type ProviderName, type Template } from "./create.js";
+import { create, nextSteps, PROVIDERS, providersFor, TEMPLATE_LABELS, TEMPLATES, type ProviderName, type Template } from "./create.js";
 
 const HELP = `Usage: npm create dranz@latest [folder] -- [options]
 
@@ -98,7 +98,7 @@ async function main(): Promise<void> {
   if (template === "local-venice") p.log.info("It runs on Ollama without a key. For Venice, copy .env.example to .env and fill in VENICE_API_KEY.");
   else if (env.length > 0) p.log.info(`Copy .env.example to .env and fill in ${env.join(" and ")}.`);
   const manager = process.env.npm_config_user_agent?.startsWith("pnpm") ? "pnpm" : "npm";
-  p.note(`cd ${path.relative("", path.resolve(directory)) || "."} && ${manager} install\n${manager} run dev`, "Next");
+  p.note(nextSteps(path.relative("", path.resolve(directory)) || ".", manager).join("\n"), "Next");
   p.outro(`Then open the link it prints. Your code is in server.ts and src/App.tsx.`);
 }
 

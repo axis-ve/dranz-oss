@@ -6,6 +6,7 @@ import type {
   PermissionMode,
   ProviderId,
   ProviderStatus,
+  RefusedBy,
   SwarmSnapshot,
 } from "@dranz-oss/protocol";
 
@@ -19,6 +20,8 @@ export interface AgentStep {
   name: string;
   /** `refused` when it did not run because it was not allowed. */
   status: "running" | "completed" | "failed" | "refused";
+  /** Who refused it: the person, the rules, or nobody, because no answer came. */
+  refusedBy?: RefusedBy;
   /** What it worked on, on one line: the command, the path, the query. */
   detail?: string;
   /** What came back. */

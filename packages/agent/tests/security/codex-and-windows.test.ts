@@ -199,17 +199,18 @@ rl.on("line", (line) => {
     }
   });
 
-  it("Shell keywords (!, if, while, nocorrect, repeat) and brace/glob command-name obfuscation always ask even in walled Full mode", () => {
+  it("Shell keywords (!, if, while, nocorrect, repeat) and brace/glob command-name obfuscation ask in walled Auto", () => {
     const repo = makeTmp("dranz-r6-h2-");
-    const evalFull = (command: string) =>
+    const evalAuto = (command: string) =>
       evaluatePermission({
-        mode: "full_auto",
+        mode: "scoped_auto",
         privacyTier: "team_subscriptions",
         projectPath: repo,
         branch: "main",
         grants: [],
         toolName: "run_shell",
         command,
+        shell: "posix",
         wallEnforced: true,
       });
 
@@ -224,7 +225,7 @@ rl.on("line", (line) => {
       "/bin/r[m] -rf src",
       "r? -rf src",
     ]) {
-      expect(evalFull(cmd).decision, cmd).toBe("ask");
+      expect(evalAuto(cmd).decision, cmd).toBe("ask");
     }
   });
 

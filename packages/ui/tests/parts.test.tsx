@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import "./setup-dom.js";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { createRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as K from "@dranz-oss/ui";
-import { HANDOFF, SWARM, SWARM_DONE } from "../gallery/fixtures-parts.js";
+import { COUNCIL, HANDOFF, SAVINGS, SWARM, SWARM_DONE } from "../gallery/fixtures-parts.js";
 
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
 
@@ -497,8 +497,24 @@ describe("Settings", () => {
         <p>Card</p>
       </K.SettingsShell>,
     );
-    expect(screen.getByRole("tablist").className).toMatch(/max-md:flex-nowrap.*max-md:overflow-x-auto/);
+    expect(screen.getByRole("tablist").className).toMatch(/@max-2xl\/settings:flex-nowrap.*@max-2xl\/settings:overflow-x-auto/);
     for (const tab of screen.getAllByRole("tab")) expect(tab.className).toContain("whitespace-nowrap");
+  });
+
+  it("follows the pane it stands in and not the window, as a person's message does", () => {
+    const { container } = render(
+      <>
+        <K.SettingsShell layout="rail" value="a" onValueChange={() => {}} query="" onQueryChange={() => {}} footer="Foot" items={[{ id: "a", label: "General" }]}>
+          <K.SettingsRow icon={<K.Lamp />} title="Server" description="Here" status="Up" details="Port" control="Stop" actions="Restart" />
+        </K.SettingsShell>
+        <K.SettingsShell header="Settings" value="a" onValueChange={() => {}} query="" onQueryChange={() => {}} items={[{ id: "a", label: "General" }]} />
+        <K.Message message={{ id: "m", role: "user", text: "Hello" }} />
+      </>,
+    );
+    const classes = [...container.querySelectorAll("*")].flatMap((el) => [...el.classList]);
+    expect(classes.filter((name) => /^(?:max-)?(?:sm|md|lg|xl|2xl):/.test(name))).toEqual([]);
+    // A rule about a pane counts only under an element that is one.
+    for (const pane of ["settings", "row"]) for (const el of container.querySelectorAll(`[class*="/${pane}:"]`)) expect(el.parentElement!.closest(`[class*="@container/${pane}"]`), el.className).not.toBeNull();
   });
 
   it("keeps a row's details folded until it is opened", async () => {
@@ -800,6 +816,19 @@ describe("AppShell", () => {
       expect(shell().dataset.railRoomy).toBe("open");
     });
 
+    it("opens in a window that larger text in the browser makes a small one, as its styles do", async () => {
+      // 1280px wide with text of 24px: 53rem, so the classes that start with "lg:" do not count.
+      const rem = 24;
+      vi.mocked(window.matchMedia).mockImplementation((query) => {
+        const [, from, unit] = /min-width: (\d+)(px|rem)/.exec(query) ?? [];
+        return { matches: from !== undefined && 1280 >= Number(from) * (unit === "rem" ? rem : 1), media: query, addEventListener() {}, removeEventListener() {} } as never;
+      });
+      render(<K.AppShell items={ITEMS} value="a">Body</K.AppShell>);
+      expect(shell().dataset.railSmall).toBe("folded");
+      await userEvent.click(button("Sidebar"));
+      expect(shell().dataset.railSmall).toBe("open");
+    });
+
     it("moves its edge with the keyboard, folds under the smallest width, and goes back with two clicks", () => {
       render(<K.AppShell items={ITEMS} value="a">Body</K.AppShell>);
       const now = (key: string) => (fireEvent.keyDown(edge(), { key }), Number(edge().getAttribute("aria-valuenow")));
@@ -812,6 +841,19 @@ describe("AppShell", () => {
       expect(now("ArrowRight")).toBe(K.RAIL_WIDTH.min);
       fireEvent.doubleClick(edge());
       expect(edge().getAttribute("aria-valuenow")).toBe(String(K.RAIL_WIDTH.normal));
+    });
+
+    it("puts its edge where the finger is, also beside the notch of a phone held sideways", () => {
+      vi.spyOn(Element.prototype, "setPointerCapture").mockImplementation(() => {});
+      // What env(safe-area-inset-left) comes to there.
+      render(<K.AppShell items={ITEMS} value="a" style={{ paddingLeft: 59 }}>Body</K.AppShell>);
+      fireEvent.pointerDown(edge(), { button: 0, clientX: 59 + K.RAIL_WIDTH.normal });
+      fireEvent.pointerMove(edge(), { clientX: 59 + 250 });
+      fireEvent.pointerUp(edge());
+      expect(edge().getAttribute("aria-valuenow")).toBe("250");
+      // On the line between the rail and the page, wherever the grid has it. Counted from the window it would miss the notch.
+      expect(edge().className).toMatch(/col-\[1\/2\]/);
+      expect(edge().className).not.toMatch(/(?:^| )left-/);
     });
 
     it("comes back as it was left, and shrugs at what it cannot read", () => {
@@ -919,6 +961,27 @@ describe("Swarm", () => {
     expect(screen.getByText("Antigravity, gamma-2, 18,240 tokens")).toBeTruthy();
   });
 
+  it("shows a council as its members, with both things each one said", async () => {
+    const user = userEvent.setup();
+    const onGoOn = vi.fn();
+    const [claude, codex, ...others] = COUNCIL.tasks as [typeof COUNCIL.tasks[0], ...typeof COUNCIL.tasks];
+    const { rerender } = render(<K.Swarm snapshot={COUNCIL} maxWorkers={4} defaultFolded={false} />);
+    expect(screen.getByRole("status").textContent).toBe("3 of 4 answered, 1 missing");
+    expect(button(/^Grok/).textContent).toContain("Not signed in");
+    await user.click(button(/^Claude/));
+    const opened = document.getElementById(button(/^Claude/).getAttribute("aria-controls")!)!;
+    expect(opened.hidden).toBe(false);
+    for (const words of ["one too far", "I had missed it"]) expect(opened.textContent).toContain(words);
+
+    const say = (snapshot: typeof COUNCIL) => { rerender(<K.Swarm snapshot={snapshot} maxWorkers={4} defaultFolded={false} onGoOn={onGoOn} now={Date.parse(COUNCIL.updatedAt)} />); return screen.getByRole("status").textContent; };
+    expect(say({ ...COUNCIL, phase: "working", tasks: [claude, { ...codex!, state: "working", summary: undefined, reply: undefined }, ...others] })).toBe("2 of 4 answered, 1 missing");
+    expect(say({ ...COUNCIL, phase: "working", tasks: [{ ...claude, state: "working" }, codex!, ...others] })).toBe("Reading each other's answers");
+    expect(screen.queryByRole("button", { name: "Go on" })).toBeNull();
+    expect(say({ ...COUNCIL, phase: "stopped", tasks: [claude, { ...codex!, state: "stopped", summary: undefined, reply: undefined }, ...others] })).toBe("2 of 4 answered, 1 missing, 1 stopped");
+    await user.click(screen.getByRole("button", { name: "Go on" }));
+    expect(onGoOn).toHaveBeenCalledOnce();
+  });
+
   it("stops its clock with the run and names work that clashes", () => {
     render(<K.Swarm snapshot={SWARM_DONE} maxWorkers={4} onStart={() => {}} />);
     expect(screen.getByText("Took 2:50")).toBeTruthy();
@@ -982,4 +1045,194 @@ describe("Small signs", () => {
     expect(container.textContent).toBe("62 runs 96% kept 96% kept");
   });
 
+});
+
+describe("Toaster", () => {
+  it("stands beside the rail as wide as it is now, and not as wide as it started", async () => {
+    render(<><K.AppShell items={[{ id: "a", label: "Talk", sign: "talk" }]} value="a">Body</K.AppShell><K.Toaster placement="top-bar" /></>);
+    act(() => void K.toast("Saved."));
+    await screen.findByText("Saved.");
+    const anchor = /\[anchor-name:(--[\w-]+)\]/.exec(document.querySelector("[data-slot=app-shell-rail]")!.className)![1]!;
+    const place = document.querySelector("[data-sonner-toaster]")!.className;
+    expect(place).toContain(`anchor(${anchor}_right`);
+    expect(place).toContain(`anchor-size(${anchor}_width`);
+    // A plain width may only stand where there are no anchors.
+    expect(place.split(" ").filter((name) => /^(?:lg|xl):left-\d/.test(name))).toEqual([]);
+  });
+});
+
+describe("small parts", () => {
+  it("counts agents from one to eight, and stops at both ends", async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const { rerender } = render(<K.AgentCount value={1} onValueChange={onValueChange} />);
+    expect(button("One agent fewer").disabled).toBe(true);
+    await user.click(button("One agent more"));
+    rerender(<K.AgentCount value={99} onValueChange={onValueChange} />);
+    screen.getByText(`${K.MOST_AGENTS} agents`);
+    expect(button("One agent more").disabled).toBe(true);
+    await user.click(button("One agent fewer"));
+    expect(onValueChange.mock.calls).toEqual([[2], [K.MOST_AGENTS - 1]]);
+  });
+
+  it("offers the model's own levels, and gives nothing for the provider's default", async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const efforts = [{ id: "low", label: "Low" }, { id: "high", label: "High" }];
+    const { rerender, container } = render(<K.ModelPickerEffort model={{ id: "a", label: "A", efforts }} value="max" onValueChange={onValueChange} />);
+    await user.click(screen.getByRole("combobox", { name: "Effort: max" }));
+    // Chosen before, and not offered any more: it is shown, and cannot be chosen again.
+    expect(screen.getByRole("option", { name: /max/ }).getAttribute("aria-disabled")).toBe("true");
+    await user.click(screen.getByRole("option", { name: /^Default/ }));
+    expect(onValueChange).toHaveBeenLastCalledWith(undefined);
+    rerender(<K.ModelPickerEffort model={{ id: "b", label: "B" }} onValueChange={onValueChange} />);
+    expect(container.textContent).toBe("");
+  });
+
+  it("says what a turn saved and left out, and nothing at all when there was nothing", () => {
+    const { rerender, container } = render(<K.ContextSavingsStrip telemetry={SAVINGS} />);
+    const facts = Object.fromEntries([...container.querySelectorAll("dt")].map((name) => [name.textContent, name.nextElementSibling!.textContent]));
+    expect(facts).toMatchObject({ "Tokens saved": "9,600 (80%)", "Notes used": "4", "Left out": "2" });
+    expect(screen.getByText("Left out").parentElement!.title).toBe("1 about files that changed, 1 blocked");
+    rerender(<K.ContextSavingsStrip telemetry={Object.fromEntries(Object.entries(SAVINGS).map(([name, value]) => [name, typeof value === "number" ? 0 : value])) as typeof SAVINGS} />);
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("tells what runs by itself from what asks first, in the mark as in the word", () => {
+    render(<K.MayWindow items={[{ label: "Read files", rule: "Runs", free: true }, { label: "Push", rule: "Asks first", free: false }]} />);
+    expect(screen.getAllByRole("listitem").map((row) => [row.textContent, row.querySelector<HTMLElement>("[data-slot=lamp]")!.dataset.mode])).toEqual([["Read filesRuns", "on"], ["PushAsks first", "hollow"]]);
+  });
+
+  it("heads a page with one h1, and a part of it with an h2", () => {
+    render(<><K.PageHeader title="Settings" /><K.PageHeader level={2} title="Keys" actions={<K.Button>Add</K.Button>} /></>);
+    expect(screen.getAllByRole("heading").map((heading) => `${heading.tagName} ${heading.textContent}`)).toEqual(["H1 Settings", "H2 Keys"]);
+  });
+
+  it("cuts a long word in a badge and offers the whole of it", () => {
+    render(<K.Badge variant="wait">{"Waits for somebody to say yes"}</K.Badge>);
+    const words = screen.getByText(/Waits/);
+    Object.defineProperties(words, { scrollWidth: { value: 200 }, clientWidth: { value: 90 } });
+    fireEvent.mouseEnter(words);
+    expect(words.title).toBe("Waits for somebody to say yes");
+  });
+
+  it("lights as many lamps as it is told, and says a grade that is only drawn", () => {
+    const { container } = render(<><K.ReportCardCells provider="claude" lit={7} /><K.ReportCardGrade grade="B" /></>);
+    const cells = container.querySelector("[data-slot=agent-cells]")!;
+    expect([cells.children.length, cells.querySelectorAll(":scope > span > span").length]).toEqual([10, 7]);
+    screen.getByRole("img", { name: "Grade B" });
+  });
+});
+
+describe("FileBrowser", () => {
+  const FILES = ["README.md", "src/cart.ts", "src/cart/total.ts", "test/cart.test.ts"];
+  const rows = () => screen.getAllByRole("button").map((row) => row.textContent);
+
+  it("shows what changed first, a folder at a time, and finds by every word with the best name first", async () => {
+    const user = userEvent.setup();
+    render(<K.FileBrowser files={FILES} changes={[{ path: "src/cart.ts", status: " M" }, { path: "gone.ts", status: "D" }]} />);
+    // A file that was deleted cannot be opened.
+    expect(rows()).toEqual(["src/cart.tsChanged", "src", "test", "README.md"]);
+    await user.click(button("src"));
+    expect(rows()).toEqual(["src", "cart", "cart.tsChanged"]);
+    await user.type(screen.getByRole("searchbox"), "cart t");
+    expect(rows()).toEqual(["src/cart.tsChanged", "test/cart.test.ts", "src/cart/total.ts"]);
+    await user.keyboard("x");
+    screen.getByText("No file has that in its name.");
+  });
+
+  it("opens a file in place of the list and goes back, and the keyboard goes along", async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const onMention = vi.fn();
+    const { rerender } = render(<K.FileBrowser files={FILES} onValueChange={onValueChange} onMention={onMention} />);
+    await user.type(screen.getByRole("searchbox"), "readme{Enter}");
+    expect(onValueChange).toHaveBeenLastCalledWith({ path: "README.md" });
+    // Nothing of it is shown, and nothing claimed, before its text is there.
+    expect(screen.queryByRole("group", { name: "Code" })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(button("Back to the files")));
+    rerender(<K.FileBrowser files={FILES} onValueChange={onValueChange} onMention={onMention} text="# Shop" />);
+    screen.getByRole("heading", { name: "Shop" });
+    await user.click(button("Show source"));
+    expect(screen.getByRole("group", { name: "Code" }).textContent).toBe("# Shop");
+    await user.click(button("Mention"));
+    expect(onMention).toHaveBeenCalledWith("README.md");
+    await user.click(button("Back to the files"));
+    expect(onValueChange).toHaveBeenLastCalledWith(null);
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("BUTTON"));
+  });
+});
+
+it("shows the line a file was opened at, by how tall its lines really are", () => {
+  // jsdom has no layout: 300 lines in 6,000px, in a box that scrolls.
+  const size = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) { return { top: 0, height: this.tagName === "CODE" ? 6_000 : 500 } as DOMRect; });
+  const text = Array.from({ length: 300 }, (_, i) => `line ${i + 1}`).join("\n");
+  const draw = (said: string) => <div style={{ overflowY: "auto" }}><K.FileBrowser files={["a.ts"]} value={{ path: "a.ts", line: 120 }} text={said} /></div>;
+  const { container, rerender } = render(draw(text));
+  const box = container.firstChild as HTMLElement;
+  expect(box.scrollTop).toBe(116 * 20);
+  // Read again because an agent changed it: the reader, who has moved on, is not pulled back.
+  box.scrollTop = 40;
+  rerender(draw(`${text}\nmore`));
+  expect(box.scrollTop).toBe(40);
+  size.mockRestore();
+});
+
+describe("HandoffDialog", () => {
+  const model = (id: string) => ({ id, label: id.toUpperCase() });
+  const provider = (id: "claude" | "codex" | "venice", models: K.ProviderModelInfo[], available = true) => ({ id, label: id, available, billingKind: "subscription", capabilities: {}, models }) as unknown as K.ProviderStatus;
+  const providers = [provider("claude", [model("a")]), provider("venice", [model("v")], false), provider("codex", [model("b"), { ...model("c"), isDefault: true, efforts: [{ id: "high", label: "High" }] }])];
+  const brief: K.HandoffBrief = { goal: "Fix the cents", rules: ["Whole cents"], openWork: [], decisions: ["Round once"], testResults: [] };
+  const draw = (more: Partial<K.HandoffDialogProps> = {}) => <K.HandoffDialog open from="claude" providers={providers} onSubmit={() => {}} {...more} />;
+
+  it("offers somebody else first, and passes on who, what, and what was changed in the brief", async () => {
+    const user = userEvent.setup();
+    const [onRouteChange, onSubmit, onOpenChange] = [vi.fn(), vi.fn(), vi.fn()];
+    const { rerender } = render(draw({ onRouteChange, onSubmit, onOpenChange }));
+    expect(onRouteChange.mock.calls).toEqual([[{ provider: "codex", model: "c" }]]);
+    rerender(draw({ onRouteChange, onSubmit, onOpenChange, brief }));
+    await user.click(button("Check or edit what it gets"));
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Rules, one per line").value).toBe("Whole cents");
+    await user.type(screen.getByLabelText("Rules, one per line"), "{Enter}- No floats{Enter}");
+    // A new brief, for another model, does not take away what was written.
+    rerender(draw({ onRouteChange, onSubmit, onOpenChange, brief: { ...brief, rules: ["Something else"] } }));
+    await user.type(screen.getByLabelText("What should it do next?"), " Check the receipt ");
+    await user.click(button("Hand off to Codex"));
+    expect(onSubmit).toHaveBeenCalledWith({ route: { provider: "codex", model: "c" }, request: "Check the receipt", startNow: true, brief: { goal: "Fix the cents", rules: ["Whole cents", "No floats"], openWork: [] } });
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("never passes on an empty brief for one that was not there yet", async () => {
+    const onSubmit = vi.fn();
+    render(draw({ onSubmit, preparing: true }));
+    await userEvent.click(button("Hand off to Codex"));
+    expect(onSubmit.mock.calls[0]![0]).not.toHaveProperty("brief");
+  });
+
+  it("offers no provider that may not take it, and the way out when there is none", async () => {
+    const onOpenSettings = vi.fn();
+    const { rerender } = render(draw({ whyNot: (p) => (p.id === "codex" ? "Not allowed here" : undefined), from: "codex" }));
+    screen.getByRole("button", { name: "Hand off to Claude" });
+    rerender(<K.HandoffDialog key="none" open from="claude" providers={[providers[1]!]} onSubmit={() => {}} onOpenSettings={onOpenSettings} />);
+    await userEvent.click(button("Open Settings"));
+    expect(onOpenSettings).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Page", () => {
+  it("scrolls its own box, in the column the messages of a conversation have", () => {
+    let box: HTMLDivElement | null = null;
+    const { container } = render(<><K.Page scrollRef={(element) => { box = element; }} tabIndex={-1}><K.PageHeader title="Work" /></K.Page><K.MessageList items={[]} empty="Nothing" /></>);
+    act(() => box!.focus());
+    expect(document.activeElement).toBe(box);
+    const edges = (element: Element) => element.className.split(" ").filter((name) => /^(?:md:)?(?:mx|px|max-w|w)-/.test(name)).sort();
+    expect(edges(container.querySelector("[data-slot=page-column]")!)).toEqual(edges(screen.getByText("Nothing").closest("[class*=max-w-3xl]") ?? screen.getByText("Nothing")));
+  });
+
+  it("starts an empty thread with things to ask, and writes the one that was pressed", async () => {
+    const onPick = vi.fn();
+    render(<K.PageScroll><K.StartScreen title="What should we do?" prompts={[{ id: "a", text: "Run the tests" }]} onPick={onPick} /></K.PageScroll>);
+    await userEvent.click(button("Run the tests"));
+    expect(onPick).toHaveBeenCalledWith("Run the tests");
+  });
 });

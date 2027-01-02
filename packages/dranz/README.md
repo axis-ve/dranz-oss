@@ -11,7 +11,9 @@ npm create dranz@latest my-app
 It asks what you want to build and which AI should answer: Claude Code, Codex, Grok Build, Ollama, LM Studio, Venice or your own server. Then:
 
 ```bash
-cd my-app && npm install && npm run dev
+cd my-app
+npm install
+npm run dev
 ```
 
 Open the link it prints after the word Open. That's your app, and the code is yours.

@@ -21,6 +21,10 @@ All parts come from `dranz/ui`. They take `className` and the usual attributes o
 | `ResizablePanelGroup` | Panes people can drag: `ResizablePanel`s (`id`, `defaultSize`, `minSize`, `collapsible`; a number is pixels) with a `ResizableHandle` between two. `orientation="vertical"` stacks them, `storageKey` keeps the sizes. The parent needs a height. |
 | `AppShell` | A whole window: `items`, `value`, `onValueChange`, `brand`, `children`. Its side rail folds to icons with `⌘B`. `rail={useRail({ storageKey })}` keeps that. |
 | `ThreadInbox` | Inbox sidebar for `AppShell` `railContent`: keeps only what needs you, is working, pinned or active up front, with a collapsed Settled shelf. Pair with `useThreadInbox({ items, activeId, storageKey })`. |
+| `PageScroll`, `PageColumn` | A page that scrolls, in the same column as the messages. Put the composer in a `PageColumn` and everything keeps one left edge. |
+| `StartScreen` | What an empty thread shows: a question and a few things to press |
+| `FileBrowser` | `files`, `value`, `onValueChange`, `text`. Shows the files of a folder and what is in the chosen one. You read the files. |
+| `HandoffDialog` | Passes a thread to another model: `onRouteChange`, `brief`, `onSubmit` |
 | `Truncate` | One line of plain text, cut at the end |
 | `Toaster`, `toast("Saved")` | Put `Toaster` in the app once |
 

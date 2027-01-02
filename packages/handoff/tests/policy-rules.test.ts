@@ -44,10 +44,11 @@ describe("policy rules", () => {
     }
   });
 
-  it("names the unknown-tool rule in every mode", () => {
-    for (const mode of ["ask", "scoped_auto", "full_auto"] as const) {
+  it("names the unknown-tool rule, except in Full access", () => {
+    for (const mode of ["ask", "scoped_auto"] as const) {
       expect(testPolicy({ ...base, mode, toolName: "teleport" })).toMatchObject({ decision: "ask", ruleId: "built_in:unknown_tool" });
     }
+    expect(testPolicy({ ...base, mode: "full_auto", toolName: "teleport" })).toMatchObject({ decision: "allow", ruleId: "mode:allow" });
   });
 
   it("names no rule when the privacy setting decided", () => {
@@ -57,9 +58,9 @@ describe("policy rules", () => {
 
   it("lists rules in the order they are checked, with the stricter mode last", () => {
     const rules = listPolicyRules({ mode: "full_auto", grants: [{ ...grant, scopePattern: "*" }], repoPolicy: { ...repoPolicy, defaultMode: "ask" } });
-    expect(rules.map((r) => r.source)).toEqual([...Array(3).fill("policy_file"), ...Array(6).fill("built_in"), ...Array(2).fill("policy_file"), "grant", "built_in", "mode", "mode"]);
+    expect(rules.map((r) => r.source)).toEqual([...Array(3).fill("policy_file"), ...Array(7).fill("built_in"), ...Array(2).fill("policy_file"), "grant", "built_in", "mode", "mode"]);
     expect(rules.at(-4)).toMatchObject({ rule: "Any shell", isPattern: false, scope: "Branch fix/a" });
     expect(rules.at(-1)).toMatchObject({ effect: "ask" });
-    expect(listPolicyRules({ mode: "full_auto", grants: [] }).at(-1)).toMatchObject({ id: "mode:allow", rule: expect.stringContaining("Walled commands") });
+    expect(listPolicyRules({ mode: "full_auto", grants: [] }).map((r) => [r.id, r.effect])).toEqual([["built_in:wipe", "ask"], ["mode:allow", "allow"]]);
   });
 });

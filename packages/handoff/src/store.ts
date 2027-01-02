@@ -17,7 +17,7 @@ import * as memoryWrites from "./memory/write.js";
 import type { RememberMemoryInput } from "./memory/write.js";
 import { migrate, STORE_SCHEMA_VERSION } from "./migrate.js";
 import { CONVERSATION_EVENTS, resolveSetAsideTurns } from "./history.js";
-import { inTransaction, parseJson } from "./sqlite.js";
+import { inTransaction, parseJson, switchToWal } from "./sqlite.js";
 import { createGrantRow, listGrantRows, listRevokedGrantRows, queryModelUsage, queryUsageSummary, recordUsageRow, revokeGrantRow } from "./store-ledger.js";
 import { deleteRunRow, finishRunRow, listRunRows, markRunsUndoneRows, queryReportCard, recordRunRow, recoverInterruptedRunRows, startRunRow } from "./store-runs.js";
 import type { SearchHit, ThreadLedger } from "./store-schema.js";
@@ -95,8 +95,15 @@ export class DranzStore {
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     }
     this.db = new DatabaseSync(dbPath);
-    this.db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
-    migrate(this.db);
+    try {
+      this.db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
+      switchToWal(this.db);
+      migrate(this.db);
+    } catch (err) {
+      // Nobody gets this store, so nobody else could close it, and Windows keeps an open file from being moved or deleted.
+      this.db.close();
+      throw err;
+    }
     // Keep SQLite DB and WAL/SHM sidecars owner-only on POSIX.
     if (dbPath !== ":memory:" && process.platform !== "win32") {
       const abs = path.resolve(dbPath);
@@ -216,6 +223,9 @@ export class DranzStore {
     this.db
       .prepare("UPDATE threads SET title = ?, active_provider = ?, active_model = ?, active_effort = ?, permission_mode = ?, privacy_tier = ?, computer_kind = ?, computer_id = ?, updated_at = ? WHERE id = ?")
       .run(next.title, next.activeProvider, next.activeModel, next.activeEffort ?? null, next.permissionMode, next.privacyTier, next.computerKind ?? null, next.computerId ?? null, next.updatedAt, id);
+    if (next.title !== current.title) {
+      this.db.prepare("UPDATE search_fts SET title = ?, body = ? WHERE entity_type = 'thread' AND entity_id = ?").run(next.title, next.title, id);
+    }
     return next;
   }
 

@@ -28,7 +28,7 @@ export function Switch({ label, disabled, className, ...rest }: SwitchProps) {
         {...field}
         {...rest}
       >
-        <SwitchPrimitive.Thumb className="block size-2.5 rounded-(--round) bg-input motion-safe:transition-transform data-[state=checked]:translate-x-3 data-[state=checked]:bg-background forced-colors:bg-[ButtonText] forced-colors:forced-color-adjust-none" />
+        <SwitchPrimitive.Thumb className="block size-2.5 rounded-(--round) bg-input motion-safe:transition-transform data-[state=checked]:translate-x-3 data-[state=checked]:bg-background forced-colors:bg-[ButtonText]! forced-colors:forced-color-adjust-none" />
       </SwitchPrimitive.Root>
       {label ? <span className="min-w-0">{label}</span> : null}
     </label>

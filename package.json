@@ -1,6 +1,6 @@
 {
   "name": "dranz-oss",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Open parts for coding agents: the screen, the server behind it, and everything between them and the model.",
   "license": "MIT",

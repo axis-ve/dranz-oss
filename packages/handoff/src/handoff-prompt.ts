@@ -33,6 +33,10 @@ function verificationLine(v: VerificationEntry): string {
 const inFull = (packet: HandoffPacketV1) => packet.conversationDigest.recentTurns.some((t) => t.role === "user" && holdsText(t.content, packet.goal));
 const POINT_TO_GOAL = "The message marked as the goal in the conversation below.";
 
+/** What the next agent is asked when the person hands over without a word: what is going on now, and not what the thread began with. */
+export const TAKE_OVER =
+  "Take over from here. The newest messages above say what this is about now. Carry on with what the user asked for last and is still open. Do not start again on an older request. If nothing is open, say in two sentences where things stand, and wait.";
+
 /** What the user asks for now, unless the goal already says it. */
 const newRequest = ({ goal, request }: HandoffPacketV1) => (request && request !== goal ? request : undefined);
 
@@ -102,7 +106,7 @@ export function renderHandoffPrompt(packet: HandoffPacketV1): string {
     lines.push(
       `[Handoff v1 ${packet.mode}: ${inlineSafe(packet.source.provider)}/${inlineSafe(packet.source.model)} -> ${inlineSafe(packet.target.provider)}/${inlineSafe(packet.target.model)} (pinned) | ${packet.privacy.tier} | ${ck}]`,
     );
-    lines.push(`Goal: ${escapePromptMarkup(goal)}`);
+    lines.push(`${request ? "The thread began with" : "Goal"}: ${escapePromptMarkup(goal)}`);
     if (packet.acceptanceCriteria.length > 0) {
       lines.push(`Accept: ${packet.acceptanceCriteria.map(safeBullet).join("; ")}`);
     }
@@ -152,7 +156,7 @@ export function renderHandoffPrompt(packet: HandoffPacketV1): string {
     if (body.length > 0) lines.push("", `### ${title}`, ...body);
   };
 
-  section("Goal", [escapePromptMarkup(goal)]);
+  section(request ? "What the thread began with" : "Goal", [escapePromptMarkup(goal)]);
   section("Rules & Constraints", (packet.rules ?? []).map((r) => `- ${safeBullet(r)}`));
   section("Acceptance Criteria", packet.acceptanceCriteria.map((c) => `- ${safeBullet(c)}`));
   section("Active Decisions & Invariants", packet.decisions.map(decisionLine));

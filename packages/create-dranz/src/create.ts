@@ -209,6 +209,12 @@ await app.step("sums them up", async () => {
   ],
 };
 
+/** What to type next, line by line. The PowerShell that comes with Windows does not know `&&`. */
+export function nextSteps(folder: string, manager: string, platform: NodeJS.Platform = process.platform): string[] {
+  const enter = `cd ${/\s/.test(folder) ? `"${folder}"` : folder}`, install = `${manager} install`, start = `${manager} run dev`;
+  return platform === "win32" ? [enter, install, start] : [`${enter} && ${install}`, start];
+}
+
 /** Copies a starter into a new folder. Returns the names it still needs in .env. */
 export function create({ directory, template, providers, packages, git = true, name, colour }: CreateOptions): { env: string[] } {
   const look = colour && lookCss(colour); // first, so that a wrong colour leaves nothing behind

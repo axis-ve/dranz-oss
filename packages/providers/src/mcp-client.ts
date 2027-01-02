@@ -1,14 +1,15 @@
 import dns from "node:dns/promises";
 import net from "node:net";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Tool } from "@modelcontextprotocol/sdk/types.js";
+import { Client, StreamableHTTPClientTransport, type Tool } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { addFormats, Ajv, AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
 import { isLoopbackUrl, VERSION, type McpServerSpec } from "@dranz-oss/protocol";
 import { withoutModelKeys } from "./model-keys.js";
 import { endWindowsTree } from "./process.js";
+import type { MissingServer } from "./reply-text.js";
 import { withoutSecrets } from "./sandbox-env.js";
 import type { OpenAiToolDefinition } from "./tool-definitions.js";
+import { orStopped } from "./watchdog.js";
 import { wrapProgramWithWall, type WallPolicyOptions } from "./wall.js";
 import { isPrivateIp } from "./wall-proxy.js";
 
@@ -20,7 +21,8 @@ const MAX_TOOLS_PER_SERVER = 1_000;
 
 interface RemoteToolEntry {
   client: Client;
-  remoteName: string;
+  /** As the server listed it. Its answers are checked against the `outputSchema` in here. */
+  definition: Tool;
   publicName: string;
   plainName?: string;
   description: string;
@@ -30,6 +32,8 @@ interface RemoteToolEntry {
 export interface McpConnectOptions {
   /** How long a server may take to start and to list its tools. */
   startTimeoutMs?: number;
+  /** Stop. Servers that are still starting are ended, and `connect` rejects at once. */
+  signal?: AbortSignal;
   /** When set, every stdio MCP server is launched inside the OS sandbox wall for `projectPath`. */
   wall?: {
     projectPath: string;
@@ -127,15 +131,29 @@ export function makeSafeRemoteFetch(customHeaders?: Record<string, string>): typ
   };
 }
 
-async function closeClient(client: Client): Promise<void> {
+/**
+ * Reads what a tool says about its answer by the rules of draft 7, as the first SDK did. By its own choice the SDK refuses a
+ * tool that names an older draft, or lists the items of an array one by one. One for each server: it remembers schemas by
+ * their `$id`, and two servers may use the same.
+ */
+function outputChecker(): AjvJsonSchemaValidator {
+  const ajv = new Ajv({ strict: false, validateFormats: true, validateSchema: false, allErrors: true });
+  addFormats(ajv);
+  return new AjvJsonSchemaValidator(ajv);
+}
+
+/** One that does not listen gets a moment to end by itself, unless the person pressed Stop. */
+async function closeClient(client: Client, now = false): Promise<void> {
   const pid = client.transport instanceof StdioClientTransport ? client.transport.pid : null;
-  const timer = process.platform === "win32" && pid !== null ? setTimeout(() => endWindowsTree(pid), 1_500) : undefined;
+  let ended: Promise<void> | undefined;
+  const timer = process.platform === "win32" && pid !== null ? setTimeout(() => { ended = endWindowsTree(pid); }, now ? 0 : 1_500) : undefined;
   await client.close().catch(() => {});
   clearTimeout(timer);
+  await ended;
 }
 
 /**
- * Official `@modelcontextprotocol/sdk` client bridge (Streamable HTTP + stdio).
+ * Official `@modelcontextprotocol/client` bridge (Streamable HTTP + stdio).
  * Launches stdio MCP servers inside the OS sandbox wall when `opts.wall` is provided.
  */
 export class McpToolBridge {
@@ -143,11 +161,11 @@ export class McpToolBridge {
   private readonly clients: Client[] = [];
   private readonly cleanups: Array<() => Promise<void>> = [];
   /** The servers that did not start, and why. */
-  readonly failed: Array<{ name: string; reason: string }> = [];
+  readonly failed: MissingServer[] = [];
 
   static async connect(specs: McpServerSpec[] = [], opts: McpConnectOptions = {}): Promise<McpToolBridge> {
     const bridge = new McpToolBridge();
-    await Promise.all(
+    const started = Promise.all(
       specs.map(async (spec) => {
         if (!spec.url && !spec.command) return;
         try {
@@ -157,11 +175,17 @@ export class McpToolBridge {
         }
       }),
     );
+    try {
+      await orStopped(started, opts.signal, () => new Error("Stopped while the tool servers started."));
+    } catch (err) {
+      void started.then(() => bridge.close(true));
+      throw err;
+    }
     return bridge;
   }
 
   private async attach(spec: McpServerSpec, opts: McpConnectOptions): Promise<void> {
-    const client = new Client({ name: "dranz-oss", version: VERSION });
+    const client = new Client({ name: "dranz-oss", version: VERSION }, { jsonSchemaValidator: outputChecker() });
     const isLoopback = Boolean(spec.url && isLoopbackUrl(spec.url));
     let wallCleanup: (() => Promise<void>) | undefined;
     let transport: StreamableHTTPClientTransport | StdioClientTransport;
@@ -189,12 +213,14 @@ export class McpToolBridge {
       transport = new StdioClientTransport({ command: spec.command!, args: spec.args ?? [], env: buildCleanEnv(spec.env), stderr: "ignore" });
     }
 
+    const limits = { timeout: opts.startTimeoutMs ?? MCP_CONNECT_TIMEOUT_MS, ...(opts.signal ? { signal: opts.signal } : {}) };
     try {
-      await client.connect(transport, { timeout: opts.startTimeoutMs ?? MCP_CONNECT_TIMEOUT_MS });
+      await client.connect(transport, limits);
       const tools: Tool[] = [];
       let cursor: string | undefined;
       do {
-        const page = await client.listTools({ cursor }, { timeout: opts.startTimeoutMs ?? MCP_CONNECT_TIMEOUT_MS });
+        // Not `client.listTools`: it does not ask a server that forgot to say it has tools, and drops one with many pages.
+        const page = await client.request({ method: "tools/list", params: { cursor } }, limits);
         tools.push(...page.tools);
         cursor = page.nextCursor;
       } while (cursor && tools.length < MAX_TOOLS_PER_SERVER);
@@ -205,7 +231,7 @@ export class McpToolBridge {
         const publicName = `mcp__${srv}__${sanitizeSegment(tool.name)}`;
         this.tools.set(publicName, {
           client,
-          remoteName: tool.name,
+          definition: tool,
           publicName,
           ...(spec.plainNames ? { plainName: sanitizeSegment(tool.name) } : {}),
           description: tool.description ?? `MCP tool ${tool.name} from ${spec.name}`,
@@ -213,7 +239,7 @@ export class McpToolBridge {
         });
       }
     } catch (err) {
-      await closeClient(client);
+      await closeClient(client, opts.signal?.aborted);
       await wallCleanup?.().catch(() => {});
       throw err;
     }
@@ -233,7 +259,7 @@ export class McpToolBridge {
     const entry = this.tools.get(name);
     if (!entry) return { ok: false, isError: true, output: JSON.stringify({ ok: false, error: `Unknown MCP tool: ${name}` }) };
     try {
-      const res = await entry.client.callTool({ name: entry.remoteName, arguments: args }, undefined, { timeout: MCP_CALL_TIMEOUT_MS, resetTimeoutOnProgress: true, ...(signal ? { signal } : {}) });
+      const res = await entry.client.callTool({ name: entry.definition.name, arguments: args }, { toolDefinition: entry.definition, timeout: MCP_CALL_TIMEOUT_MS, resetTimeoutOnProgress: true, ...(signal ? { signal } : {}) });
       const isError = Boolean((res as { isError?: boolean }).isError);
       const content = (res as { content?: unknown }).content;
       const text = Array.isArray(content)
@@ -245,8 +271,8 @@ export class McpToolBridge {
     }
   }
 
-  async close(): Promise<void> {
-    await Promise.all(this.clients.map(closeClient));
+  async close(now = false): Promise<void> {
+    await Promise.all(this.clients.map((client) => closeClient(client, now)));
     await Promise.allSettled(this.cleanups.map((fn) => fn()));
     this.clients.length = 0;
     this.cleanups.length = 0;

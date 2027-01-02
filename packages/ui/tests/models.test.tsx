@@ -88,6 +88,14 @@ describe("ModelPicker", () => {
     expect(document.querySelector("[data-slot=provider-rail]")).not.toBeNull();
   });
 
+  it("is as high as its providers, whose rows are taller under a finger", () => {
+    show({ providers: [status("claude", MODELS), status("venice", MODELS)] });
+    const box = document.querySelector("[data-slot=provider-rail]")!.parentElement!;
+    const row = document.querySelector("[data-slot=provider-rail] button")!;
+    expect(row.className).toContain("h-(--control-compact)");
+    expect(box.style.getPropertyValue("--rail")).toContain("2 * var(--control-compact)");
+  });
+
   it("is worked with the keyboard: arrows move, Enter picks, focus goes back to the button", async () => {
     const { user, onValueChange } = show({ defaultOpen: false });
     await user.tab();
@@ -227,7 +235,64 @@ describe("Composer delegates", () => {
     await user.type(screen.getByRole("textbox"), "@cl");
     expect(screen.getByRole("listbox").textContent).toContain("@claude");
     await user.keyboard("{Enter}check the tests{Enter}");
-    expect(onSubmit).toHaveBeenCalledWith("check the tests", expect.objectContaining({ provider: "claude", model: "alpha-3" }));
+    expect(onSubmit).toHaveBeenCalledWith("check the tests", expect.objectContaining({ provider: "claude", model: "alpha-3" }), { typed: "@claude check the tests" });
+  });
+
+  const four = [status("claude", MODELS), status("codex", MODELS), status("agy", MODELS), status("grok", [], { available: false, reason: "Grok is not signed in" })];
+  const field = () => screen.getByRole("textbox") as HTMLTextAreaElement;
+
+  it("hears names anywhere in the text, and no address, path or code for one", async () => {
+    const onSubmit = vi.fn();
+    const compose = (value: string) => <Composer value={value} councils onSubmit={onSubmit} providers={four} />;
+    const { rerender } = render(compose("Please have @gemini look."));
+    await userEvent.setup().type(field(), "{Enter}");
+    expect(onSubmit).toHaveBeenLastCalledWith("Please have Antigravity look.", expect.objectContaining({ provider: "agy" }), { typed: "Please have @gemini look." });
+    for (const text of ["me@codex.dev", "src/@codex/a.ts", "`@codex`", "@codexes", "npm i @codex/cli"]) {
+      rerender(compose(text));
+      expect(screen.queryByText(/Delegate to/)).toBeNull();
+    }
+  });
+
+  it("makes a council of two or more, says what it costs, and keeps one out that can't answer", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<Composer councils onSubmit={onSubmit} providers={four} swarmWorkers={3} />);
+    expect(screen.getByText("3 agents")).toBeTruthy();
+    await user.type(field(), "@anti");
+    await user.keyboard("{Enter}");
+    expect(field().value).toBe("@agy ");
+    await user.keyboard("and @grok: find the bug");
+    expect(screen.queryByText("3 agents")).toBeNull();
+    expect(screen.getByText("Not signed in")).toBeTruthy();
+    // One alone has nobody to compare with.
+    expect(screen.getByRole("status").textContent).toBe("Two have to be ready before they can compare.");
+    await user.keyboard("{Enter}");
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await user.keyboard(" @claude @codex");
+    expect(screen.getByRole("status").textContent).toBe("3 answer, then compare: 7 turns");
+    await user.click(screen.getByRole("button", { name: "Leave Codex out" }));
+    expect(field().value).toBe("@agy and @grok: find the bug @claude ");
+    await user.click(screen.getByRole("button", { name: "Ask all 2" }));
+    expect(onSubmit).toHaveBeenCalledWith("find the bug Claude", undefined, {
+      typed: "@agy and @grok: find the bug @claude",
+      council: [expect.objectContaining({ provider: "agy" }), expect.objectContaining({ provider: "grok", model: "", unavailable: "Not signed in" }), expect.objectContaining({ provider: "claude" })],
+    });
+    expect(field().value).toBe("");
+  });
+
+  it("lets the chosen agent join the one that is named, with one press", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<Composer councils onSubmit={onSubmit} providers={four} activeProvider="claude" activeModel="alpha-3" />);
+    await user.type(field(), "@codex why?");
+    await user.click(screen.getByRole("button", { name: "With Claude too" }));
+    expect(screen.queryByRole("button", { name: /^With/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Ask all 2" }));
+    expect(onSubmit).toHaveBeenCalledWith("why?", undefined, { typed: "@claude @codex why?", council: [expect.objectContaining({ provider: "claude" }), expect.objectContaining({ provider: "codex" })] });
+    // Named alone, the chosen one has nobody to join.
+    await user.type(field(), "@claude why?");
+    expect(screen.queryByRole("button", { name: /^With/ })).toBeNull();
   });
 });
 
@@ -238,7 +303,7 @@ it("hears a name however it is typed, and never sends the task to someone else i
   render(<Composer onSubmit={onSubmit} delegatePresets={[reviewer]} />);
   await user.type(screen.getByRole("textbox"), "@Reviewer look at this{Enter}");
   await user.type(screen.getByRole("textbox"), "@reviewer{Shift>}{Enter}{/Shift}and at this{Enter}");
-  expect(onSubmit.mock.calls).toEqual([["look at this", reviewer], ["and at this", reviewer]]);
+  expect(onSubmit.mock.calls).toEqual([["look at this", reviewer, { typed: "@Reviewer look at this" }], ["and at this", reviewer, { typed: "@reviewer\nand at this" }]]);
 });
 
 it("puts the focus in the search when the list arrives after it was opened", async () => {

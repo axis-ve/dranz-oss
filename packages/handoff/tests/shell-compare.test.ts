@@ -22,7 +22,7 @@ describe.skipIf(process.platform === "win32" || shells.length === 0)("the gate a
       started += outcomes.reduce((sum, { runs }) => sum + runs.length, 0);
       missed.push(...findMissed(free, outcomes));
     }
-    if (process.env.SHELL_LINES) console.log(`${COUNT} lines written, ${ran} free in full auto and ${reads} of those in ask mode. Run in ${shells.map(({ name }) => name).join(", ")}: ${started} programs started, ${missed.length} missed.`);
+    if (process.env.SHELL_LINES) console.log(`${COUNT} lines written, ${ran} free in Auto and ${reads} of those in ask mode. Run in ${shells.map(({ name }) => name).join(", ")}: ${started} programs started, ${missed.length} missed.`);
     expect(missed).toEqual([]);
     // Stricter exact read-only allowlist refuses complex syntax without a wall, while never missing any real shell execution.
     expect(ran).toBeGreaterThanOrEqual(5);

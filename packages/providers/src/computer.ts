@@ -34,6 +34,10 @@ export interface ComputerExecRequest {
   /** Project rules and per-website network approval callback enforced directly inside the OS wall. */
   wall?: WallPolicyOptions;
   signal?: AbortSignal;
+  /** Variables for this command, on top of those it gets anyway. */
+  env?: Record<string, string>;
+  /** Gets what it prints while it runs. */
+  onOutput?: (text: string) => void;
 }
 
 /** How a command ended, with the start of what it printed. */
@@ -74,7 +78,26 @@ const TOOL_LOOKUP = /^[\w.+-]+: error: couldn't create cache file '[^'\n]*\/xcru
 
 /** What programs say when they cannot reach the internet. */
 const NO_INTERNET = /ENOTFOUND|EAI_AGAIN|ENETUNREACH|Could not resolve (?:host|proxy)|Temporary failure in name resolution|nodename nor servname|Network is unreachable|connect EPERM/i;
-const NETWORK_NOTE = "\nThe sandbox has no internet connection. Allow the website or run in Full mode to reach it.\n";
+const NETWORK_NOTE = "\nThe sandbox has no internet connection. Allow the website or run in Full access to reach it.\n";
+
+/** What commands say that the sandbox kept off the network, or from a file. */
+export const NEEDED_NETWORK = /ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|getaddrinfo|could not resolve|couldn't resolve|name resolution|network is unreachable|failed to lookup|dns error|connect EPERM|failed to verify certificate|no matching distribution found|(?:could not|couldn't|failed to|cannot) connect/i;
+const WALL_FS_BLOCKED = /Operation not permitted|Read-only file system|\bEPERM\b|\bEROFS\b/i;
+const NOT_THERE = /\bENOENT\b|No such file or directory/i;
+/** What the sandbox of Linux shows of this computer. `/tmp` is one of its own. */
+const SHOWN = /^\/(?:(?:usr|lib|lib64|bin|sbin|etc|opt|nix|dev|proc)(?:\/|$)|[^/]*$|tmp\/[^/]*$)/;
+
+/**
+ * Whether the sandbox kept a command from a file, by what the command said. On Linux a folder outside the project isn't there
+ * at all, so programs say that it does not exist. It counts when the folder is there on this computer.
+ */
+export function stoppedAtFile(said: string, kind: ComputerKind | undefined, projectPath: string): boolean {
+  if (WALL_FS_BLOCKED.test(said)) return true;
+  if (kind !== "bwrap") return false;
+  const project = fs.existsSync(projectPath) ? fs.realpathSync.native(projectPath) : path.resolve(projectPath);
+  return said.split("\n").some((line) => NOT_THERE.test(line) && [...line.matchAll(/(?<![\w.:/-])\/[^\s'"`:;,()]+/g)].some(([place]) =>
+    !SHOWN.test(place) && place !== project && !place.startsWith(project + path.sep) && fs.existsSync(path.dirname(place))));
+}
 
 interface Launch {
   cmd: string;
@@ -381,7 +404,7 @@ export async function executeInComputer(req: ComputerExecRequest): Promise<Compu
   try {
     const execResult = await new Promise<ComputerExecResult>((resolve) => {
       const child = startProgram(launch.cmd, launch.args, {
-        cwd: launch.cwd, env: withoutModelKeys(launch.env ?? process.env), stdio: ["ignore", "pipe", "pipe"], windowsVerbatimArguments: launch.verbatim,
+        cwd: launch.cwd, env: withoutModelKeys({ ...(launch.env ?? process.env), ...req.env }), stdio: ["ignore", "pipe", "pipe"], windowsVerbatimArguments: launch.verbatim,
       });
       trackChildProcess(child, { command: launch.cmd, args: launch.args, cwd: launch.cwd });
       let settle: NodeJS.Timeout | undefined;
@@ -392,7 +415,7 @@ export async function executeInComputer(req: ComputerExecRequest): Promise<Compu
         resolve(value);
       };
       const end = () => {
-        terminateProcessGroup(child, TERMINATE_GRACE_MS);
+        void terminateProcessGroup(child, TERMINATE_GRACE_MS);
         // A process that left the group can hold the output open for ever.
         settle ??= setTimeout(() => {
           child.stdout.destroy();
@@ -408,7 +431,7 @@ export async function executeInComputer(req: ComputerExecRequest): Promise<Compu
       else req.signal?.addEventListener("abort", onAbort, { once: true });
 
       for (const name of ["stdout", "stderr"] as const) {
-        child[name].setEncoding("utf8").on("data", (text: string) => { output[name] += text.slice(0, maxLength - output[name].length); });
+        child[name].setEncoding("utf8").on("data", (text: string) => { output[name] += text.slice(0, maxLength - output[name].length); req.onOutput?.(text); });
       }
       child.on("error", (err) => finish(result(null, err.message)));
       child.on("exit", () => launch.contained && endGroup(child.pid));

@@ -99,6 +99,11 @@ export class GrokAcpAdapter extends AcpAdapter {
     this.ownArgs = opts.args !== undefined;
   }
 
+  /** It lets its client run the commands, background ones and those of its helpers included. With a caller's own arguments we don't know what it asks. */
+  protected override sandboxFor(): "ours" | undefined {
+    return this.ownArgs ? undefined : "ours";
+  }
+
   /** Its own mode is set to asking too: a person's `always-approve` in `~/.grok` would count here otherwise. */
   protected override spawnProcess(binPath: string, cwd: string): SpawnedAcpProcess {
     if (this.ownArgs) return super.spawnProcess(binPath, cwd);
@@ -106,9 +111,10 @@ export class GrokAcpAdapter extends AcpAdapter {
     const env = this.spawnEnv();
     const child = startProgram(binPath, ["--permission-mode", "default", "agent", "--plugin-dir", plugin.dir, "--no-leader", "stdio"], { cwd, ...(env ? { env } : {}) });
     child.once("error", plugin.remove).once("close", plugin.remove);
-    // It keeps long answers of its tools in a folder of its own, and reads them from there.
-    const sessions = path.join(env?.GROK_HOME ?? path.join(os.homedir(), ".grok"), "sessions", encodeURIComponent(cwd));
-    return { child, allowToolDescriptionRead: (file) => isInside(path.resolve(file), sessions) };
+    // It keeps long answers of its tools in a folder of its own, and reads them from there. The guides that come with it lie in another.
+    const own = env?.GROK_HOME ?? path.join(os.homedir(), ".grok");
+    const readable = [path.join(own, "sessions", encodeURIComponent(cwd)), path.join(own, "bundled")];
+    return { child, allowToolDescriptionRead: (file) => readable.some((dir) => isInside(path.resolve(file), dir)) };
   }
 
   /**

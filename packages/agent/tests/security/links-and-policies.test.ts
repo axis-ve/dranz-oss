@@ -64,6 +64,7 @@ describe("safety: links and policies", () => {
       evaluatePermission({
         toolName: "run_shell",
         command,
+        shell: "posix",
         projectPath: repo,
         branch: "main",
         mode: "scoped_auto",
@@ -154,7 +155,7 @@ describe("safety: links and policies", () => {
       mode: "scoped_auto",
       repoPolicy: policy,
     });
-    const secretsDirReal = fs.realpathSync(path.join(repo, "secrets"));
+    const secretsDirReal = fs.realpathSync.native(path.join(repo, "secrets"));
     expect(settings.filesystem.denyRead).toContain(secretsDirReal);
     expect(settings.filesystem.denyWrite).toContain(secretsDirReal);
   });

@@ -60,6 +60,7 @@ describe("safety: databases and git", () => {
         grants: [],
         toolName: "run_shell",
         command,
+        shell: "posix",
         wallEnforced: false,
         repoPolicy,
       });
@@ -171,41 +172,41 @@ describe("safety: databases and git", () => {
     }
   });
 
-  it("trap, alias, GIT_CONFIG_COUNT, --config-env, uv run, bundle exec, npx -c, flock lock -c, python -u -m, and SENSITIVE_SUB all ask in walled modes", () => {
+  it("trap, alias, GIT_CONFIG_COUNT, --config-env, uv run, bundle exec, npx -c, flock lock -c, python -u -m, and a verb in a variable all ask in walled Auto", () => {
     const repo = makeTmp("dranz-r7-h1-");
-    const evalWalled = (mode: "scoped_auto" | "full_auto", command: string) =>
+    const evalWalled = (command: string) =>
       evaluatePermission({
-        mode,
+        mode: "scoped_auto",
         privacyTier: "team_subscriptions",
         projectPath: repo,
         branch: "main",
         grants: [],
         toolName: "run_shell",
         command,
+        shell: "posix",
         wallEnforced: true,
       });
 
-    for (const [mode, cmd] of [
-      ["scoped_auto", "trap 'rm -rf .' EXIT"],
-      ["scoped_auto", "alias x='rm -rf .'\nx"],
-      ["full_auto", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.x GIT_CONFIG_VALUE_0='!npm publish' git x"],
-      ["full_auto", "X='!git push --force' git --config-env=alias.x=X x"],
-      ["scoped_auto", "uv run --no-project rm -rf ."],
-      ["scoped_auto", "uv --quiet run rm -rf ."],
-      ["scoped_auto", "bundle exec -- rm -rf ."],
-      ["scoped_auto", "npx -c'rm -rf .'"],
-      ["scoped_auto", "npm exec -c'rm -rf .'"],
-      ["scoped_auto", "flock lock -c 'rm -rf .'"],
-      ["full_auto", "python3 -u -m twine upload dist/pkg-1.0.0.whl"],
-      ["full_auto", "x=deploy; vercel $x"],
-      ["full_auto", "x=publish; uv $x"],
-      ["scoped_auto", "rg --pre sh pat a.txt"],
-    ] as const) {
-      expect(evalWalled(mode, cmd).decision, `${mode}: ${cmd}`).toBe("ask");
+    for (const cmd of [
+      "trap 'rm -rf .' EXIT",
+      "alias x='rm -rf .'\nx",
+      "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.x GIT_CONFIG_VALUE_0='!npm publish' git x",
+      "X='!git push --force' git --config-env=alias.x=X x",
+      "uv run --no-project rm -rf .",
+      "uv --quiet run rm -rf .",
+      "bundle exec -- rm -rf .",
+      "npx -c'rm -rf .'",
+      "npm exec -c'rm -rf .'",
+      "flock lock -c 'rm -rf .'",
+      "python3 -u -m twine upload dist/pkg-1.0.0.whl",
+      "x=deploy; vercel $x",
+      "x=publish; uv $x",
+    ]) {
+      expect(evalWalled(cmd).decision, cmd).toBe("ask");
     }
 
-    // Legitimate non-destructive trap cleanup (without `rm -f "$var"`) stays allowed in walled Scoped.
-    expect(evalWalled("scoped_auto", "trap 'kill $pid' EXIT").decision).toBe("allow");
+    // What only starts a program runs in the sandbox.
+    for (const cmd of ["trap 'kill $pid' EXIT", "rg --pre sh pat a.txt"]) expect(evalWalled(cmd).decision, cmd).toBe("allow");
   });
 
   it("filterCheckoutSnapshot strips sensitive & denyPaths diffs even when paths contain spaces or renames", () => {

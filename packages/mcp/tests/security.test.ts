@@ -1,9 +1,13 @@
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import type { ProviderAdapter, ProviderCapabilities, ProviderId, ProviderStatus, ProviderTurnRequest, ProviderTurnResult } from "@dranz-oss/protocol";
 import { ArtifactStore, DranzStore } from "@dranz-oss/handoff";
 import { ProviderRegistry, TeamOrchestrator } from "@dranz-oss/providers";
@@ -169,6 +173,108 @@ describe("security hardening: MCP server & HTTP bridge", () => {
       ).rejects.toThrow(/16/);
     } finally {
       store.close();
+    }
+  });
+
+  it("HTTP bridge refuses what it always refused, with the same answer", async () => {
+    const TOKEN = "a-token-of-this-test";
+    const bridge = await startLoopbackMcpBridge(() => new McpServer({ name: "app", version: "1.0.0" }), { token: TOKEN });
+    const scope = bridge.registerScope(() => new McpServer({ name: "app", version: "1.0.0" }));
+    scope.revoke();
+    const { port, host } = new URL(bridge.url);
+    const send = (over: http.OutgoingHttpHeaders = {}, { method = "POST", path = "/mcp", body = '{"jsonrpc":"2.0","id":1,"method":"ping"}' } = {}) =>
+      new Promise<string>((resolve, reject) => {
+        const headers = { host, authorization: `Bearer ${TOKEN}`, accept: "application/json, text/event-stream", "content-type": "application/json", ...over };
+        const req = http.request({ host: "127.0.0.1", port, method, path, setHost: false, agent: false, headers }, (res) => {
+          let text = "";
+          res.on("data", (chunk) => (text += chunk)).on("end", () => {
+            const { error = text } = res.headers["content-type"] === "application/json" ? JSON.parse(text) : {};
+            resolve(`${res.statusCode} ${typeof error === "string" ? error : `${error.code} ${error.message}`}`.trim());
+          });
+        });
+        req.on("error", reject).end(method === "POST" ? body : undefined);
+      });
+    try {
+      expect(await send()).toContain('200 event: message\ndata: {"result":{},"jsonrpc":"2.0","id":1}');
+      expect({
+        "no token": await send({ authorization: "" }),
+        "wrong token": await send({ authorization: "Bearer nope" }),
+        "revoked scope": await send({ authorization: `Bearer ${scope.token}` }),
+        "another site": await send({ origin: "https://evil.example" }),
+        "this site too": await send({ origin: `http://${host}` }),
+        "sent from another site": await send({ "sec-fetch-site": "cross-site" }),
+        "name of another computer": await send({ host: `evil.example:${port}` }),
+        "name that hides another": await send({ host: `127.0.0.1@evil.example` }),
+        "another path": await send({}, { path: "/mcp?x" }),
+        // It is turned away by what it says it will send.
+        "too large": await send({ "content-length": 2 * 1024 * 1024 + 1 }, { body: "" }),
+        "no JSON": await send({}, { body: "{" }),
+        "no message": await send({}, { body: "{}" }),
+        "a form": await send({ "content-type": "text/plain" }),
+        "wants no stream": await send({ accept: "application/json" }),
+        "unknown version": await send({ "mcp-protocol-version": "1999-01-01" }),
+        "another method": await send({}, { method: "PUT" }),
+      }).toEqual({
+        "no token": "401 Unauthorized MCP bridge request",
+        "wrong token": "401 Unauthorized MCP bridge request",
+        "revoked scope": "401 Unauthorized MCP bridge request",
+        "another site": "403 Browser cross-origin requests are not allowed on the MCP bridge.",
+        "this site too": "403 Browser cross-origin requests are not allowed on the MCP bridge.",
+        "sent from another site": "403 Cross-site browser requests are not allowed on the MCP bridge.",
+        "name of another computer": "403 Non-loopback Host header rejected.",
+        "name that hides another": "403 Invalid or missing Host header rejected.",
+        "another path": "404 Not Found",
+        "too large": "413 MCP bridge request body too large.",
+        "no JSON": "400 Invalid JSON body",
+        "no message": "400 -32700 Parse error: Invalid JSON-RPC message",
+        "a form": "415 -32000 Unsupported Media Type: Content-Type must be application/json",
+        "wants no stream": "406 -32000 Not Acceptable: Client must accept both application/json and text/event-stream",
+        "unknown version": "400 -32000 Bad Request: Unsupported protocol version: 1999-01-01 (supported versions: 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05, 2024-10-07)",
+        "another method": "405 -32000 Method not allowed.",
+      });
+    } finally {
+      await bridge.close();
+    }
+  });
+
+  it.each(["2024-10-07", "2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"])("HTTP bridge serves a client of the first MCP SDK that speaks %s", async (version) => {
+    let stopped = false;
+    const bridge = await startLoopbackMcpBridge(() => {
+      const server = new McpServer({ name: "app", version: "1.0.0" });
+      server.registerTool("picture", { inputSchema: z.object({}) }, () => ({ content: [{ type: "image", data: "aGk=", mimeType: "image/png" }] }));
+      server.registerTool("fails", { inputSchema: z.object({}) }, () => { throw new Error("It broke."); });
+      server.registerTool("works", { inputSchema: z.object({ steps: z.number() }) }, async ({ steps }, { mcpReq }) => {
+        mcpReq.signal.addEventListener("abort", () => (stopped = true));
+        for (let progress = 1; progress <= steps; progress++) {
+          await new Promise((done) => setTimeout(done, 60));
+          await mcpReq.notify({ method: "notifications/progress", params: { progressToken: mcpReq._meta!.progressToken!, progress } });
+        }
+        return { content: [{ type: "text", text: "Done." }] };
+      });
+      return server;
+    });
+    const transport = new StreamableHTTPClientTransport(new URL(bridge.url), { requestInit: { headers: { Authorization: `Bearer ${bridge.token}` } } });
+    const send = transport.send.bind(transport);
+    transport.send = (message, options) =>
+      send("method" in message && message.method === "initialize" ? { ...message, params: { ...message.params, protocolVersion: version } } : message, options);
+    const client = new Client({ name: "old", version: "1.0.0" });
+    try {
+      await client.connect(transport);
+      expect(transport.protocolVersion).toBe(version);
+      expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(["picture", "fails", "works"]);
+      expect(await client.callTool({ name: "picture", arguments: {} })).toEqual({ content: [{ type: "image", data: "aGk=", mimeType: "image/png" }] });
+      expect(await client.callTool({ name: "fails", arguments: {} })).toEqual({ isError: true, content: [{ type: "text", text: "It broke." }] });
+      // Longer than it may be silent: each step that arrives starts the wait again.
+      const steps: number[] = [];
+      const long = await client.callTool({ name: "works", arguments: { steps: 6 } }, undefined, { timeout: 250, resetTimeoutOnProgress: true, onprogress: ({ progress }) => steps.push(progress) });
+      expect([steps, long.content]).toEqual([[1, 2, 3, 4, 5, 6], [{ type: "text", text: "Done." }]]);
+      // Hanging up ends the work.
+      const call = client.callTool({ name: "works", arguments: { steps: 100 } }, undefined, { onprogress: () => void client.close() });
+      await expect(call).rejects.toThrow("Connection closed");
+      await expect.poll(() => stopped).toBe(true);
+    } finally {
+      await client.close();
+      await bridge.close();
     }
   });
 

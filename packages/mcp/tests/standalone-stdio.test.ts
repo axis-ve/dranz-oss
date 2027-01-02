@@ -20,6 +20,23 @@ afterEach(() => {
 });
 
 describe("standalone dranz-mcp auto-thread initialization", () => {
+  it("gives work to every agent that has a name here, Grok included", async () => {
+    const projectDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "dranz-mcp-who-")));
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "dranz-mcp-home-")));
+    tmpDirs.push(projectDir, home);
+    // A home folder and a path with no agent in them, so none of this computer's own is started.
+    const env = { PATH: path.dirname(process.execPath), TMPDIR: os.tmpdir(), TEMP: os.tmpdir(), HOME: home, USERPROFILE: home, DRANZ_DATA_DIR: path.join(home, "state") };
+    const transport = new StdioClientTransport({ command: process.execPath, args: [path.resolve(import.meta.dirname, "../dist/stdio.js")], cwd: projectDir, env, stderr: "ignore" });
+    const client = new Client({ name: "t", version: "1.0.0" });
+    await client.connect(transport);
+    try {
+      const { content } = await client.callTool({ name: "dranz_delegate", arguments: { targetProvider: "grok", targetModel: "x", goal: "Say hi" } });
+      expect((content as Array<{ text: string }>)[0]!.text).toContain("Grok Build CLI (grok) not found");
+    } finally {
+      await client.close();
+    }
+  });
+
   it("spawns dranz-mcp over stdio in a clean folder and succeeds on the very first tool call with zero setup", async () => {
     const projectDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "dranz-mcp-proj-")));
     const dataParent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "dranz-mcp-data-")));
@@ -207,7 +224,7 @@ describe("standalone dranz-mcp auto-thread initialization", () => {
       const t = await standalone(dir);
       try {
         const done = await t.call("dranz_delegate", task);
-        expect(done).toMatchObject({ isError: false, json: { response: "Done." } });
+        expect(done).toMatchObject({ isError: false, json: { response: expect.stringMatching(/^Done\.\n\n\[Nobody answered a question/) } });
         expect(fs.readFileSync(path.join(dir, "made.txt"), "utf8")).toBe("made");
         expect(fs.existsSync(path.join(dir, "..", "outside.txt"))).toBe(false);
         for (const answer of t.answers.slice(1)) expect(answer).toMatch(/Nobody can be asked here\. Tell the person/);

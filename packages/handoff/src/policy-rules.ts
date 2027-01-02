@@ -19,6 +19,8 @@ const LISTS: Array<{ list: PatternList; effect: PolicyRule["effect"]; scope: str
   { list: "allowReadPatterns", effect: "allow", scope: "Commands" },
 ];
 
+const WIPE: PolicyRule = { id: "built_in:wipe", effect: "ask", rule: "Deletes the whole project, your home folder or a disk", isPattern: false, scope: "Everything", source: "built_in" };
+
 const BUILT_IN: PolicyRule[] = [
   { id: "built_in:destructive", effect: "ask", rule: "Deletes or discards work", isPattern: false, scope: "Everything", source: "built_in" },
   { id: "built_in:publish", effect: "ask", rule: "Publishes a package", isPattern: false, scope: "Everything", source: "built_in" },
@@ -39,8 +41,8 @@ const UNKNOWN_TOOL: PolicyRule = {
 
 const MODE_ALLOWS: Record<PermissionMode, string> = {
   ask: "Reading in the folder",
-  scoped_auto: "Reading, editing, and walled commands in the folder",
-  full_auto: "Walled commands and edits in the folder (internet open)",
+  scoped_auto: "Reading and editing in the folder, looking things up on the web, and commands in a sandbox",
+  full_auto: "Everything, without asking",
 };
 
 export interface PolicyRulesInput {
@@ -51,6 +53,7 @@ export interface PolicyRulesInput {
 
 export function listPolicyRules({ mode, grants, repoPolicy }: PolicyRulesInput): PolicyRule[] {
   const counted = effectiveMode(mode, repoPolicy);
+  const full = counted === "full_auto";
   const fromFile = (deny: boolean) =>
     LISTS.filter(({ effect }) => (effect === "deny") === deny).flatMap(({ list, effect, scope }) =>
       (repoPolicy?.[list] ?? []).map(
@@ -72,12 +75,13 @@ export function listPolicyRules({ mode, grants, repoPolicy }: PolicyRulesInput):
 
   return [
     ...fromFile(true),
-    ...BUILT_IN,
+    WIPE,
+    ...(full ? [] : BUILT_IN),
     ...fromFile(false),
     ...grantRules,
-    UNKNOWN_TOOL,
+    ...(full ? [] : [UNKNOWN_TOOL]),
     { id: "mode:allow", effect: "allow", rule: MODE_ALLOWS[counted], isPattern: false, scope: "Everything", source: "mode" },
-    ...(counted === "full_auto"
+    ...(full
       ? []
       : [{ id: "mode:ask", effect: "ask", rule: "Everything else", isPattern: false, scope: "Everything", source: "mode" } as const]),
   ];

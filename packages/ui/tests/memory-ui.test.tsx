@@ -7,7 +7,7 @@ import type {
   MemoryConflictPair,
   MemoryRecord,
 } from "@dranz-oss/protocol";
-import { Memory, MemoryConflict, MemoryNote } from "@dranz-oss/ui";
+import { Memory, MemoryBank, MemoryConflict, MemoryNote } from "@dranz-oss/ui";
 import { memoryBits } from "../src/lib/memory-words.js";
 
 function makeMemory(overrides: Partial<MemoryRecord> = {}): MemoryRecord {
@@ -232,6 +232,13 @@ describe("Memory", () => {
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Checking…" }).disabled).toBe(true);
   });
 
+  it("sets what an opened note says in once at every width, under its words and not further in", () => {
+    render(<ul><MemoryNote memory={makeMemory()} defaultOpen /></ul>);
+    const insets: string[] = [];
+    for (let up = screen.getByText("From").parentElement; up && up.tagName !== "LI"; up = up.parentElement) insets.push(...up.className.split(" ").filter((name) => /(?:^|:)pl-/.test(name)));
+    expect(insets).toEqual(["@max-md/row:pl-6", "@md/row:pl-6"]);
+  });
+
   it("opens the thread a note came from, when it has one", async () => {
     const user = userEvent.setup();
     const onOpenSource = vi.fn();
@@ -313,6 +320,14 @@ describe("Memory", () => {
 });
 
 describe("memoryBits", () => {
+  it("lays its buttons out in the pixels its lamps are drawn in, so larger text moves neither away from the other", () => {
+    render(<MemoryBank items={[makeMemory()]} />);
+    const wall = screen.getByLabelText("Every note");
+    expect([wall.style.gridTemplateColumns, wall.style.gridAutoRows, wall.parentElement!.style.padding]).toEqual(["repeat(auto-fill, 24px)", "24px", "8px"]);
+    // A size in rem: size-6, p-2.
+    for (const element of [wall.parentElement!, wall, ...wall.children]) expect(element.className).not.toMatch(/(?:^| )(?:size|[wh]|p[xytblr]?|gap)-\d/);
+  });
+
   it("gives each id its own pattern, and always the same one", () => {
     const all = Array.from({ length: 200 }, (_, i) => memoryBits(`mem_${i}`));
     expect(memoryBits("mem_7")).toEqual(all[7]);

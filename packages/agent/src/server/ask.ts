@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { startLoopbackMcpBridge } from "@dranz-oss/mcp";
 import { createModelPin, pickDefaultModel, type ConversationTurn, type HybridRoutingMode, type PrivacyTier, type ProviderId, type ProviderStatus } from "@dranz-oss/protocol";
 import { isLocalTarget, type ProviderRegistry } from "@dranz-oss/providers";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import pLimit from "p-limit";
 import type { z } from "zod";
+import { toolInput } from "./tool-input.js";
 
 /** The form an answer has to take. Your model fills it in as if it were a tool. */
 export interface AnswerForm<Shape extends z.ZodObject = z.ZodObject> {
@@ -83,7 +84,7 @@ export function createAsk({ registry, folder, limit, routing }: { registry: () =
     const done = new AbortController();
     const bridge = as && (await startLoopbackMcpBridge(() => {
       const server = new McpServer({ name: "app", version: "1.0.0" });
-      server.registerTool(as.name, { description: as.description ?? "Give your answer with this.", inputSchema: as.input.loose() }, async (input: unknown) => {
+      server.registerTool(as.name, { description: as.description ?? "Give your answer with this.", inputSchema: toolInput(as.input.loose()) }, async (input: unknown) => {
         const parsed = as.input.safeParse(input);
         if (parsed.success) filled = parsed.data;
         else refused = parsed.error.issues.map((i) => `${i.path.join(".") || "answer"}: ${i.message}`).join("; ");
@@ -107,7 +108,7 @@ export function createAsk({ registry, folder, limit, routing }: { registry: () =
           signal: signal ? AbortSignal.any([signal, done.signal]) : done.signal,
           ...(as ? { builtInTools: false, maxToolRounds: 1, mcpServers: [{ name: "app", plainNames: true, url: url!, headers: { Authorization: `Bearer ${token}` } }] } : { enableTools: false }),
         },
-        { ...(onText && !as ? { onDelta: onText } : {}), onPermissionRequest: async (request) => (as && request.toolName.endsWith(as.name) ? { approved: true } : { approved: false, reason: "This only answers a question." }) },
+        { ...(onText && !as ? { onDelta: onText } : {}), onPermissionRequest: async (request) => (as && request.toolName.endsWith(as.name) ? { approved: true } : { approved: false, refusedBy: "rules", reason: "This only answers a question." }) },
       );
       if (!as) return turn.text;
     } catch (err) {

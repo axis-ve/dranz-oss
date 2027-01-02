@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
 import { startLoopbackMcpBridge, type HttpMcpBridge } from "@dranz-oss/mcp";
 import type { McpServerSpec } from "@dranz-oss/protocol";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { z } from "zod";
+import { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import { toolInput } from "./tool-input.js";
 
 export interface AgentToolContext {
   project: string;
@@ -158,10 +159,10 @@ export class OwnTools {
   private serve(thread: string, line: Line): McpServer {
     const server = new McpServer({ name: SERVER, version: "1.0.0" });
     for (const { name, description, input, run, toModel, ask } of this.byName.values()) {
-      server.registerTool(name, { description, inputSchema: input.shape }, async (args: Record<string, unknown>, extra) => {
+      server.registerTool(name, { description, inputSchema: toolInput("_zod" in input ? z.object(input.shape) : (input as z.ZodObject).strip()) }, async (args: Record<string, unknown>, ctx) => {
         const at = line.changes.findIndex((change) => change.name === name && isDeepStrictEqual(input.safeParse(change.asked).data, args));
         const change = at < 0 ? undefined : line.changes.splice(at, 1)[0];
-        const data = (await run(change?.input ?? args, { project: this.project, thread, changed: Boolean(change), signal: AbortSignal.any([extra.signal, line.over.signal]) })) ?? null;
+        const data = (await run(change?.input ?? args, { project: this.project, thread, changed: Boolean(change), signal: AbortSignal.any([ctx.mcpReq.signal, line.over.signal]) })) ?? null;
         if (ask !== false) this.changed();
         const answer = toModel ? (toModel(data as never) ?? null) : data;
         // The model has to know that something else was done than it asked for.

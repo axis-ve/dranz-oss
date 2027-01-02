@@ -39,11 +39,11 @@ export function movePath(file: string, from: string, to: string): string {
   return path.isAbsolute(file) && !rest.startsWith("..") && !path.isAbsolute(rest) ? path.join(to, rest) + (/[\\/]$/.test(file) && rest ? path.sep : "") : file;
 }
 
-/** The path from the project on. One outside the project stays whole. Agents follow links, so both spellings count. */
+/** The path from the project on, with `/` as Git writes it. One outside the project stays whole. Agents follow links, so both spellings count. */
 export function pathInProject(file: string, projectPath: string): string {
   const real = fs.existsSync(projectPath) ? fs.realpathSync.native(projectPath) : projectPath;
   const inside = [projectPath, real].map((root) => path.relative(root, file)).find((p) => p && p.split(path.sep)[0] !== ".." && !path.isAbsolute(p));
-  return inside ?? file;
+  return inside?.split(path.sep).join("/") ?? file;
 }
 
 const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
@@ -75,11 +75,13 @@ export function allowedImageRoots(projectPath?: string, extraRoots?: readonly st
   return [...out];
 }
 
-/** Reads an attached image without following symlinks (`O_NOFOLLOW`) and rejects non-regular or oversized files. */
+/** Reads an attached image without following symlinks (`O_NOFOLLOW`, which Windows lacks) and rejects non-regular or oversized files. */
 export function readImageFileSafe(localPath: string): Buffer {
   const noFollow = typeof fs.constants.O_NOFOLLOW === "number" ? fs.constants.O_NOFOLLOW : 0;
   const fd = fs.openSync(localPath, fs.constants.O_RDONLY | noFollow);
   try {
+    // A link has a number of its own, other than that of the file it leads to.
+    if (!noFollow && fs.lstatSync(localPath, { bigint: true }).ino !== fs.fstatSync(fd, { bigint: true }).ino) throw new Error(`Refusing to follow a link: ${localPath}`);
     const st = fs.fstatSync(fd);
     if (!st.isFile() || st.size > MAX_IMAGE_BYTES) throw new Error(`Refusing non-regular or oversized image artifact: ${localPath}`);
     return fs.readFileSync(fd);

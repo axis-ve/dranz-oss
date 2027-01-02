@@ -2389,7 +2389,7 @@ async function Module2(moduleArg = {}) {
           }
           args = args.join(",");
           var func = `(${args}) => { ${body} };`;
-          ASM_CONSTS[start] = eval(func);
+          ASM_CONSTS[start] = (() => { throw new Error("This grammar brings a script."); })();
         }
         __name(addEmAsm, "addEmAsm");
         if ("__start_em_asm" in moduleExports) {
@@ -2412,7 +2412,7 @@ async function Module2(moduleArg = {}) {
             }
           }
           var func = `(${jsArgs}) => ${body};`;
-          moduleExports[name] = eval(func);
+          moduleExports[name] = (() => { throw new Error("This grammar brings a script."); })();
         }
         __name(addEmJs, "addEmJs");
         for (var name in moduleExports) {

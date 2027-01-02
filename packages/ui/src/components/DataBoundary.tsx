@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "../lib/cn.js";
+import { INK_FILL } from "../lib/surfaces.js";
 import { Card, type CardProps } from "./Card.js";
 import { Truncate } from "./Text.js";
 
@@ -30,7 +31,7 @@ export interface DataBoundaryProps extends Omit<CardProps, "children"> {
   basis?: string;
 }
 
-const CELL = "size-2 shrink-0 bg-foreground";
+const CELL = `size-2 shrink-0 ${INK_FILL}`;
 
 /** How far each kind of data travels. A line ends where the data does; a bar across it means it is held there. */
 export function DataBoundary({ title = "Where data goes", zones, flows, basis, ref, ...frame }: DataBoundaryProps) {
@@ -67,8 +68,8 @@ export function DataBoundary({ title = "Where data goes", zones, flows, basis, r
                       {known && (i === 0 || i === at) ? <i className={cn(CELL, "relative")} /> : null}
                     </span>
                   ))}
-                  {known ? <i className="absolute top-1/2 h-px -translate-y-1/2 bg-foreground" style={{ left: `${half}%`, width: `${end - half}%` }} /> : null}
-                  {held ? <i className="absolute top-1/2 h-6 w-1 -translate-1/2 bg-foreground" style={{ left: `${end}%` }} /> : null}
+                  {known ? <i className={cn("absolute top-1/2 h-px -translate-y-1/2", INK_FILL)} style={{ left: `${half}%`, width: `${end - half}%` }} /> : null}
+                  {held ? <i className={cn("absolute top-1/2 h-6 w-1 -translate-1/2", INK_FILL)} style={{ left: `${end}%` }} /> : null}
                 </div>
               </li>
             );

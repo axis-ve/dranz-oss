@@ -192,6 +192,14 @@ export const REPORT_TIED: ReportCardData = {
   models: [model("codex", "beta-2", 19, { grade: "A", undone: 1, typicalMs: 52_000 }), model("claude", "alpha-3", 11, { grade: "B", failed: 1, typicalMs: 38_000 })],
 };
 
+const member = (provider: ProviderId, title: string, more: Partial<SwarmSnapshot["tasks"][number]>): SwarmSnapshot["tasks"][number] => ({
+  id: provider, title, provider, model: "alpha-3", state: "done", activity: work(30, provider.length), activityMs: 1_000, startedAt: after(1), durationMs: 41_000, tokens: 9_120,
+  summary: "The loop in `total()` runs **one too far**, `src/cart.ts:12`.", reply: "I accept what Codex says about the discount. I had missed it.", ...more,
+});
+export const COUNCIL: SwarmSnapshot = {
+  swarmId: "co", threadId: "t", kind: "council", goal: "Review my changes", phase: "done", maxWorkers: 4, tokens: 41_230, costUsd: 0, startedAt: AT, updatedAt: after(56),
+  tasks: [member("claude", "Claude", {}), member("codex", "Codex", {}), member("agy", "Antigravity", {}), member("grok", "Grok", { model: "", state: "failed", error: "Not signed in", activity: [], startedAt: undefined, durationMs: undefined, tokens: undefined, summary: undefined, reply: undefined })],
+};
 export const SWARM_DONE: SwarmSnapshot = {
   ...SWARM,
   phase: "done",

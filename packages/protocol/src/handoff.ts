@@ -177,9 +177,15 @@ export interface DelegateRequest {
   sourceModel: string;
   target: ModelPin;
   goal: string;
+  /** What the person wrote, tags and all. It is saved in the conversation before the work starts, like any message. */
+  message?: string;
+  /** The group this is one part of. */
+  swarmId?: string;
   acceptanceCriteria?: string[];
   artifactIds?: string[];
   permissionMode?: PermissionMode;
+  /** It can look and not touch: every question it has is answered with no, and nothing that was allowed before counts. Being refused then does not mean that it could not do its work. */
+  readOnly?: boolean;
   maxPromptChars?: number;
   signal?: AbortSignal;
 }

@@ -23,6 +23,15 @@ describe("setProjectPrivacyTier", () => {
   });
 });
 
+describe("updateThread", () => {
+  it("is found by its new title, and no longer by the old one", () => {
+    const [renamed, other] = [thread("Untitled draft"), thread("Untitled notes")];
+    store.updateThread(renamed, { title: "Invoice export" });
+    expect(store.search("invoice")).toMatchObject([{ entityType: "thread", entityId: renamed, title: "Invoice export" }]);
+    expect(store.search("untitled").map((hit) => hit.entityId)).toEqual([other]);
+  });
+});
+
 describe("deleteThread", () => {
   it("removes what was said, leaves other threads alone, and keeps what was spent", () => {
     const [gone, kept] = [thread("secret plan"), thread("other plan")];

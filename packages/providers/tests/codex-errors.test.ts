@@ -16,6 +16,7 @@ describe("a failed Codex turn", () => {
 
   it("keeps the HTTP status, and has words when Codex gives none", () => {
     expect(codexTurnError("codex", { message: "Lost.", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 502 } } })).toMatchObject({ code: "network_error", status: 502, retryable: true });
+    expect(codexTurnError("codex", { message: "Pay.", codexErrorInfo: { responseTooManyFailedAttempts: { httpStatusCode: 402 } } })).toMatchObject({ code: "rate_limited", retryable: false });
     expect(codexTurnError("codex", undefined)).toMatchObject({ message: "Codex turn failed", code: "provider_error" });
   });
 });

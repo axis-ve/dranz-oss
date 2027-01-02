@@ -2,6 +2,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   ProviderError,
+  type DranzPolicyFile,
   type ImageSupport,
   type MadeImage,
   type MakeImageRequest,
@@ -14,6 +15,7 @@ import type { PermissionGate } from "../permission-gate.js";
 import { startProgram } from "../process.js";
 import { providerChildEnv } from "../sandbox-env.js";
 import { GEMINI_SIGN_IN } from "../sign-in-env.js";
+import { buildAgySandboxSettings } from "../wall.js";
 import { agyHookSources, describeHookSources, privateAgyHome } from "./agy-home.js";
 import { AcpAdapter, readAcpModels, type AcpStep, type SpawnedAcpProcess } from "./acp.js";
 
@@ -80,6 +82,7 @@ export class AntigravityAcpAdapter extends AcpAdapter {
       heartbeatIntervalMs: opts.heartbeatIntervalMs,
       preferredModeId: "default",
       isCustomAcp: false,
+      shell: "powershell",
     });
     this.personalMcpServers = opts.personalMcpServers ?? false;
     this.personalSettings = opts.personalSettings ?? false;
@@ -94,9 +97,18 @@ export class AntigravityAcpAdapter extends AcpAdapter {
     return found ? { path: found.path, version: found.version } : null;
   }
 
+  /** Its own sandbox takes our rules, and it says with each command whether that runs in it. Tried on macOS with 1.6.7. */
+  protected override sandboxFor(version: string | undefined): "own" | undefined {
+    const [major = 0, minor = 0, patch = 0] = (/\d+\.\d+\.\d+/.exec(version ?? "")?.[0] ?? "").split(".").map(Number);
+    return process.platform === "darwin" && !this.personalSettings && major * 1e6 + minor * 1e3 + patch >= 1_006_007 ? "own" : undefined;
+  }
+
   /** Starts Antigravity with scrubbed child env and by default a private folder removed once it stops. */
-  protected override spawnProcess(binPath: string, cwd: string): SpawnedAcpProcess {
-    const home = this.personalSettings ? undefined : privateAgyHome({ personalMcpServers: this.personalMcpServers });
+  protected override spawnProcess(binPath: string, cwd: string, sandboxPolicy?: DranzPolicyFile | null): SpawnedAcpProcess {
+    const home = this.personalSettings ? undefined : privateAgyHome({
+      personalMcpServers: this.personalMcpServers,
+      ...(sandboxPolicy !== undefined ? { sandbox: buildAgySandboxSettings({ projectPath: cwd, repoPolicy: sandboxPolicy }) } : {}),
+    });
     const child = startProgram(binPath, [...this.baseArgs, ...(home?.args ?? [])], {
       cwd,
       env: providerChildEnv(/^(?:GEMINI_|AGY_)/i, undefined, GEMINI_SIGN_IN),

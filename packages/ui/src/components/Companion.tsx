@@ -59,7 +59,7 @@ export function Companion({
 
   return (
     <div
-      data-slot="perch" data-theme="night" className={cn("group relative w-full min-w-0 rounded-lg bg-(--hood) font-sans text-foreground", className)}
+      data-slot="perch" data-theme="night" className={cn("group relative w-full min-w-0 rounded-lg forced-color-adjust-none bg-(--hood) font-sans text-foreground", className)}
       onPointerEnter={() => setPeek(true)} onPointerLeave={() => setPeek(false)} {...rest}
     >
       {/* It lies under everything, so a figure with details can be a button of its own. */}
