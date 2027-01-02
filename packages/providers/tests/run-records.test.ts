@@ -167,6 +167,35 @@ describe("run records", () => {
     expect(seen).toContain("The user stopped it part-way");
   });
 
+  it("saves what the person wrote to a helper, once, before the helper's work", async () => {
+    const { store, project, thread, team, adapter } = setup();
+    let seen = "";
+    adapter.turn = async (req, callbacks) => { seen = req.prompt; return good(req, callbacks); };
+    await team.delegate({ threadId: thread.id, projectId: project.id, sourceProvider: "claude", sourceModel: "x", target: createModelPin("ollama", "small"), goal: "check the tests", message: "@ollama check the tests" });
+    const events = store.listEvents(thread.id);
+    expect(events.map(({ type }) => type)).toEqual(["user_message", "delegate_started", "delegate_completed"]);
+    expect(events[0]!.payload).toMatchObject({ text: "@ollama check the tests", artifactIds: [] });
+    expect(seen).not.toContain("@ollama");
+  });
+
+  it("lets a helper that may only read change nothing, whoever says yes, and counts its work as done", async () => {
+    const { project, thread, team, adapter, runs } = setup();
+    const allowed: boolean[] = [];
+    adapter.turn = async (req, callbacks) => {
+      const gate = new PermissionGate({ ...req, provider: "ollama", callbacks });
+      allowed.push((await gate.authorize({ toolName: "edit_file", targetPaths: ["a.ts"] })).allowed);
+      return good(req, callbacks);
+    };
+    const look = (readOnly: boolean) => team.delegate(
+      { threadId: thread.id, projectId: project.id, sourceProvider: "claude", sourceModel: "x", target: createModelPin("ollama", "small"), goal: "Look", permissionMode: "full_auto", readOnly },
+      { onPermissionRequest: async () => ({ approved: true }) },
+    );
+    await look(false);
+    expect(await look(true)).not.toHaveProperty("refusedBy");
+    expect(allowed).toEqual([true, false]);
+    expect(runs().map(({ result }) => result)).toEqual(["finished", "finished"]);
+  });
+
   it("saves the same on the thread for a swarm task, unless its copy holds changes after all", async () => {
     const { store, project, thread, team, adapter } = setup();
     const repo = fs.mkdtempSync(path.join(os.tmpdir(), "dranz-refused-"));

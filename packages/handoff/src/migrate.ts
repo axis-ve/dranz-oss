@@ -29,6 +29,15 @@ export function migrate(db: DatabaseSync): void {
     }
   }
   moveOldMemories(db);
+  indexNewTitles(db);
+}
+
+/** Up to 0.2.1 a renamed thread was found by its old title only. No step of its own, so those versions can still open the database. */
+function indexNewTitles(db: DatabaseSync): void {
+  if (columns(db, "search_fts").length === 0 || columns(db, "threads").length === 0) return;
+  const stale = db.prepare("SELECT f.rowid AS row, t.title FROM search_fts f JOIN threads t ON t.id = f.entity_id WHERE f.entity_type = 'thread' AND f.title != t.title").all() as Array<{ row: number; title: string }>;
+  const update = db.prepare("UPDATE search_fts SET title = ?, body = ? WHERE rowid = ?");
+  for (const { row, title } of stale) update.run(title, title, row);
 }
 
 const columns = (db: DatabaseSync, table: string): string[] =>

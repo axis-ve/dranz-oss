@@ -172,7 +172,7 @@ export function CompanionPager({ lines, state, hood = false, peek = false, hues 
   }, [copy, state, hood, hue.dye]);
 
   return (
-    <div data-slot="lamp-line" aria-hidden ref={useBothRefs(boxRef, ref)} className={cn("relative h-10 w-full overflow-clip rounded-lg bg-(--hood)", className)} {...rest}>
+    <div data-slot="lamp-line" aria-hidden ref={useBothRefs(boxRef, ref)} className={cn("relative h-10 w-full overflow-clip rounded-lg forced-color-adjust-none bg-(--hood)", className)} {...rest}>
       <canvas ref={canvasRef} className="absolute inset-0 size-full" />
     </div>
   );

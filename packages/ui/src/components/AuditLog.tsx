@@ -160,6 +160,9 @@ export function AuditLog({
   const { startIndex = 0, endIndex = rows.length - 1 } = virtualizer.range ?? {};
   const tabStop = Math.max(startIndex, Math.min(endIndex, focused));
 
+  // A scrollbar that takes room narrows the rows. The headings then leave the same room, or they stand beside their columns.
+  const scrolls = virtualizer.getTotalSize() > (virtualizer.scrollRect?.height || maxHeight);
+
   const actors = useMemo(() => [...new Set(entries.map((e) => e.actor))].sort((a, b) => a.localeCompare(b)), [entries]);
   const filterOf = (id: string) => (filters.find((f) => f.id === id)?.value as string | undefined) ?? "";
   const setFilter = (id: string, value: string) => setFilters((all) => [...all.filter((f) => f.id !== id), ...(value ? [{ id, value }] : [])]);
@@ -236,7 +239,7 @@ export function AuditLog({
       </div>
 
       <div role="table" aria-label={title} aria-rowcount={rows.length + 1} className="flex min-h-0 flex-1 flex-col">
-        <div role="row" aria-rowindex={1} className={cn(GRID, TABLE_HEAD_ROW, "shrink-0")}>
+        <div role="row" aria-rowindex={1} className={cn(GRID, TABLE_HEAD_ROW, "shrink-0", scrolls && "overflow-hidden [scrollbar-gutter:stable]")}>
           <span role="columnheader" aria-sort={newestFirst ? "descending" : "ascending"}>
             <button
               type="button" title={newestFirst ? "Newest first" : "Oldest first"}

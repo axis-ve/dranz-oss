@@ -14,6 +14,7 @@ export {
   type VeniceGenerateImageResult,
   type VeniceImageModelInfo,
 } from "./adapters/venice.js";
+export { BUILT_IN_ADAPTERS } from "./built-in.js";
 export { agentInstructions, refinePromptWithProvider, type RefinePromptOptions } from "./commander.js";
 export { redactToolOutputForCloud, scrubTurnRequestForCloud, shouldRedactForCloud } from "./prompt.js";
 export { withoutModelKeys } from "./model-keys.js";

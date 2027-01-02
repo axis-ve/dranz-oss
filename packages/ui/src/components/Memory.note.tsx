@@ -112,7 +112,7 @@ export function MemoryNote({
   return (
     <li data-slot="memory-row" data-memory-id={memory.id} data-status={memory.status} className={cn("w-full min-w-0 list-none font-sans", className)} {...rest}>
       <SettingsRow
-        wrap title={memory.value} icon={<MemoryMark memory={memory} anchor={anchor} disputed={disputed} />} open={shown} onOpenChange={setShown} className="@container w-full"
+        wrap title={memory.value} icon={<MemoryMark memory={memory} anchor={anchor} disputed={disputed} />} open={shown} onOpenChange={setShown}
         description={
           <span className="flex min-w-0 flex-wrap gap-x-2 tabular-nums">
             {tone ? <span className={tone}>{disputed && !blocked ? "In conflict" : standing.label}</span> : null}
@@ -121,7 +121,7 @@ export function MemoryNote({
         }
         control={canApprove ? <Button variant="outline" size="dense" disabled={busy} onClick={() => void run(() => onApprove(memory.id))}>{blocked ? "Allow" : "Verify"}</Button> : undefined}
         details={
-          <div className="flex flex-col gap-3 pt-1 pb-1 pl-6">
+          <div className="flex flex-col gap-3 pt-1 pb-1 @max-md/row:pl-6">{/* With room for it, the row sets it in. */}
             <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-3 @lg:grid-cols-4">
               <Detail label="From">{origin(memory)}</Detail>
               <Detail label="Used"><span className="tabular-nums">{used === 0 ? "Not yet" : `${used === 1 ? "Once" : `${used} times`}${memory.lastAccessedAt ? `, ${used === 1 ? "" : "last "}on ${dayOf(memory.lastAccessedAt)}` : ""}`}</span></Detail>

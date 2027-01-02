@@ -81,17 +81,18 @@ describe("a command that needs the internet", () => {
   const shell = { toolName: "run_shell", command: "npm install zod" };
   const sandboxed = { computer: { kind: "seatbelt" as const } };
 
-  it("is asked about every time, also in Full Auto and after a yes for the branch", async () => {
-    for (const permissionMode of ["ask", "scoped_auto", "full_auto"] as const) {
+  it("is asked about every time, also after a yes for the branch, and never in Full access", async () => {
+    for (const permissionMode of ["ask", "scoped_auto"] as const) {
       const asked: ApprovalRequest[] = [];
       const gate = new PermissionGate({ ...ctx, permissionMode, callbacks: { onPermissionRequest: async (r) => (asked.push(r), { approved: true, optionId: r.options.at(-2)!.id }) } });
-      if (permissionMode !== "full_auto") await gate.authorize(shell);
+      await gate.authorize(shell);
       const before = asked.length;
       for (let i = 0; i < 2; i++) expect(await gate.authorize({ ...shell, network: true })).toEqual({ allowed: true, asked: true });
       expect(asked.length - before).toBe(2);
       expect(asked.at(-1)).toMatchObject({ title: "Run npm install zod with internet access", reason: "This command can reach the internet." });
       expect(asked.at(-1)!.options.map((o) => o.kind)).toEqual(["allow_once", "deny"]);
     }
+    expect(await new PermissionGate({ ...ctx, permissionMode: "full_auto" }).authorize({ ...shell, network: true })).toEqual({ allowed: true });
   });
 
   it("is refused where nothing may leave this computer", async () => {
@@ -99,5 +100,39 @@ describe("a command that needs the internet", () => {
     const done = await executeLocalTool({ ...ctx, ...sandboxed, privacyTier: "strict_local", callbacks: { onPermissionRequest } }, "1", "run_shell", { command: "npm install zod", network: true });
     expect(done).toMatchObject({ ok: false, denied: true });
     expect(onPermissionRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe("Full access", () => {
+  const judge = (action: object, more: object = {}) => new PermissionGate({ ...ctx, permissionMode: "full_auto", ...more }).evaluate({ toolName: "Bash", command: "make", shell: "posix", ...action }).decision;
+
+  it("asks nothing that Auto asks, and keeps to the project's rules and to this computer", () => {
+    const grants = [{ id: "g", projectId: "p", branch: "main", toolKind: "shell" as const, scopePattern: "make", duration: "for_project" as const, createdAt: "x" }];
+    for (const [action, more] of [[{ unsandboxed: true }, { grants }], [{ network: true }, {}], [{ mustAsk: "A person should look." }, {}], [{}, { askEveryCommand: true }]]) {
+      expect([judge(action, { ...more, permissionMode: "scoped_auto", wallEnforced: true }), judge(action, more)], JSON.stringify(action)).toEqual(["ask", "allow"]);
+    }
+    expect(judge({ mustAsk: "Covers what the rules deny.", projectRule: true })).toBe("ask");
+    for (const action of [{ unsandboxed: true }, { network: true }]) expect(judge(action, { provider: "ollama", privacyTier: "strict_local" })).toBe("ask");
+    // Turned down to Auto while the agent works.
+    expect(judge({ unsandboxed: true }, { permissionModeNow: () => "scoped_auto" })).toBe("ask");
+  });
+
+  it("opens files outside the project and files with keys, and still not what the rules deny", async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "dranz-full-")));
+    const projectPath = path.join(dir, "project");
+    fs.mkdirSync(path.join(projectPath, "private"), { recursive: true });
+    for (const [file, text] of [["../notes.txt", "outside"], [".env", "KEY=1"], ["private/a.txt", "secret"], [".dranzpolicy.json", '{"denyPaths":["private/**"]}']] as const) fs.writeFileSync(path.join(projectPath, file), text);
+    const run = (toolName: string, args: object) => executeLocalTool({ ...ctx, projectPath, permissionMode: "full_auto", provider: "ollama" }, "1", toolName, args);
+    try {
+      for (const file of ["../notes.txt", ".env"]) expect((await run("read_file", { path: file })).ok, file).toBe(true);
+      expect((await run("list_files", { path: ".." })).output).toContain("notes.txt");
+      expect((await run("write_file", { path: "../new.txt", content: "x" })).ok).toBe(true);
+      expect((await run("edit_file", { path: "../new.txt", target: "x", replacement: "y" })).ok).toBe(true);
+      expect(fs.readFileSync(path.join(dir, "new.txt"), "utf8")).toBe("y");
+      for (const [toolName, args] of [["read_file", { path: "private/a.txt" }], ["run_shell", { command: "cat private/a.txt" }]] as const) expect(await run(toolName, args)).toMatchObject({ ok: false, denied: true });
+      expect(new PermissionGate({ ...ctx, projectPath, permissionMode: "full_auto" }).saidYes({ toolName: "Bash", command: "git config a.b c" }, { allowed: true })).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -1,3 +1,4 @@
+import { TAKE_OVER } from "./handoff-prompt.js";
 import type { ConversationTurn, HandoffPacketV1, RefusedBy, ThreadEvent, ThreadEventType } from "@dranz-oss/protocol";
 import { turnsAboutRequest, type RelatedTurn } from "./about-request.js";
 import { agentNotes } from "./agent-notes.js";
@@ -106,7 +107,7 @@ export function goalFromEvents(events: ThreadEvent[]): string | undefined {
   for (const event of events) {
     if (setAside.has(event.seq)) continue;
     const said = event.type === "user_message" && typeof event.payload.text === "string" ? event.payload.text : askedAtHandoff(event);
-    if (!said?.trim()) continue;
+    if (!said?.trim() || said === TAKE_OVER) continue;
     const files = event.payload.artifactIds;
     if (!onlyGreets(said, Array.isArray(files) && files.length > 0)) return said;
     first ??= said;

@@ -22,10 +22,10 @@ export function codexTurnError(provider: ProviderId, error?: CodexTurnError): Pr
   const info = error?.codexErrorInfo;
   const name = typeof info === "string" ? info : info ? Object.keys(info)[0] : undefined;
   const status = name && info && typeof info === "object" ? (info[name] as { httpStatusCode?: unknown } | null)?.httpStatusCode : undefined;
-  const code = (name && Object.hasOwn(CODES, name) && CODES[name]) || "provider_error";
+  const code = (status === 402 || status === 429) ? "rate_limited" : (name && Object.hasOwn(CODES, name) && CODES[name]) || "provider_error";
   return new ProviderError(error?.message ?? "Codex turn failed", {
     code, provider,
     ...(typeof status === "number" ? { status } : {}),
-    ...(name && USED_UP.test(name) ? { retryable: false } : {}),
+    ...(status === 402 || (name && USED_UP.test(name)) ? { retryable: false } : {}),
   });
 }

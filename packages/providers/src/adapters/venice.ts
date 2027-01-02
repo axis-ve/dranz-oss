@@ -7,7 +7,7 @@ import {
 } from "@dranz-oss/protocol";
 import { z } from "zod";
 import { ASSUMED_CONTEXT_TOKENS, HttpStatusError, LiveModelList, namedEfforts, readJson, withoutUnset } from "../model-list.js";
-import { buildHttpProbeStatus, httpCapabilities, httpStatusToProviderError, runHttpAdapterTurn, toProviderError } from "../openai-loop.js";
+import { buildHttpProbeStatus, DEFAULT_MAX_RETRIES, httpCapabilities, httpStatusToProviderError, runHttpAdapterTurn, toProviderError } from "../openai-loop.js";
 import { imageTypeOf } from "../images.js";
 import { TtlCache } from "../ttl-cache.js";
 
@@ -17,7 +17,7 @@ const CATALOG_TTL_MS = 10 * 60_000;
 export interface VeniceAdapterOptions {
   apiKey?: string | (() => string | undefined);
   baseUrl?: string;
-  /** Tries again after a rate limit or a server error. Defaults to 2. */
+  /** Tries again after a rate limit, a server error or a lost connection. Defaults to 2. */
   maxRetries?: number;
 }
 
@@ -142,7 +142,7 @@ export class VeniceAdapter implements ProviderAdapter {
     this.getApiKey = () => modelKey(typeof configuredKey === "function" ? configuredKey() : (configuredKey ?? process.env.VENICE_API_KEY));
     this.baseUrl = (opts.baseUrl ?? "https://api.venice.ai/api/v1").replace(/\/+$/, "");
     this.endpoint = this.baseUrl;
-    this.maxRetries = opts.maxRetries ?? 2;
+    this.maxRetries = opts.maxRetries ?? DEFAULT_MAX_RETRIES;
   }
 
   /** The list is public, and Venice gives it to a wrong key too. So the key is checked where only a right one gets an answer. */

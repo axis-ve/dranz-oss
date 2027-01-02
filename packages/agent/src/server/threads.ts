@@ -403,14 +403,22 @@ export class Threads {
         permissionMode: route.permissionMode,
         privacyTier: route.privacyTier,
       };
+      const onTurn: ProviderTurnCallbacks = {
+        onDelta: (delta) => turn.text(delta),
+        onToolCall: (call) => turn.stepStarted(call),
+        onToolResult: (result) => turn.stepEnded(result),
+      };
       if (agents > 1) {
-        const { snapshot, synthesisText } = await this.orchestrator.runSwarm(
-          { threadId: thread.id, goal: text, maxWorkers: agents, permissionMode: route.permissionMode, snapshot: turnSnapshot, signal },
-          { onSwarmUpdate: (swarm) => turn.swarm(swarm), onPermissionRequest },
+        const { snapshot, synthesisText, alone } = await this.orchestrator.runSwarm(
+          { threadId: thread.id, goal: text, maxWorkers: agents, permissionMode: route.permissionMode, snapshot: turnSnapshot, systemPrompt: this.options.instructions, signal },
+          { onSwarmUpdate: (swarm) => turn.swarm(swarm), onPermissionRequest, onAlone: onTurn },
         );
         signal.throwIfAborted();
-        turn.swarm(snapshot);
-        turn.text(synthesisText);
+        // A job that did not split was answered as it was written, like any message.
+        if (!alone) {
+          turn.swarm(snapshot);
+          turn.text(synthesisText);
+        }
       } else {
         await this.orchestrator.sendMessage(
           {
@@ -420,12 +428,7 @@ export class Threads {
             snapshot: turnSnapshot,
             signal,
           },
-          {
-            onDelta: (delta) => turn.text(delta),
-            onToolCall: (call) => turn.stepStarted(call),
-            onToolResult: (result) => turn.stepEnded(result),
-            onPermissionRequest,
-          },
+          { ...onTurn, onPermissionRequest },
         );
       }
       turn.finish(await changes());
@@ -486,8 +489,8 @@ export class Threads {
     const own = this.options.ownTools.find(request.toolName, { requireServerPrefix: true });
     if (own?.ask === false) return { approved: true };
     const why = own?.check && (await this.options.ownTools.refusal(threadId, own, inputOf(request.detail).input));
-    if (why !== undefined) return { approved: false, reason: why };
-    if (withdrawn?.aborted || run.controller.signal.aborted || this.runs.get(threadId) !== run) return { approved: false, reason: "Request withdrawn" };
+    if (why !== undefined) return { approved: false, refusedBy: "rules", reason: why };
+    if (withdrawn?.aborted || run.controller.signal.aborted || this.runs.get(threadId) !== run) return { approved: false, unanswered: true, reason: "Request withdrawn" };
     return new Promise((resolve) => {
       const settle = (decision: ApprovalDecision) => {
         if (!run.questions.delete(request.id)) return;
@@ -495,7 +498,7 @@ export class Threads {
         this.emitActivity(threadId);
       };
       run.questions.set(request.id, { request: own ? { ...request, title: `Use ${own.name}`, ...inputOf(request.detail) } : request, settle });
-      withdrawn?.addEventListener("abort", () => settle({ approved: false, reason: "Request withdrawn" }), { once: true });
+      withdrawn?.addEventListener("abort", () => settle({ approved: false, unanswered: true, reason: "Request withdrawn" }), { once: true });
       this.emitActivity(threadId);
     });
   }

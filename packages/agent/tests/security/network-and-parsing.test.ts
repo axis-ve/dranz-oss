@@ -163,6 +163,7 @@ describe("safety: network and parsing", () => {
         grants: [],
         toolName: "run_shell",
         command,
+        shell: "posix",
         wallEnforced: true,
       });
 

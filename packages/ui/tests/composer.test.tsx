@@ -9,6 +9,7 @@ import {
   ComposerInput,
   ComposerSend,
   ComposerToolbar,
+  Dialog,
   useComposer,
 } from "@dranz-oss/ui";
 
@@ -125,6 +126,47 @@ describe("Composer", () => {
     await user.type(box(), "#ap{Escape}");
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("runs a command when a press ends on it, not when a finger lands to scroll the list, and keeps the focus", () => {
+    const onRun = vi.fn();
+    render(<Composer autoFocus onSubmit={() => {}} slashCommands={[{ command: "/new", label: "New", description: "Starts a thread", onRun }]} />);
+    box().focus();
+    fireEvent.change(box(), { target: { value: "/", selectionStart: 1 } });
+    fireEvent.pointerDown(screen.getByRole("option"), { pointerType: "touch" });
+    fireEvent.pointerCancel(screen.getByRole("option"), { pointerType: "touch" });
+    expect(onRun).not.toHaveBeenCalled();
+    // False means that the browser was told to leave the focus where it is.
+    expect(fireEvent.mouseDown(screen.getByRole("option"))).toBe(false);
+    fireEvent.click(screen.getByRole("option"));
+    expect(onRun).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(box());
+  });
+
+  it("opens its menu over a dialog it stands in", () => {
+    render(<Dialog defaultOpen title="Ask"><Composer onSubmit={() => {}} slashCommands={[{ command: "/new", label: "New", description: "Starts a thread", onRun: () => {} }]} /></Dialog>);
+    fireEvent.change(box(), { target: { value: "/", selectionStart: 1 } });
+    const layer = (element: Element) => Number(/(?:^| )z-(\d+)/.exec(element.className)?.[1]);
+    expect(layer(screen.getByRole("listbox", { hidden: true }))).toBeGreaterThan(layer(screen.getByRole("dialog", { hidden: true })));
+  });
+
+  it("takes the words of the mode away, and not nothing, where the model's name needs the room", () => {
+    render(<Composer onSubmit={() => {}} permissionMode="ask" onPermissionModeChange={() => {}} />);
+    const menu = screen.getByRole("combobox", { name: /Permission mode/ });
+    const [, rule] = /@max-lg\/composer:\[&([^\]]+)\]:hidden/.exec(menu.className)!;
+    expect([...menu.querySelectorAll(`:scope${rule!.replaceAll("_", " ")}`)].map((words) => words.textContent)).toEqual(["Ask first"]);
+  });
+
+  it("keeps its buttons in one row, and the name of the model gives way while someone writes on a narrow phone", async () => {
+    const user = userEvent.setup();
+    render(<Composer onSubmit={() => {}} activeProvider="claude" onOpenHandoff={() => {}} onRefinePrompt={() => {}} />);
+    const row = document.querySelector("[data-slot=composer-toolbar]")!;
+    const gives = () => row.firstElementChild!.className.includes("@max-xs/composer:");
+    expect(row.className).not.toContain("wrap");
+    expect(row.querySelector("[data-slot=model-trigger] .truncate")).toBeTruthy();
+    expect(gives()).toBe(false);
+    await user.type(box(), "Fix it");
+    expect(gives()).toBe(true);
   });
 
   it("lets its parts be arranged around your own", async () => {

@@ -33,11 +33,13 @@ export function httpStatusToProviderError(
   detail: string,
   opts: { label?: string; cause?: unknown } = {},
 ): ProviderError {
+  // Nothing left to spend. OpenAI says that with 429 too, and trying again cannot help.
+  const spent = status === 402 || (status === 429 && /insufficient_quota/.test(detail));
   const code: ProviderErrorCode =
-    status === 401 || status === 403 ? "auth_failed" : status === 429 ? "rate_limited" : status === 404 ? "model_unavailable" : "provider_error";
+    status === 401 || status === 403 ? "auth_failed" : spent || status === 429 ? "rate_limited" : status === 404 ? "model_unavailable" : "provider_error";
   const safeDetail = redactSecrets(withoutKeysIn(detail.trim() || "Unknown API error")).text.slice(0, 300);
   return new ProviderError(`${opts.label ?? provider} error (HTTP ${status}): ${safeDetail}`, {
-    code, provider, status, retryable: status === 429 || status >= 500, ...(opts.cause !== undefined ? { cause: opts.cause } : {}),
+    code, provider, status, retryable: !spent && (status === 429 || status >= 500), ...(opts.cause !== undefined ? { cause: opts.cause } : {}),
   });
 }
 
@@ -73,6 +75,9 @@ export function toProviderError(provider: ProviderId, err: unknown, name: string
   return undefined;
 }
 
+/** One busy moment of a server does not end a turn. */
+export const DEFAULT_MAX_RETRIES = 2;
+
 /** Options for running a Vercel AI SDK tool loop behind our permission gate and cloud DLP. */
 export interface ToolLoopOptions {
   provider: ProviderId;
@@ -81,6 +86,7 @@ export interface ToolLoopOptions {
   messages: ModelMessage[];
   req: ProviderTurnRequest;
   callbacks?: ProviderTurnCallbacks;
+  /** Tries again after a rate limit, a server error or a lost connection. Defaults to 2. */
   maxRetries?: number;
   idleTimeoutMs?: number;
   heartbeatIntervalMs?: number;
@@ -165,6 +171,7 @@ export async function runToolLoop(opts: ToolLoopOptions): Promise<ProviderTurnRe
   if (useTools && allowedMcp.length > 0) {
     // Loaded only when a turn has MCP servers, so a plain chat does not pay for it.
     mcpBridge = await (await import("./mcp-client.js")).McpToolBridge.connect(allowedMcp, {
+      signal: req.signal,
       wall: {
         projectPath: req.projectPath,
         policy: {
@@ -184,7 +191,7 @@ export async function runToolLoop(opts: ToolLoopOptions): Promise<ProviderTurnRe
           return auth.allowed;
         },
       },
-    });
+    }).catch((err: unknown) => { throw req.signal?.aborted ? aborted(err) : err; });
   }
 
   const reply = new ReplyText(callbacks.onDelta);
@@ -211,7 +218,7 @@ export async function runToolLoop(opts: ToolLoopOptions): Promise<ProviderTurnRe
     let streamError: unknown;
     watchdog.touch();
     const result = streamText({
-      model, messages: opts.messages, maxRetries: opts.maxRetries ?? 0, abortSignal: signal,
+      model, messages: opts.messages, maxRetries: opts.maxRetries ?? DEFAULT_MAX_RETRIES, abortSignal: signal,
       ...(opts.system ? { system: opts.system } : {}),
       ...(tools ? { tools, toolCallConcurrency: 1, stopWhen: [stepCountIs(maxRounds), ({ steps }) => (circling = goesInCircles(steps))] } : {}),
       ...(req.maxTokens ? { maxOutputTokens: req.maxTokens } : {}),
@@ -242,16 +249,9 @@ export async function runToolLoop(opts: ToolLoopOptions): Promise<ProviderTurnRe
     if (streamError !== undefined) throw streamError;
     signal.throwIfAborted();
 
-    for (const { name, reason } of mcpBridge?.failed ?? []) {
-      reply.add(`${reply.text ? "\n\n" : ""}[The tool server "${name}" did not start, so its tools were missing: ${reason}]`);
-    }
-    if (circling) {
-      reply.add("[Stopped: it repeated the same step without getting further. Tell it what to do differently to go on.]");
-      stopReason = "repeated_step";
-    } else if (useTools && stepCount >= maxRounds && lastFinishReason === "tool-calls") {
-      reply.add(`[Reached maximum tool rounds (${maxRounds}). Send another message to continue.]`);
-      stopReason = "max_tool_rounds";
-    }
+    if (circling) stopReason = "repeated_step";
+    else if (useTools && stepCount >= maxRounds && lastFinishReason === "tool-calls") stopReason = "max_tool_rounds";
+    reply.end([stopReason, lastFinishReason], mcpBridge?.failed);
   } catch (err) {
     if (InvalidResponseDataError.isInstance(err) && /ended without a finish reason/i.test(err.message) && reply.text.length > 0 && !req.signal?.aborted && !watchdog.didTimeout) {
       stopReason ??= "stop";
@@ -264,7 +264,9 @@ export async function runToolLoop(opts: ToolLoopOptions): Promise<ProviderTurnRe
     }
   } finally {
     watchdog.clear();
-    await mcpBridge?.close();
+    const closed = mcpBridge?.close(req.signal?.aborted);
+    // Its servers can take seconds to end. Only Windows needs them gone, see `terminateProcessGroup`.
+    if (!req.signal?.aborted || process.platform === "win32") await closed;
   }
 
   return {

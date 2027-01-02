@@ -2,13 +2,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { quoteFor, splitLine, type CommandShell, type ParsedSegment } from "./command-shell.js";
-import { findSensitivePath, globCanMatchSensitive, sensitiveFilesIn, globToRegExp, isInside, physicalPath, relativePath } from "./path-scope.js";
+import { findSensitivePath, globCanMatchSensitive, globToRegExp, isInside, onOtherComputer, physicalPath, projectFolder, relativePath, sensitiveFilesIn } from "./path-scope.js";
 
 export interface CommandCheck {
   readOnly: boolean;
   composed: boolean;
   hasRedirects: boolean;
   destructive: boolean;
+  /** True when what is deleted or overwritten is the project's own work, and not only a program from the web or a file elsewhere, which a sandbox stops. */
+  losesWork: boolean;
+  /** True when a command only shows once the line runs, as in `C=push; git $C`, `echo "rm -rf src" | sh` or an alias. */
+  hidden: boolean;
   publishes: boolean;
   pushesGit: boolean;
   outside?: string;
@@ -79,8 +83,8 @@ const PUBLISH_VERBS: Record<string, RegExp> = {
   lerna: /^publish$/,
   changeset: /^publish$/,
   vsce: /^publish$/,
-  docker: /^push$/,
-  podman: /^push$/,
+  docker: /^(?:--)?push$/,
+  podman: /^(?:--)?push$/,
   crane: /^push$/,
   terraform: /^apply$/,
   tofu: /^apply$/,
@@ -132,11 +136,12 @@ const BAD_GIT_CFG =
 const LOADER_ENV =
   /^(?:LD_PRELOAD|LD_LIBRARY_PATH|DYLD_INSERT_LIBRARIES|DYLD_LIBRARY_PATH|NODE_OPTIONS|PYTHON(?:PATH|STARTUP|HOME)|RUBYOPT|PERL5?(?:OPT|LIB)|BASH_ENV|ENV|ZDOTDIR|CDPATH|IFS|PROMPT_COMMAND|GIT_(?:SSH|SSH_COMMAND|EXTERNAL_DIFF|DIR|WORK_TREE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|CONFIG(?:_COUNT|_KEY_\d+|_VALUE_\d+|_PARAMETERS|_GLOBAL|_SYSTEM|_NOSYSTEM)?|EXEC_PATH|PAGER|EDITOR|SEQUENCE_EDITOR|ASKPASS|PROXY_COMMAND|TEMPLATE_DIR|UPLOAD_PACK|RECEIVE_PACK)|RIPGREP_CONFIG_PATH|http_proxy|https_proxy|all_proxy|CURL_HOME|WGETRC|HOME|PWD|PS4)=/i;
 const SECRET_LEAK =
-  /\b(?:gh\s+auth\s+(?:token|status[^\n]*--show-token)|gcloud\s+auth\s+[^\n]*print-access-token|aws\s+(?:configure\s+(?:get\s+[^\n]*(?:secret|key)|export-credentials)|sts\s+get-session-token|secretsmanager)|az\s+account\s+get-access-token|security\s+(?:find-\w+-password|dump-keychain)|npm\s+(?:token|config\s+get\s+[^\n]*_authToken)|docker-credential-\S+\s+get|git\s+(?:credential\s+fill|config\s+[^\n]*http\.extraheader)|vault\s+kv\s+get|op\s+read|pass\s+show|heroku\s+config|kubectl\s+get\s+secret|gpg\s+--export-secret-keys|sops\s+-d|npm\s+run\s+env(?=\s|$)|pbpaste|history\b|ps\s+[^\n]*e\w*w|\/proc\/[^/\s]+\/environ|(?:ghp|gho|ghs|github_pat|sk|xoxb|AIza)_[A-Za-z0-9_-]{16,})/i;
+  /\b(?:gh\s+auth\s+(?:token|status[^\n]*--show-token)|gcloud\s+auth\s+[^\n]*print-access-token|aws\s+(?:configure\s+(?:get\s+[^\n]*(?:secret|key)|export-credentials)|sts\s+get-session-token|secretsmanager)|az\s+account\s+get-access-token|security\s+(?:find-\w+-password|dump-keychain)|npm\s+(?:token|config\s+get\s+[^\n]*_authToken)|docker-credential-\S+\s+get|git\s+(?:credential\s+fill|config\s+[^\n]*http\.extraheader)|vault\s+kv\s+get|op\s+read|pass\s+show|heroku\s+config|kubectl\s+get\s+secret|gpg\s+--export-secret-keys|sops\s+-d|npm\s+run\s+env(?=\s|$)|pbpaste|history\b|ps\s+[^\n]*e\w*w|(?:ghp|gho|ghs|github_pat|sk|xoxb|AIza)_[A-Za-z0-9_-]{16,})|\/proc\/[^/\s]+\/environ/i;
 const SECRET_CODE =
-  /\b(?:process(?:\.env(?!\.NODE_ENV\b)|\s*\[\s*["'`]env["'`]\s*\])|os\.environ(?!\s*\[\s*["']HOME["']\s*\])|os\.getenv|ENV\.to_h|%ENV\b|getenv\s*\(|ENVIRON\b|\$ENV\b|jq\s+[^\n]*\benv\b)/;
+  /\b(?:process(?:\.env(?!\.NODE_ENV\b)|\s*\[\s*["'`]env["'`]\s*\])|os\.environ(?!\s*\[\s*["']HOME["']\s*\])|os\.getenv|ENV\.to_h|getenv\s*\(|ENVIRON\b|jq\s+[^\n]*\benv\b)|[%$]ENV\b|\{\s*env\b[^}]*\}\s*=\s*process\b/;
 const SECRET_VAR_IN_NET =
   /\$\{?[A-Z0-9_]*(?:API_?KEY|SECRET|TOKEN|PASSWORD|PASSWD|AUTH|CREDENTIAL|PRIVATE_KEY)[A-Z0-9_]*\}?|@[^\s"']*\.env\b/i;
+const NAMES_A_KEY = /\$\{?[A-Z0-9_]*(?:API_?KEY|SECRET|TOKEN(?!S)|PASSW(?:OR)?D|PRIVATE_KEY)/;
 const LOCALHOST_URL = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i;
 const CMD_FUSED = /^(del|rd|rmdir|dir|cd|chdir|tree|cmd|xcopy|ipconfig)(?=[\\/]|(?:\.\.))/i;
 const SYSTEM_POSIX_BIN = /^(?:\/usr\/local|\/opt\/homebrew|\/usr)?\/bin\/[a-z0-9._-]+$/i;
@@ -147,6 +152,9 @@ const SAFE_GLOB_EXT =
 
 const baseBin = (word: string): string =>
   path.basename(word.replace(/\\/g, "/")).toLowerCase().replace(/^@/, "").replace(/\.(?:exe|cmd|bat|com|ps1)$/i, "");
+
+/** The home folder at the start of a path, in the words of each shell. */
+const HOME_FOLDER = /^(?:~|\$HOME|\$\{HOME(?::?[?-][^}]*)?\}|\$env:USERPROFILE|%USERPROFILE%)(?=[\\/]|$)/i;
 
 const isTempOnly = (token: string): boolean => /^(?:\$TMPDIR\/|\$\{TMPDIR\}\/)/i.test(token) && !token.includes("..");
 
@@ -160,10 +168,35 @@ const isDryRun = (args: string[], allowShortN = true): boolean => {
   );
 };
 
+/** cmd looks in the working folder first, and starts scripts too: `git status` runs a `git.js` that lies there. */
 const hasCmdShim = (dir: string, bin: string): boolean =>
-  ["bat", "cmd", "exe", "com"].some((ext) => fs.existsSync(path.join(dir, `${bin}.${ext}`)));
+  [".com", ".exe", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".msc", ...(process.env.PATHEXT ?? "").toLowerCase().split(";")].some(
+    (ext) => /^\.\w+$/.test(ext) && fs.existsSync(path.join(dir, bin + ext)),
+  );
+
+/** What cmd and PowerShell do themselves, so that no program reads the words anew. */
+const OWN_WORDS = {
+  cmd: wordSet("dir type echo date ver"),
+  powershell: wordSet(
+    "echo cat ls pwd dir type sort gl get-location gci get-childitem gc get-content sls select-string test-path " +
+      "select-object sort-object format-table where-object measure-object",
+  ),
+};
+/** These belong to Windows, where a switch begins with `/`. */
+const TAKES_SLASH = wordSet("dir type date tree find findstr more where fc tasklist");
+
+/**
+ * Whether a program on Windows may read its words in another way than they are written here. The tools that come with Git take `/c`
+ * for a drive and `@list` for a file with more words, and the `sort` of Windows writes to what follows `/o`. An old program takes
+ * some other signs for a slash or a dash as well.
+ */
+function readsAnew(seg: ParsedSegment, bin: string, shell: "cmd" | "powershell"): boolean {
+  if (OWN_WORDS[shell].has(bin) && !/\.\w+$/.test(seg.argv[0]!)) return false;
+  return Boolean(seg.splitsAnew) || (bin === "sort" ? seg.argv.some((word) => /[/@\uff0f\uff0d\u2010-\u2015]/.test(word)) : bin !== "git" && !TAKES_SLASH.has(bin) && seg.argv.some((word) => /^[/@]./.test(word)));
+}
 
 const hasEntry = (target: string): boolean => {
+  if (onOtherComputer(target)) return true; // It counts as there, so that it is asked about.
   try {
     return fs.lstatSync(target, { throwIfNoEntry: false }) !== undefined;
   } catch {
@@ -172,6 +205,7 @@ const hasEntry = (target: string): boolean => {
 };
 
 const isGitDir = (dir: string): boolean =>
+  onOtherComputer(dir) ||
   fs.existsSync(path.join(dir, ".git")) ||
   (fs.existsSync(path.join(dir, "HEAD")) &&
     fs.existsSync(path.join(dir, "objects")) &&
@@ -195,6 +229,17 @@ function globMatchesEscape(pattern: string, curCwd: string, inAllowed: (p: strin
       if (!re.test(entry)) return false;
       return !inAllowed(physicalPath(path.join(dir, entry))) || Boolean(findSensitivePath(`/${entry}`));
     });
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a wildcard stands for a file called `--output=x`, which a program takes for an option. `./*` never does. */
+function standsForOption(pattern: string, cwd: string): boolean {
+  if (/[\\/]/.test(pattern)) return false;
+  const re = globToRegExp(pattern);
+  try {
+    return fs.readdirSync(cwd).some((entry) => entry.startsWith("-") && re.test(entry));
   } catch {
     return false;
   }
@@ -261,7 +306,9 @@ const readsHidden = (args: string[]): boolean =>
 /** `sh build.sh` starts a file, the same as `./build.sh`. */
 function runsScript(args: string[], cwd: string): boolean {
   const at = args.findIndex((word) => !/^-[efux]+$/.test(word));
-  return at >= 0 && !args[at]!.startsWith("-") && fs.statSync(path.resolve(cwd, args[at]!), { throwIfNoEntry: false })?.isFile() === true;
+  if (at < 0 || args[at]!.startsWith("-")) return false;
+  const file = path.resolve(cwd, args[at]!);
+  return !onOtherComputer(file) && fs.statSync(file, { throwIfNoEntry: false })?.isFile() === true;
 }
 
 /** The program of a command and its words, without the `NAME=value` in front of it. */
@@ -299,6 +346,33 @@ function readGit(args: string[]) {
     i++;
   }
   return { sub: args[i] ?? "", subArgs: args.slice(i + 1), globals, dirs, unknownFlag };
+}
+
+/** What a pattern stands for in this folder, or nothing when it can't be told. */
+function placesBehind(pattern: string, dir: string): string[] | undefined {
+  if (pattern.includes("**") || onOtherComputer(path.resolve(dir, pattern))) return undefined;
+  try {
+    return fs.globSync(pattern, { cwd: dir });
+  } catch {
+    return undefined;
+  }
+}
+
+/** The file with keys a pattern stands for. Where the files can't be looked at, a pattern that could mean one counts. */
+function keyBehind(pattern: string, dir: string, root: string): string | undefined {
+  let could: boolean;
+  try {
+    could = [pattern, path.posix.basename(pattern)].some((part) => globCanMatchSensitive(globToRegExp(part)));
+  } catch {
+    could = true;
+  }
+  if (!could) return undefined;
+  const places = placesBehind(pattern, dir);
+  if (!places) return pattern;
+  return places.find((place) => {
+    const full = physicalPath(place, dir);
+    return findSensitivePath(`/${path.basename(place)}`) ?? findSensitivePath(isInside(full, root) ? `/${relativePath(root, full)}` : full);
+  });
 }
 
 function isDestructive(
@@ -397,7 +471,7 @@ function isDestructive(
 function isPublish(bin: string, rawArgs: string[], git?: ReturnType<typeof readGit>): { publishes: boolean; pushesGit: boolean } {
   const args = expandBraces(rawArgs);
   if (git) {
-    if (git.sub === "send-email" || (git.sub === "lfs" && git.subArgs.includes("push"))) {
+    if (git.sub === "send-email" || (["lfs", "subtree"].includes(git.sub) && git.subArgs.includes("push"))) {
       return { publishes: true, pushesGit: false };
     }
     return { publishes: false, pushesGit: git.sub === "push" && !isDryRun(git.subArgs) };
@@ -421,7 +495,7 @@ function isPublish(bin: string, rawArgs: string[], git?: ReturnType<typeof readG
       );
     if (
       s1 === "release" ||
-      (s1 === "issue" && s2 === "create") ||
+      (["issue", "gist", "repo"].includes(s1 ?? "") && s2 === "create") ||
       ((s1 === "secret" || s1 === "variable") && s2 === "set") ||
       ((s1 === "pr" || s1 === "mr") && ["create", "merge", "comment"].includes(s2 ?? "")) ||
       mutatingApi
@@ -435,6 +509,23 @@ function isPublish(bin: string, rawArgs: string[], git?: ReturnType<typeof readG
     !(isDryRun(args, bin === "cargo") && ["npm", "pnpm", "bun", "cargo"].includes(bin));
   const npmRunPublish = ["npm", "pnpm", "yarn", "bun"].includes(bin) && args[0] === "run" && args[1] === "publish";
   return { publishes: matchesPublishVerb || npmRunPublish, pushesGit: false };
+}
+
+/** What a line with a hidden command could do, going by every word in it, in any order. The `-n` of another command makes no dry run. */
+function couldDo(line: string, shell: CommandShell): { destroys: boolean; publishes: boolean; pushesGit: boolean } {
+  const words = [...new Set(line.split(/[^\w./@+-]+/).flatMap((word) => [word, word.replace(/^-+/, "")]))].filter((word) => word && !/^-(?:-dry|[a-zA-Z]*n)/.test(word));
+  const subs = words.filter((word) => GIT_WRITE.has(word) || /^(?:lfs|subtree|send-email|read-tree|checkout-index|filter-repo)$/.test(word));
+  const found = { destroys: false, publishes: false, pushesGit: false };
+  for (const bin of new Set(words.map(baseBin))) {
+    if (bin !== "git" && !DELETES.has(bin) && !Object.hasOwn(PUBLISH_VERBS, bin)) continue;
+    for (const git of bin === "git" ? subs.map((sub) => ({ sub, subArgs: words, globals: [], dirs: [], unknownFlag: false })) : [undefined]) {
+      const pub = isPublish(bin, words, git);
+      found.publishes ||= pub.publishes;
+      found.pushesGit ||= pub.pushesGit;
+      found.destroys ||= isDestructive(bin, words, shell, git);
+    }
+  }
+  return found;
 }
 
 /** True ONLY for safe source-code file globs (e.g. `*.ts`, `*.{ts,tsx}`), never credential globs. */
@@ -563,6 +654,7 @@ function isExactRead(
     return false;
   }
   if (shell === "cmd" && hasCmdShim(curCwd, bin)) return false;
+  if (shell !== "posix" && readsAnew(seg, bin, shell)) return false;
 
   if (["node", "npm", "git", "python", "python3"].includes(bin) && args.length === 1 && /^-(?:v|V|-version)$/.test(args[0]!)) {
     return true;
@@ -578,6 +670,7 @@ function isExactRead(
     case "echo":
       return shell !== "posix" || args.every((a, idx) => idx > 0 || a === "-n" || !a.startsWith("-"));
     case "date":
+      if (shell === "cmd") return args.every((a) => /^\/t$/i.test(a)); // It sets the clock to anything else.
       return args.every((a) => a === "-u" || a.startsWith("+") || (shell !== "posix" && /^\/t$/i.test(a)));
     case "ls":
       return flagsAllowed(args, /^-(?:[aAbBcCdDfFgGhHiIklmnNopqQrRsStTuUvVxX1]+|-(?:all|almost-all|human-readable|classify|color(?:=.*)?|group-directories-first))$/);
@@ -618,7 +711,8 @@ function isExactRead(
         }
         if (afterSep || a === "-" || !a.startsWith("-")) operands++;
       }
-      return operands <= 1;
+      // It writes to the second one, and a wildcard can stand for two.
+      return operands <= 1 && !args.some((a) => /[*?[]/.test(a));
     }
     case "find": {
       if (shell === "cmd") return args.every((a) => !a.startsWith("-") && (!a.startsWith("/") || /^\/[vcino]$/i.test(a)));
@@ -765,7 +859,7 @@ export function checkCommand(
   shell: CommandShell,
   extraRoots: readonly string[] = [],
 ): CommandCheck {
-  const root = physicalPath(projectPath);
+  const root = projectFolder(projectPath);
   const allowedRoots = [root, ...extraRoots.map((d) => physicalPath(d))];
   const inAllowed = (p: string) => allowedRoots.some((r) => isInside(p, r));
   let curCwd = physicalPath(path.resolve(root, cwd ?? root));
@@ -777,6 +871,8 @@ export function checkCommand(
     composed: parsed.composed,
     hasRedirects: parsed.segments.some((s) => s.redirects.length > 0),
     destructive: false,
+    losesWork: false,
+    hidden: parsed.unparsedSub,
     publishes: false,
     pushesGit: false,
     recursiveSearch: false,
@@ -793,8 +889,11 @@ export function checkCommand(
   if (parsed.hasSub || parsed.hasComplex || parsed.hasVar) {
     out.complex ??= "Uses shell syntax that requires the sandbox wall or explicit approval.";
   }
+  const dropsData = /\b(?:drop\s+(?:table|database)|truncate\s+table|\.dropDatabase\s*\()|\.Delete\s*\(/i.test(command);
+  if (dropsData) out.losesWork = true;
   if (
-    /\b(?:curl|wget|iwr|irm|invoke-webrequest)\b[^|\n]*\|\s*(?:\S*\/)?(?:sh|bash|zsh|node|python[\d.]*|cmd|powershell|pwsh|iex)\b|\b(?:drop\s+(?:table|database)|truncate\s+table|\.dropDatabase\s*\()|\.Delete\s*\(/i.test(command) ||
+    dropsData ||
+    /\b(?:curl|wget|iwr|irm|invoke-webrequest)\b[^|\n]*\|\s*(?:\S*\/)?(?:sh|bash|zsh|node|python[\d.]*|cmd|powershell|pwsh|iex)\b/i.test(command) ||
     (shell === "powershell" && /\b(?:iex|invoke-expression)\b/i.test(command))
   ) {
     out.destructive = true;
@@ -813,6 +912,8 @@ export function checkCommand(
 
   const mergeInner = (inner: CommandCheck) => {
     out.destructive ||= inner.destructive;
+    out.losesWork ||= inner.losesWork;
+    out.hidden ||= inner.hidden;
     out.publishes ||= inner.publishes;
     out.pushesGit ||= inner.pushesGit;
     out.gitWrite ||= inner.gitWrite;
@@ -844,9 +945,10 @@ export function checkCommand(
     }
     if (shell !== "posix" && (/^\\|^\/\//.test(raw) || /^[a-z]:/i.test(raw) || /~\d+\./i.test(raw))) {
       out.outside ??= `Reaches outside this folder: ${raw}.`;
+      out.paths.push(raw);
       return;
     }
-    const expanded = raw === "~" || raw.startsWith("~/") ? path.join(os.homedir(), raw.slice(1)) : raw;
+    const expanded = raw.replace(HOME_FOLDER, () => os.homedir());
     if (expanded.startsWith("~")) {
       out.outside ??= `Cannot tell which folder ${raw} is.`;
       return;
@@ -854,9 +956,7 @@ export function checkCommand(
     const stripped = expanded.replace(/^:\([^)]*\)/, "");
     const norm = shell !== "posix" ? stripped.replace(/::[^/\\]*$/, "").replace(/\\/g, "/").replace(/\s+\//g, "/") : stripped;
     if (/[*?\[]/.test(norm)) {
-      if (globCanMatchSensitive(globToRegExp(norm)) || globCanMatchSensitive(globToRegExp(path.posix.basename(norm)))) {
-        out.sensitive ??= raw;
-      }
+      out.sensitive ??= keyBehind(norm, baseDir, root);
       if (globMatchesEscape(norm, baseDir, inAllowed, afterSep)) {
         out.outside ??= `Glob may reach outside this folder: ${raw}.`;
       }
@@ -872,6 +972,7 @@ export function checkCommand(
 
   for (const seg of parsed.segments) {
     for (const redir of seg.redirects) resolveTok(redir, true);
+    if (seg.redirects.length > 0) allRead = false;
     if (seg.argv.length === 0) continue;
 
     const fused = shell === "cmd" ? CMD_FUSED.exec(seg.argv[0]!)?.[1] : undefined;
@@ -879,6 +980,7 @@ export function checkCommand(
     out.commands.push(segArgv);
 
     if (segArgv.some((w) => LOADER_ENV.test(w))) out.outside ??= "Sets a loader, proxy, or Git environment variable.";
+    if (segArgv.some((w) => /^GIT_CONFIG_/i.test(w))) out.hidden = true; // It can hold an alias.
     if (KEYWORDS.has(segArgv[0]!.toLowerCase())) {
       out.complex ??= `Uses shell keyword "${segArgv[0]}".`;
       allRead = false;
@@ -899,6 +1001,21 @@ export function checkCommand(
     if (/[$`*?[\]{}]/.test(stripPwd(rawExec)) || hasVarArg) {
       out.outside ??= "Uses a variable or expansion as a command or subcommand.";
     }
+    const program = path.posix.basename(rawExec);
+    if (/^[=!]|[$`*?[\]{}]/.test(program)) out.hidden = true;
+    // `python -c "os.system('git push')"` and `source <(echo git push)`
+    if (/^(?:python[\d.]*|py|node|deno|ruby|perl|php|[gm]?awk)$/.test(bin) && args.some((a) => /\b(?:system|popen|subprocess|exec\w*|spawn\w*)\b/.test(a))) out.hidden = true;
+    if (/^(?:source|\.)$/.test(bin) && /<\(/.test(command)) out.hidden = true;
+    if (/[*?[]/.test(program) && [...DELETES].some((name) => globToRegExp(program).test(name))) out.destructive = out.losesWork = true; // `/bin/r[m] src`
+    // `git $C` can be a push, and `npm $V` a publish.
+    const verb = bin === "git" ? readGit(args).sub : Object.hasOwn(PUBLISH_VERBS, bin) ? args.find((a) => !a.startsWith("-")) : undefined;
+    if (/[$`]/.test(verb ?? "")) {
+      out.hidden = true;
+      // `git $AUTHOR commit` is a commit.
+      if (bin === "git") out.pushesGit ||= !args.some((a) => a !== "push" && (GIT_WRITE.has(a) || Object.hasOwn(GIT_READ_FLAGS, a)));
+      else out.publishes = true;
+    }
+    if (bin === "xargs" && (args.at(-1) === "git" || Object.hasOwn(PUBLISH_VERBS, args.at(-1) ?? ""))) out.hidden = true;
     if (
       rawExec.includes("/") &&
       !/^\/(?:bin|usr\/bin|usr\/local\/bin|opt\/homebrew\/bin)\//.test(rawExec) &&
@@ -921,6 +1038,7 @@ export function checkCommand(
         (git.subArgs.includes("--no-index") && !git.subArgs.includes("/dev/null"))
       ) {
         out.outside ??= "Runs outside this folder via Git options.";
+        if (git.globals.some((g) => /^(?:-c|--config-env=)?alias\./i.test(g))) out.hidden = true;
       }
       if (
         (git.sub === "config" && !git.subArgs.some((a) => /^--(?:get|list|show-origin)/.test(a))) ||
@@ -953,7 +1071,7 @@ export function checkCommand(
 
     if (SHELLS.has(bin)) {
       allRead = false;
-      const cIdx = args.findIndex((a) => /^-[a-zA-Z]*c[a-zA-Z]*$|^[/-](?:c|command|k)$/i.test(a));
+      const cIdx = args.findIndex((a) => /^-[a-zA-Z]*c[a-zA-Z]*$|^(?:-|\/\/?)(?:c|command|k)$/i.test(a));
       if (args.some((a) => /^-(?:e|enc|encodedcommand)$/i.test(a))) {
         out.outside ??= "Runs an encoded shell script.";
       } else if (cIdx >= 0) {
@@ -975,6 +1093,7 @@ export function checkCommand(
         }
       } else if (!args.some((a) => /^-file$/i.test(a)) && !(shell === "posix" && runsScript(args, curCwd))) {
         out.outside ??= "Runs an interactive or piped shell.";
+        out.hidden = true;
       }
     }
 
@@ -984,6 +1103,7 @@ export function checkCommand(
     }
     if (bin === "alias" && args.some((a) => a.includes("="))) {
       out.outside ??= "Defines a shell alias that hides command execution.";
+      out.hidden = true;
     }
     if (bin === "trap") {
       let tIdx = 0;
@@ -999,7 +1119,11 @@ export function checkCommand(
     if (bin === "rg" && args.some((a) => a === "--pre" || a.startsWith("--pre="))) {
       out.outside ??= "Runs an external preprocessor command via ripgrep --pre.";
     }
-    for (const inside of commandsInside(bin, args, shell)) mergeInner(checkCommand(inside, projectPath, curCwd, shell, extraRoots));
+    for (const inside of commandsInside(bin, args, shell)) {
+      const inner = checkCommand(inside, projectPath, curCwd, shell, extraRoots);
+      mergeInner(inner);
+      if (bin === "ssh" && inner.destructive) out.losesWork = true; // No sandbox stands around another computer.
+    }
 
     if (bin === "find" || bin === "fd") {
       for (let idx = 0; idx < args.length; idx++) {
@@ -1013,7 +1137,10 @@ export function checkCommand(
       }
     }
 
-    if (isDestructive(bin, args, shell, git, gitCwd)) out.destructive = true;
+    const destroys = isDestructive(bin, args, shell, git, gitCwd);
+    const removesFiles = /^(?:rm|rmdir|unlink)$/.test(bin);
+    if (destroys) out.destructive = true;
+    if (destroys && !removesFiles) out.losesWork = true;
     const pub = isPublish(bin, args, git);
     out.publishes ||= pub.publishes;
     out.pushesGit ||= pub.pushesGit;
@@ -1021,7 +1148,9 @@ export function checkCommand(
     if (
       (bin === "env" && !args.some((a, idx) => !/^-|=/.test(a) && !/^(?:-[uC]|--unset|--chdir)$/.test(args[idx - 1] ?? ""))) ||
       (bin === "printenv" && !(args.length === 1 && args[0] === "PATH")) ||
-      (["set", "export"].includes(bin) && !args.some((a) => /^-[euo]|=/.test(a)))
+      (["set", "export"].includes(bin) && !args.some((a) => /^-[euo]|=/.test(a))) ||
+      (["echo", "printf"].includes(bin) && shell === "posix" && args.some((a) => NAMES_A_KEY.test(a))) ||
+      (["declare", "typeset"].includes(bin) && (args.includes("-p") || args.every((a) => a === "-x")))
     ) {
       out.leaks ??= "Prints environment variables that may hold keys.";
     }
@@ -1047,7 +1176,8 @@ export function checkCommand(
       (["curl", "wget", "iwr", "irm", "invoke-webrequest", "invoke-restmethod"].includes(bin) &&
         sendsData &&
         (!allLocal || SECRET_VAR_IN_NET.test(command))) ||
-      (["scp", "rsync", "rclone"].includes(bin) && args.at(-1)?.includes(":") && !args.at(-1)?.startsWith("http"))
+      (["scp", "rsync", "rclone"].includes(bin) && args.at(-1)?.includes(":") && !args.at(-1)?.startsWith("http")) ||
+      (["aws", "gsutil"].includes(bin) && /^(?:s3|gs):\/\//.test(args.at(-1) ?? ""))
     ) {
       out.leaks ??= "Sends local data over the network.";
     }
@@ -1062,7 +1192,7 @@ export function checkCommand(
       const plain = seg === parsed.segments[0] && args.filter((a) => !/^\/d$/i.test(a)).length === 1 && !/^(?:pushd|push-location)$/.test(bin);
       const inRoot = path.relative(root, next).split(path.sep);
       const straight = next === path.resolve(curCwd, dest.replace(/\\/g, "/")) && !inRoot.some((_, i) => isGitDir(path.join(root, ...inRoot.slice(0, i + 1))) && path.join(root, ...inRoot.slice(0, i + 1)) !== root);
-      if (!plain || parsed.hasGlob || !straight || !fs.statSync(next, { throwIfNoEntry: false })?.isDirectory()) allRead = false;
+      if (!plain || parsed.hasGlob || !straight || onOtherComputer(next) || !fs.statSync(next, { throwIfNoEntry: false })?.isDirectory()) allRead = false;
       if (inAllowed(next)) curCwd = next;
       continue;
     }
@@ -1083,9 +1213,14 @@ export function checkCommand(
       (["grep", "egrep", "fgrep"].includes(bin) && args.some((a) => /^-[a-zA-Z0-9]*[rR]|--recursive|--directories/.test(a)))
     ) {
       out.recursiveSearch = true;
-      const dirs = args
-        .filter((a) => !a.startsWith("-") && !(shell === "cmd" && /^\/[a-z]/i.test(a)) && fs.existsSync(path.resolve(curCwd, a.replace(/\\/g, "/"))))
-        .map((d) => path.resolve(curCwd, d.replace(/\\/g, "/")));
+      // The pattern and the filters are no places, also when there is a folder called that.
+      const given = args.filter((a, at) => !a.startsWith("-") && !(shell === "cmd" && /^\/[a-z]/i.test(a)) && !/^(?:-[egt]|--(?:regexp|type|i?glob|include|exclude(?:-dir)?))$/.test(args[at - 1] ?? ""));
+      const patternFirst = /^(?:rg|[ef]?grep)$/.test(bin) && !args.some((a) => /^-e|^--regexp|^--files$/.test(a));
+      const dirs = given
+        .slice(patternFirst ? 1 : 0)
+        .flatMap((a) => (/[*?[]/.test(a) ? (placesBehind(a.replace(/\\/g, "/"), curCwd) ?? [a]) : [a]))
+        .map((d) => path.resolve(curCwd, d.replace(/\\/g, "/")))
+        .filter((dir) => !onOtherComputer(dir) && fs.existsSync(dir));
       const safeFilters: boolean[] = [];
       if (bin === "findstr") for (const a of args) if (/^[^/].*\*/.test(a)) safeFilters.push(isSafeCodeGlob(path.win32.basename(a)));
       const hasTypeNot = args.some((a) => /^(?:-T|--type-(?:not|add|clear)(?:=|$))/.test(a));
@@ -1120,7 +1255,9 @@ export function checkCommand(
       }
     }
 
-    const isRem = ["rm", "rmdir", "unlink", "mv", "del", "rd", "remove-item", "ri"].includes(bin) || git?.sub === "rm";
+    const isRem = /^(?:g?rm|rmdir|unlink|mv|del|erase|rd|remove-item|ri|rimraf|srm|shred|trash)$/.test(bin) || git?.sub === "rm";
+    // `find ~ -delete` empties the folder. `find ~ -name x -delete` does not.
+    const empties = bin === "find" && args.includes("-delete") && !args.some((a) => /^-(?:i?name|i?path|i?wholename|i?regex|type|size|empty|newer|[mac](?:time|min))$/.test(a));
     const isPatternCmd = ["grep", "egrep", "fgrep", "rg", "findstr", "sed", "awk"].includes(bin);
     const isSafePatternTok = (t?: string) => Boolean(t && !(/[*?\[]/.test(t) && (t.includes("..") || t.startsWith("/") || t.startsWith("~"))));
     const takesNonPathVal = (tok: string, next?: string): boolean =>
@@ -1152,6 +1289,7 @@ export function checkCommand(
       }
     }
 
+    const removesBefore = out.removes.length;
     let seenSep = false;
     for (let k = 0; k < args.length; k++) {
       const tok = args[k]!;
@@ -1194,18 +1332,32 @@ export function checkCommand(
         }
         continue;
       }
+      if (!seenSep && /[*?[]/.test(tok) && standsForOption(tok, curCwd)) out.outside ??= `Stands for a file that is named like an option: ${tok}.`;
       if ((isPatternCmd && k === firstPos && isSafePatternTok(tok)) || (git && k === 0)) continue;
       for (const piece of shell !== "posix" ? tok.split(/[+,;=]/) : [tok]) {
         const existsHere = segRead && !NON_PATH_READ.has(bin) && hasEntry(path.resolve(gitCwd, piece));
-        if (/[/.\\~*?]/.test(piece) || !segRead || existsHere) {
+        const onDrive = shell !== "posix" && /^[a-z]:/i.test(piece) && !NON_PATH_READ.has(bin);
+        if (/[/.\\~*?]/.test(piece) || !segRead || existsHere || onDrive) {
           const beforeLen = out.paths.length;
           resolveTok(piece, !segRead, gitCwd, seenSep);
+          if (empties && out.paths.length > beforeLen) out.removes.push(out.paths.at(-1)!);
           if (isRem && !(bin === "mv" && k === args.length - 1) && out.paths.length > beforeLen) {
             out.removes.push(out.paths.at(-1)!);
+            if (destroys && removesFiles && isInside(out.paths.at(-1)!, root)) out.losesWork = true;
           }
         }
       }
     }
+    // `git ls-files | xargs rm`: which files they are only shows once it runs.
+    if (destroys && removesFiles && out.removes.length === removesBefore) out.losesWork = true;
+  }
+
+  if (out.hidden) {
+    const could = couldDo(command, shell);
+    out.destructive ||= could.destroys;
+    out.losesWork ||= could.destroys;
+    out.publishes ||= could.publishes;
+    out.pushesGit ||= could.pushesGit;
   }
 
   if (parsed.composed && !hadCd && !parsed.hasVar && nonReadSegs.length === 1 && nonReadSegs[0]!.redirects.length === 0) {

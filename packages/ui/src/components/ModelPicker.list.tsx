@@ -101,7 +101,8 @@ export function ModelPickerList({
   const rows = maxRows + (olderOpen ? older.length : 0);
   // The space around the rows: under a group, and the line and space above the older models.
   const around = hasOlder ? 13 : 4;
-  const railPx = one ? 0 : groups.length * 32 + ordered.length * 28 + 4;
+  // A heading over each group, and rows as high as any control here: taller under a finger.
+  const rail = one ? "0px" : `calc(${groups.length * 2 + 0.25}rem + ${ordered.length} * var(--control-compact))`;
 
   const active = value ? findModel(providers, value.provider, value.model) : undefined;
   const gone = value ? isGone(providers, value, refreshing) : false;
@@ -175,8 +176,8 @@ export function ModelPickerList({
 
       {/* As tall as the longest list, up to ten rows: no empty space under a short one, and no jump between providers. */}
       <div
-        style={{ "--rows": rows, "--rail": `${railPx}px`, "--around": `${around}px` } as CSSProperties}
-        className="flex min-h-0 flex-auto [--list:calc(var(--rows)*32px+var(--around)+var(--inset,0px))] pointer-coarse:[--list:calc(var(--rows)*40px+var(--around)+var(--inset,0px))] @max-xl/picker:flex-col @xl/picker:h-[min(20rem,max(var(--list),var(--rail)))]"
+        style={{ "--rows": rows, "--rail": rail, "--around": `${around}px` } as CSSProperties}
+        className="flex min-h-0 flex-auto [--list:calc(var(--rows)*2rem+var(--around)+var(--inset,0px))] pointer-coarse:[--list:calc(var(--rows)*2.5rem+var(--around)+var(--inset,0px))] @max-xl/picker:flex-col @xl/picker:h-[min(20rem,max(var(--list),var(--rail)))]"
       >
         {one || ordered.length === 0 ? null : (
           <ModelPickerProviders items={ordered} value={searching ? undefined : detail?.id} onValueChange={show} inUse={value?.provider} refreshing={refreshing} onKeyDown={keepKeys} />

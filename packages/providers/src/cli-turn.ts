@@ -1,6 +1,9 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { effectiveMode } from "@dranz-oss/handoff/permissions";
 import {
   ProviderError,
+  type DranzPolicyFile,
+  type McpServerSpec,
   type ProviderAdapter,
   type ProviderId,
   type ProviderPrivacyContext,
@@ -10,8 +13,10 @@ import {
 } from "@dranz-oss/protocol";
 import { PermissionGate } from "./permission-gate.js";
 import { terminateProcessGroup, trackChildProcess } from "./process.js";
-import { ReplyText } from "./reply-text.js";
-import { ActiveToolTracker, IdleWatchdog } from "./watchdog.js";
+import { filterMcpServersForPrivacy } from "./mcp-privacy.js";
+import { ReplyText, type MissingServer } from "./reply-text.js";
+import { wallRulesFromPolicy, wrapMcpSpecsWithWall } from "./wall.js";
+import { ActiveToolTracker, IdleWatchdog, orStopped } from "./watchdog.js";
 
 /** Builds a `ProviderStatus` for a CLI-backed adapter with shared defaults. */
 export function cliProbeStatus(
@@ -63,7 +68,8 @@ export function createCliTurnHarness(opts: CliTurnHarnessOptions) {
 
   let trackedChild: ChildProcessWithoutNullStreams | undefined;
   let stderrBuf = "";
-  const killChild = () => { if (trackedChild) terminateProcessGroup(trackedChild); };
+  let ended: Promise<unknown> = Promise.resolve();
+  const killChild = () => { if (trackedChild) ended = Promise.all([ended, terminateProcessGroup(trackedChild)]); };
 
   const turnOver = new AbortController();
   const watchdog = new IdleWatchdog(idleTimeoutMs, () => {
@@ -85,6 +91,9 @@ export function createCliTurnHarness(opts: CliTurnHarnessOptions) {
     callbacks,
   });
   const reply = new ReplyText(callbacks.onDelta);
+
+  const missing: MissingServer[] = [];
+  let endServers: (() => Promise<void>) | undefined;
 
   const onAbort = () => {
     turnOver.abort();
@@ -113,12 +122,52 @@ export function createCliTurnHarness(opts: CliTurnHarnessOptions) {
       });
     },
     killChild,
-    dispose() {
+    /** The turn's tool servers, each in the sandbox, for an agent that starts them itself. None once Stop is pressed. */
+    async toolServers(policy: DranzPolicyFile | null): Promise<McpServerSpec[]> {
+      const allowed = req.enableTools === false ? [] : filterMcpServersForPrivacy(req.mcpServers, req.privacyTier);
+      if (allowed.length === 0) return [];
+      const mode = effectiveMode(req.permissionMode, policy);
+      const wrapping = wrapMcpSpecsWithWall(allowed, {
+        projectPath: req.projectPath,
+        policy: {
+          ...wallRulesFromPolicy(policy),
+          network: req.privacyTier === "strict_local" ? "none" : mode === "full_auto" ? "full" : "ask",
+          allowedHosts: gate.approvedHosts,
+          onNetworkRequest: (r) => gate.authorizeNetworkHostDecision(r),
+        },
+        onUnsandboxedFallback: async ({ name, command, reason }) => {
+          const auth = await gate.authorize({
+            toolName: "mcp_server",
+            title: `Start tool server ${name ?? command} without OS sandbox`,
+            detail: `${command}\n\n${reason}`,
+            unsandboxed: true,
+            mustAsk: `No OS sandbox is available to isolate tool server ${name ?? command}. ${reason}`,
+          });
+          return auth.allowed;
+        },
+      });
+      endServers = async () => (await wrapping).cleanup();
+      const { specs, failed } = await orStopped(wrapping, turnOver.signal, abortedError).catch(() => ({ specs: [], failed: [] }));
+      missing.push(...failed);
+      return specs;
+    },
+    /** For a server that the agent itself could not start. */
+    serverFailed(name: string, reason: string): void {
+      if (!missing.some((one) => one.name === name)) missing.push({ name, reason });
+    },
+    /** Call when the agent is done, with its reason for it. */
+    endReply: (stopReason?: string) => reply.end([stopReason], missing),
+    /** Waits, on Windows, until the program is gone. Then the folder it worked in is free again. */
+    async dispose(): Promise<void> {
       req.signal?.removeEventListener("abort", onAbort);
       turnOver.abort();
       activeTools.clear();
       watchdog.clear();
       if (terminateOnDispose) killChild();
+      await ended;
+      const tidied = endServers?.().catch(() => {});
+      // Stop can come while they are still being set up, and nobody waits for that.
+      if (!req.signal?.aborted) await tidied;
     },
   };
 }

@@ -9,9 +9,9 @@ import { MAX_INSTRUCTIONS_BYTES, repositoryInstructions } from "./adapters/codex
 import { allowedImageRoots, readableImages, readImageFileSafe } from "./copy-paths.js";
 import type { ModelListResult } from "./model-list.js";
 import { scrubTurnRequestForCloud, shouldRedactForCloud } from "./prompt.js";
-import { httpStatusToProviderError, runToolLoop, toProviderError } from "./tool-loop.js";
+import { DEFAULT_MAX_RETRIES, httpStatusToProviderError, runToolLoop, toProviderError } from "./tool-loop.js";
 
-export { httpStatusToProviderError, isLoopbackUrl, toProviderError };
+export { DEFAULT_MAX_RETRIES, httpStatusToProviderError, isLoopbackUrl, toProviderError };
 
 export interface OpenAiToolLoopOptions {
   provider: ProviderId;
@@ -24,7 +24,7 @@ export interface OpenAiToolLoopOptions {
   includeStreamUsage?: boolean;
   req: ProviderTurnRequest;
   callbacks?: ProviderTurnCallbacks;
-  /** Tries again after a rate limit, a server error or a lost connection. Defaults to 0. */
+  /** Tries again after a rate limit, a server error or a lost connection. Defaults to 2. */
   maxRetries?: number;
   idleTimeoutMs?: number;
   heartbeatIntervalMs?: number;
@@ -169,7 +169,8 @@ export async function runOpenAiCompatibleToolLoop(opts: OpenAiToolLoopOptions): 
           );
         }
       }
-      throw err;
+      // A server on this computer that is not running does not start in the next seconds, so the person hears of it at once.
+      throw (isLoopbackUrl(urlForMsg) && !init?.signal?.aborted && toProviderError(provider, err, location.providerLabel, true)) || err;
     }
   };
 

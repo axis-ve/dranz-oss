@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { DranzStore } from "@dranz-oss/handoff";
+import { DranzStore, goalFromEvents, TAKE_OVER } from "@dranz-oss/handoff";
 import {
   createModelPin,
   ProviderError,
@@ -144,11 +144,36 @@ describe("a thread with its own working folder", () => {
     ]);
   });
 
+  it("hands over what is open now when the person says nothing, and not what the thread began with", async () => {
+    const t = setup(() => ({ text: "ok" }));
+    const say = (text: string) => t.store.appendEvent({ threadId: t.thread.id, type: "user_message", payload: { text, artifactIds: [] } });
+    say("Which investor would fund this?");
+    say("Different topic: fix the opening hours.");
+    const { packet } = await t.orchestrator.handoff({ threadId: t.thread.id, targetProvider: "ollama", targetModel: "local-model", goal: "", runOpeningTurn: true });
+    expect(packet.request).toBe(TAKE_OVER);
+    const sent = JSON.stringify(t.requests.at(-1));
+    expect(sent).toContain("Take over from here");
+    expect(sent).not.toContain("### Goal");
+    // The next handoff still knows what the thread is about.
+    expect(goalFromEvents(t.store.listEvents(t.thread.id))).toBe("Which investor would fund this?");
+  });
+
   it("refines a prompt there", async () => {
     const t = setup(() => ({ text: '{"refinedPrompt":"x"}' }), { worktree: true });
     await t.orchestrator.refinePrompt({ threadId: t.thread.id, draft: "x" });
     expect(t.requests[0]!.projectPath).toBe(t.worktree);
     expect(t.requests[0]!.branch).toBe("side");
+  });
+
+  it("lets no agent act while it only refines, also in a thread with full access", async () => {
+    let answer: unknown;
+    const t = setup(async (_, cb) => {
+      answer = await cb.onPermissionRequest?.({ toolName: "execute", command: "npm run build" } as never);
+      return { text: '{"refinedPrompt":"x"}' };
+    });
+    await t.orchestrator.refinePrompt({ threadId: t.thread.id, draft: "run the build" });
+    expect(answer).toMatchObject({ approved: false });
+    expect(t.requests[0]).toMatchObject({ enableTools: false, permissionMode: "ask", mcpServers: [] });
   });
 
   it("starts swarm slices from it and merges their work back into it", async () => {
@@ -179,7 +204,7 @@ describe("a thread with its own working folder", () => {
     expect(fs.existsSync(path.join(t.repo, "new.ts"))).toBe(false);
   });
 
-  it("asks before touching the main checkout, and still obeys the project's own policy file", async () => {
+  it("asks in Auto before touching the main checkout, and obeys the project's own policy file in Full access too", async () => {
     const t = setup(() => ({}), { worktree: true });
     // Never committed, so the worktree has no copy of it.
     fs.writeFileSync(
@@ -187,11 +212,13 @@ describe("a thread with its own working folder", () => {
       JSON.stringify({ denyPatterns: ["make deploy*"] }),
     );
     await t.orchestrator.sendMessage({ threadId: t.thread.id, text: "hi" });
-    const gate = new PermissionGate({ ...t.requests[0]!, provider: "ollama" });
-    const edit = (file: string) => gate.evaluate({ toolName: "write_file", targetPaths: [file] }).decision;
-    expect(edit(path.join(t.worktree, "app.ts"))).toBe("allow");
-    expect(edit(path.join(t.repo, "app.ts"))).toBe("ask");
-    expect(gate.evaluate({ toolName: "shell", command: "make deploy" }).decision).toBe("deny");
+    for (const permissionMode of ["scoped_auto", "full_auto"] as const) {
+      const gate = new PermissionGate({ ...t.requests[0]!, permissionMode, provider: "ollama" });
+      const edit = (file: string) => gate.evaluate({ toolName: "write_file", targetPaths: [file] }).decision;
+      expect(edit(path.join(t.worktree, "app.ts"))).toBe("allow");
+      expect(edit(path.join(t.repo, "app.ts"))).toBe(permissionMode === "full_auto" ? "allow" : "ask");
+      expect(gate.evaluate({ toolName: "shell", command: "make deploy" }).decision).toBe("deny");
+    }
   });
 
   it("says so when the folder is gone instead of quietly using the main checkout", async () => {

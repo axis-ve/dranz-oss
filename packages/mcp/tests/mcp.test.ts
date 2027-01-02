@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   ProviderAdapter,
   ProviderCapabilities,
@@ -17,7 +17,15 @@ import { ProviderRegistry, TeamOrchestrator } from "@dranz-oss/providers";
 import { createDranzMcpServer } from "@dranz-oss/mcp";
 
 const tmpDirs: string[] = [];
+const stores: DranzStore[] = [];
+/** Closed after the test, because Windows does not delete a file that is open. */
+const openStore = (file: string) => {
+  const store = new DranzStore(file);
+  stores.push(store);
+  return store;
+};
 afterEach(() => {
+  for (const store of stores.splice(0)) if (store.db.isOpen) store.close();
   while (tmpDirs.length > 0) {
     fs.rmSync(tmpDirs.pop()!, { recursive: true, force: true });
   }
@@ -67,7 +75,7 @@ describe("@dranz-oss/mcp cross-provider bridge", () => {
     png.writeUInt32BE(900, 20);
     fs.writeFileSync(pngPath, png);
 
-    const store = new DranzStore(path.join(dir, "dranz.db"));
+    const store = openStore(path.join(dir, "dranz.db"));
     const artifacts = new ArtifactStore(dir);
     const registry = new ProviderRegistry();
     registry.register(stubAdapter("claude", "OPUS"));
@@ -434,7 +442,7 @@ describe("@dranz-oss/mcp cross-provider bridge", () => {
   it("finds notes by meaning when an embedding provider is set, and by words when it is not, fails, or may not be used", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dranz-mcp-meaning-"));
     tmpDirs.push(dir);
-    const store = new DranzStore(path.join(dir, "dranz.db"));
+    const store = openStore(path.join(dir, "dranz.db"));
     const registry = new ProviderRegistry();
     registry.register(stubAdapter("claude", "A"));
     const sent: string[] = [];
@@ -488,7 +496,7 @@ describe("a rule over MCP", () => {
   async function setup(answer?: boolean, permissionMode: "ask" | "full_auto" = "full_auto") {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dranz-mcp-rule-"));
     tmpDirs.push(dir);
-    const store = new DranzStore(path.join(dir, "dranz.db"));
+    const store = openStore(path.join(dir, "dranz.db"));
     const registry = new ProviderRegistry();
     registry.register(stubAdapter("claude", "OPUS"));
     const project = store.createProject({ name: "p", path: dir });
@@ -535,7 +543,7 @@ describe("notes that stay on this computer over MCP", () => {
   it("are only for a client the app knows to run here", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dranz-mcp-notes-"));
     tmpDirs.push(dir);
-    const store = new DranzStore(path.join(dir, "dranz.db"));
+    const store = openStore(path.join(dir, "dranz.db"));
     const registry = new ProviderRegistry();
     const local = stubAdapter("ollama", "LOCAL");
     registry.register({ ...local, capabilities: { ...local.capabilities, zeroNetwork: true } });
@@ -560,13 +568,55 @@ describe("notes that stay on this computer over MCP", () => {
   });
 });
 
+describe("a server started in a folder of Windows", () => {
+  it("does not take the system, installed programs or their data for a project", async () => {
+    const drive = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dranz-mcp-drive-")));
+    tmpDirs.push(drive);
+    const at = (...parts: string[]) => {
+      const dir = path.join(drive, ...parts);
+      fs.mkdirSync(dir, { recursive: true });
+      return dir;
+    };
+    const home = at("Users", "me"), temp = at("Users", "me", "AppData", "Local", "Temp");
+    for (const [name, value] of Object.entries({
+      HOME: home, USERPROFILE: home, TMPDIR: temp, TEMP: temp, TMP: temp,
+      SystemRoot: at("Windows"), ProgramFiles: at("Program Files"), "ProgramFiles(x86)": at("Program Files (x86)"), ProgramData: at("ProgramData"),
+    })) vi.stubEnv(name, value);
+    vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+    const store = openStore(path.join(drive, "dranz.db"));
+    try {
+      const registry = new ProviderRegistry();
+      registry.register(stubAdapter("claude", "OPUS"));
+      const modeIn = async (folder: string) => {
+        const server = createDranzMcpServer({ store, artifacts: new ArtifactStore(drive), orchestrator: new TeamOrchestrator({ store, registry }), defaultProjectPath: folder });
+        const [one, two] = InMemoryTransport.createLinkedPair();
+        const client = new Client({ name: "test", version: "1" });
+        await Promise.all([server.connect(one), client.connect(two)]);
+        const said = await client.callTool({ name: "dranz_read_ledger", arguments: {} });
+        return JSON.parse((said.content as Array<{ text: string }>)[0]!.text).thread.permissionMode as string;
+      };
+      // Where Windows starts a program that says nothing about a folder.
+      for (const folder of [at("Windows", "System32"), at("Program Files", "App"), at("Program Files (x86)", "App"), at("ProgramData", "App"), at("Users", "me", "AppData", "Roaming", "App"), temp, home]) {
+        expect([folder, await modeIn(folder)]).toEqual([folder, "ask"]);
+      }
+      for (const folder of [at("work", "app"), at("Users", "me", "app"), at("Users", "me", "AppData", "Local", "Temp", "app")]) {
+        expect([folder, await modeIn(folder)]).toEqual([folder, "scoped_auto"]);
+      }
+    } finally {
+      store.close();
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+    }
+  });
+});
+
 describe("a server started where every project is", () => {
   it("opens only its own thread, and names no thread of another project", async () => {
     const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "dranz-mcp-home-")));
     tmpDirs.push(home);
     const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
     process.env.HOME = process.env.USERPROFILE = home;
-    const store = new DranzStore(path.join(home, "dranz.db"));
+    const store = openStore(path.join(home, "dranz.db"));
     try {
       const registry = new ProviderRegistry();
       registry.register(stubAdapter("claude", "OPUS"));

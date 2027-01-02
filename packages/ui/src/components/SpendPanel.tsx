@@ -6,7 +6,7 @@ import { useControllableState } from "@radix-ui/react-use-controllable-state";
 import type { LitTone } from "../lib/faces-data.js";
 import { cn } from "../lib/cn.js";
 import { countText, dayText, intText, moneyText, moneyTick } from "../lib/format.js";
-import { ROW_STRETCH_BUTTON, TABLE_HEAD_ROW } from "../lib/surfaces.js";
+import { INK_FILL, ROW_STRETCH_BUTTON, TABLE_HEAD_ROW, TONE_FILL } from "../lib/surfaces.js";
 import { Lamp, LAMP_PRESETS } from "./Lamp.js";
 import { Meter } from "./Meter.js";
 import { Card, CardEmpty, type CardFrameProps, type CardProps } from "./Card.js";
@@ -59,7 +59,8 @@ const COLUMNS: ReadonlyArray<{ id: SortKey; label: string; className: string }> 
 const sum = <T,>(items: readonly T[], pick: (item: T) => number) => items.reduce((total, item) => total + pick(item), 0);
 const shareOfCap = (row: SpendPanelRow) => (row.capUsd ? row.spentUsd / row.capUsd : undefined);
 const capTone = (share: number, warnAt: number): LitTone | undefined => (share >= 1 ? "stop" : share >= warnAt ? "wait" : undefined);
-const FILL: Record<LitTone | "none", string> = { none: "bg-foreground", wait: "bg-wait", stop: "bg-stop", ok: "bg-ok" };
+/** The part of a day that is not the one asked about. */
+const OTHERS = "bg-foreground/25 forced-colors:border";
 const NO_ROWS: SpendPanelRow[] = [];
 
 function compareRows(a: SpendPanelRow, b: SpendPanelRow, key: SortKey, desc: boolean): number {
@@ -84,8 +85,8 @@ function CapCell({ row, warnAt }: { row: SpendPanelRow; warnAt: number }) {
   const tone = capTone(share, warnAt);
   return (
     <span className="flex min-w-0 items-center gap-3">
-      <span aria-hidden className="h-1 min-w-0 flex-1 bg-foreground/12">
-        <i className={cn("block h-full", FILL[tone ?? "none"])} style={{ width: `${Math.min(1, share) * 100}%` }} />
+      <span aria-hidden className="h-1 min-w-0 flex-1 bg-foreground/12 forced-colors:outline">
+        <i className={cn("block h-full", TONE_FILL[tone ?? "none"])} style={{ width: `${Math.min(1, share) * 100}%` }} />
       </span>
       <span className="w-26 shrink-0 text-xs tabular-nums text-muted-foreground">{`${Math.round(share * 100)}% of ${moneyTick(row.capUsd)}`}</span>
     </span>
@@ -224,7 +225,7 @@ export function SpendByDay({ title = "Spend by day", days, partLabel, ref, ...fr
   const total = sum(days, (d) => d.spentUsd);
   const part = sum(days, (d) => d.partUsd ?? 0);
   const legend = [
-    ...(partLabel ? [["size-2 bg-foreground", partLabel], ["size-2 bg-foreground/25", "Everything else"]] : []),
+    ...(partLabel ? [[`size-2 ${INK_FILL}`, partLabel], [`size-2 ${OTHERS}`, "Everything else"]] : []),
     ...(days.some((d) => d.unknownCostTurns) ? [["size-1.5 border border-foreground", "Also used something with no known price"]] : []),
   ];
 
@@ -272,8 +273,8 @@ export function SpendByDay({ title = "Spend by day", days, partLabel, ref, ...fr
                 >
                   {/* Hollow: something was used that day whose price is not known. */}
                   {d.unknownCostTurns ? <i className="mb-1 size-1.5 shrink-0 border border-foreground" /> : null}
-                  {rest > 0 ? <i className="w-3/5 max-w-3 shrink-0 bg-foreground/25" style={barH(rest)} /> : null}
-                  <i className="w-3/5 max-w-3 shrink-0 bg-foreground" style={barH(d.spentUsd - rest)} />
+                  {rest > 0 ? <i className={cn("w-3/5 max-w-3 shrink-0", OTHERS)} style={barH(rest)} /> : null}
+                  <i className={cn("w-3/5 max-w-3 shrink-0", INK_FILL)} style={barH(d.spentUsd - rest)} />
                 </span>
               );
             })}

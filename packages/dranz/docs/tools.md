@@ -38,7 +38,7 @@ export const tools = [
 ];
 ```
 
-Give them to `createAgentServer({ tools, builtInTools: false, ... })`. A tool without `ask: false` always asks first.
+Give them to `createAgentServer({ tools, builtInTools: false, ... })`. A tool without `ask: false` asks first, except in Full access (`"full_auto"`).
 
 ## A tool that takes long
 

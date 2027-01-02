@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "file-tree",
+  "type": "registry:lib",
+  "title": "File Tree",
+  "description": "Lists a folder from a flat list of paths, and finds files by the words in their path.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "src/lib/file-tree.ts",
+      "type": "registry:lib",
+      "target": "@lib/dranz/file-tree.ts",
+      "content": "export interface FolderView {\n  folders: string[];\n  files: string[];\n}\n\n/** What stands directly in a folder: \"\" is the top. Names only, folders without what is in them. */\nexport function inFolder(all: readonly string[], folder: string): FolderView {\n  const start = folder ? `${folder}/` : \"\";\n  const folders = new Set<string>();\n  const files: string[] = [];\n  for (const path of all) {\n    if (!path.startsWith(start)) continue;\n    const rest = path.slice(start.length);\n    const slash = rest.indexOf(\"/\");\n    if (slash < 0) files.push(rest);\n    else folders.add(rest.slice(0, slash));\n  }\n  const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: \"base\" });\n  return { folders: [...folders].sort(byName), files: files.sort(byName) };\n}\n\n/** Files whose path has every word that was typed. A fit in the file's own name comes first, then the shorter path. */\nexport function findFiles(all: readonly string[], query: string, most = 100): string[] {\n  const words = query.toLowerCase().split(/\\s+/).filter(Boolean);\n  if (words.length === 0) return [];\n  const rank = (path: string) => {\n    const name = path.slice(path.lastIndexOf(\"/\") + 1).toLowerCase();\n    return name.startsWith(words[0]!) ? 0 : name.includes(words[0]!) ? 1 : 2;\n  };\n  return all\n    .filter((path) => { const low = path.toLowerCase(); return words.every((word) => low.includes(word)); })\n    .sort((a, b) => rank(a) - rank(b) || a.length - b.length || a.localeCompare(b))\n    .slice(0, most);\n}\n"
+    }
+  ]
+}

@@ -161,6 +161,14 @@ describe("AuditLog", () => {
     expect(screen.queryByText("command 1")).toBeNull();
   });
 
+  it("leaves the headings as much room for a scrollbar as it takes from the rows, and none without one", () => {
+    const { rerender } = render(<AuditLog entries={entries} />);
+    const head = () => screen.getByRole("columnheader", { name: "Outcome" }).parentElement!.className.split(" ");
+    expect(head()).toEqual(expect.arrayContaining(["overflow-hidden", "[scrollbar-gutter:stable]"]));
+    rerender(<AuditLog entries={entries.slice(0, 3)} />);
+    expect(head()).not.toContain("[scrollbar-gutter:stable]");
+  });
+
   it("searches everything in an entry, also what is not shown", async () => {
     render(<AuditLog entries={entries} />);
     await userEvent.type(screen.getByRole("searchbox"), "command 4999");

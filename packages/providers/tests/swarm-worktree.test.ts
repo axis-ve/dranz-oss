@@ -349,7 +349,7 @@ describe("Swarm git worktree isolation & Commander synthesis", () => {
     const wt = await createSliceWorktree(repoDir, "sw/test:1", 0);
     try {
       expect(fs.existsSync(wt)).toBe(true);
-      expect(wt).toContain(path.join(fs.realpathSync(os.tmpdir()), "dranz-wt-"));
+      expect(wt).toContain(path.join(fs.realpathSync.native(os.tmpdir()), "dranz-wt-"));
       if (process.platform !== "win32") {
         expect(fs.statSync(path.dirname(wt)).mode & 0o777).toBe(0o700);
       }

@@ -98,29 +98,62 @@ export function Models({ providers }: { providers: ProviderStatus[] }) {
 
 | Part | Made of |
 | --- | --- |
-| `Composer` | `ComposerInput`, `ComposerToolbar`, `ComposerQueue`, `ComposerAttachments`, `ComposerChip`, `ComposerAttach`, `ComposerSend`, `ComposerModeSelect` |
+| `Composer` | `ComposerInput`, `ComposerToolbar`, `ComposerQueue`, `ComposerAttachments`, `ComposerChip`, `ComposerAttach`, `ComposerMic`, `ComposerSend`, `ComposerModeSelect` |
 | `ModelPicker` | `ModelPickerTrigger`, `ModelPickerList`, `ModelPickerProviders`, `ModelPickerEffort` |
 | `AppShell` | `AppShellFrame`, `AppShellHeader`, `AppShellBrand`, `AppShellRail`, `AppShellRailToggle`, `AppShellRailEdge`, `AppShellMain`, `AppShellTabs`, with `useRail` |
 | `ResizablePanelGroup` | `ResizablePanel`, `ResizableHandle` |
-| `MessageList` | `Message`, `MessageByline`, `MessageActions`, `MessageAttachments`, `AgentStep`, `AgentStepList` |
+| `SettingsShell` | `SettingsGroup`, `SettingsRow` |
+| `Card` | `CardHeader`, `CardTitle`, `CardDescription`, `CardContent`, `CardFooter` |
+| `Field` | `FormActions`, `FormError` |
+| `Page` | `PageScroll`, `PageColumn` |
+| `MessageList` | `Message`, `MessageByline`, `MessageActions`, `MessageAttachments`, `AgentStep`, `AgentStepList`, `Thinking` |
 | `Memory` | `MemoryBank`, `MemoryMark`, `MemoryNote`, `MemoryConflict`; `ContextSavingsStrip` goes with it |
-| `Swarm` | `ActivityTrace`; `DelegationTree` and `MergeStream` read the same snapshot |
+| `Swarm` | `ActivityTrace`, `AgentCount`; `DelegationTree` and `MergeStream` read the same snapshot |
+
+The smaller ones that show inside others: `InlineCode` in `Markdown`, `ApprovalDetail` in `AskDock`, `ThreadMark` in `ThreadRail`, `PlanMeters` in `CompanionUsage`.
+
+Put `<FileLinks>` around a conversation, and a file it names, such as `src/app.ts:12`, becomes a button that opens it in your app.
+
+`Composer` reads names in a message: `@codex check the patch` shows who will do it as a chip. With `councils`, two or more names ask all of them, and each name is a chip with the model that answers. `Swarm` shows a council too. Give it `onGoOn`, and one that was stopped can carry on with what is not finished.
+
+`Page` is a page that scrolls, in the same column as the messages of a `MessageList`. Put the composer in a `PageColumn`, and a `StartScreen` in a `PageScroll` while a thread is empty, and every left edge is one line.
+
+`FileBrowser` and `HandoffDialog` read nothing themselves. Each says what was chosen, and you give it what belongs to that:
+
+```tsx
+import { useEffect, useState } from "react";
+import { FileBrowser, type OpenFile } from "dranz/ui";
+
+export function Files({ paths, read }: { paths: string[]; read: (path: string) => Promise<string> }) {
+  const [file, setFile] = useState<OpenFile | null>(null);
+  const [text, setText] = useState<string>();
+  useEffect(() => {
+    setText(undefined);
+    let here = true;
+    if (file) void read(file.path).then((said) => here && setText(said));
+    return () => { here = false; };
+  }, [file, read]);
+  return <FileBrowser files={paths} value={file} onValueChange={setFile} text={text} />;
+}
+```
+
+`HandoffDialog` works the same way: `onRouteChange` names the model that was chosen, and `brief` is what you put together for it. `onSubmit` has the model, the next task and the brief with what the person changed.
 
 ## All parts
 
 | For | Parts |
 | --- | --- |
-| Conversation | `MessageList`, `Message`, `Markdown`, `CodeBlock`, `AgentStep`, `Composer` |
+| Conversation | `MessageList`, `Message`, `MessageAttachments`, `Markdown`, `CodeBlock`, `AgentStep`, `Thinking`, `Composer` |
 | Models | `ModelPicker`, `ModelPickerList`, `ModelPickerProviders`, `ModelPickerEffort`, `ProviderIcon` |
-| Coding | `DiffView`, `CheckpointBar`, `Terminal`, `ShellWindow`, `CommandLine`, `CopyButton` |
-| Asking and passing on | `AskDock`, `MayWindow`, `HandoffRule`, `AgentStepDelegated`, `Swarm`, `DelegationTree`, `MergeStream` |
+| Coding | `FileBrowser`, `DiffView`, `CheckpointBar`, `Terminal`, `ShellWindow`, `CommandLine`, `CopyButton` |
+| Asking and passing on | `AskDock`, `MayWindow`, `HandoffDialog`, `HandoffRule`, `AgentStepDelegated`, `Swarm`, `AgentCount`, `DelegationTree`, `MergeStream` |
 | Memory | `Memory`, `ContextSavingsStrip` |
-| App frame | `AppShell`, `ResizablePanelGroup`, `ThreadInbox`, `useThreadInbox`, `ThreadRail`, `ThreadSwitcher`, `CommandPalette`, `StatusHud`, `PageHeader`, `SettingsShell`, `SettingsRow`, `Toaster` |
-| Setup | `PresetCard`, `FlightCheck` |
+| App frame | `AppShell`, `ResizablePanelGroup`, `ThreadInbox`, `useThreadInbox`, `ThreadRail`, `ThreadSwitcher`, `CommandPalette`, `StatusHud`, `Page`, `PageScroll`, `PageColumn`, `PageHeader`, `StartScreen`, `SettingsShell`, `SettingsRow`, `Toaster` |
+| Setup | `PresetCard`, `PresetGrid`, `FlightCheck`, `AccountPanel` |
 | Forms | `Button`, `Field`, `Input`, `Textarea`, `SelectMenu`, `Picks`, `Switch`, `Dialog`, `ConfirmDialog` |
-| Small things | `Badge`, `Card`, `Notice`, `EmptyState`, `Meter`, `Lamp`, `Figure`, `Truncate`, `PathText`, `Facts`, `Sign` |
+| Small things | `Badge`, `Card`, `Notice`, `EmptyState`, `Meter`, `Lamp`, `LampStatus`, `Figure`, `FactList`, `Truncate`, `PathText`, `Facts`, `Sign` |
 | Company work | `ApprovalChain`, `PolicyTable`, `AuditLog`, `SpendPanel`, `SpendByDay`, `IncidentTimeline`, `DataBoundary`, `AccessMatrix`, `EvidenceExport`, `ConnectionList`, `RunQueue` |
-| Companion | `Companion`, `CompanionPager`, `ReportCardBar`, `ReportCard`, `ReportCardCells`, `ReportCardGrade`, `useCompanionState` |
+| Companion | `Companion`, `CompanionPager`, `CompanionUsage`, `ReportCardBar`, `ReportCard`, `ReportCardCells`, `ReportCardGrade`, `useCompanionState` |
 | Brand | `Mark`, `DranzMark`, `Eyes`, `CompanionPortrait`, `LivingGround`. See the trademark notice below. |
 
 `Terminal` has its own import. It needs xterm.js and one addon, `@xterm/addon-fit`, which fits it to its box. The kit does not install them for you:
@@ -420,7 +453,9 @@ What is chosen is `value` with `onValueChange`, and what is open is `open` with 
 
 ## Working on the kit
 
-`pnpm gallery` opens every part with its states. `/?view=parts&part=Dialog&theme=paper` shows one, `/?view=screen&part=IncidentRoom` a whole screen. A new part needs an entry in `gallery/catalog.tsx`: the accessibility test goes through that list.
+`pnpm gallery` opens every part with its states. `/?view=parts&part=Dialog&theme=paper` shows one, `/?view=screen&part=IncidentRoom` a whole screen. The accessibility test goes through the list in `gallery/catalog.tsx`.
+
+`pnpm check:parts` names every part that lacks one of its five things: an export, a registry item, an entry of its own in the gallery, a test, and a line in this file. `pnpm check` runs it too.
 
 ### The registry
 

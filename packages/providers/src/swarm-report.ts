@@ -12,7 +12,7 @@ function duration(ms: number): string {
 export function swarmTotals(swarm: { tasks: SwarmTask[]; stopped: boolean; tokens: number; cost: string }): string {
   const { length } = swarm.tasks;
   const done = swarm.tasks.filter((task) => task.state === "done").length;
-  const how = done === length ? "" : done === 0 ? "No task was finished. " : `${done} of ${count(length, "task")} ${done === 1 ? "is" : "are"} done. `;
+  const how = length === 0 ? "No task was started. " : done === length ? "" : done === 0 ? "No task was finished. " : `${done} of ${count(length, "task")} ${done === 1 ? "is" : "are"} done. `;
   const all = length === 1 ? "The task is done. " : length === 2 ? "Both tasks are done. " : `All ${length} tasks are done. `;
   return `${swarm.stopped ? "The swarm was stopped. " : ""}${how || all}${swarm.tokens.toLocaleString("en-US")} tokens. ${swarm.cost}`;
 }

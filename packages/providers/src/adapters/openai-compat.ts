@@ -38,6 +38,8 @@ export interface OpenAiCompatibleAdapterOptions {
   probeTimeoutMs?: number;
   /** Stream idle timeout in milliseconds. */
   idleTimeoutMs?: number;
+  /** Tries again after a rate limit, a server error or a lost connection. Defaults to 2. */
+  maxRetries?: number;
 }
 
 interface RawOpenAiModel {
@@ -136,6 +138,7 @@ export class OpenAiCompatibleAdapter implements ProviderAdapter {
   private readonly includeStreamUsage: boolean;
   private readonly probeTimeoutMs: number;
   private readonly idleTimeoutMs?: number;
+  private readonly maxRetries?: number;
   private readonly customEndpoint: boolean;
 
   constructor(opts: OpenAiCompatibleAdapterOptions) {
@@ -162,6 +165,7 @@ export class OpenAiCompatibleAdapter implements ProviderAdapter {
     this.includeStreamUsage = opts.includeStreamUsage ?? true;
     this.probeTimeoutMs = opts.probeTimeoutMs ?? 5_000;
     this.idleTimeoutMs = opts.idleTimeoutMs;
+    this.maxRetries = opts.maxRetries;
   }
 
   private buildHeaders(): Record<string, string> {
@@ -222,7 +226,7 @@ export class OpenAiCompatibleAdapter implements ProviderAdapter {
   runTurn(req: ProviderTurnRequest, callbacks: ProviderTurnCallbacks = {}): Promise<ProviderTurnResult> {
     return runHttpAdapterTurn(this, {
       baseURL: this.baseUrl, isCustomEndpoint: this.customEndpoint, headers: this.buildHeaders(),
-      includeStreamUsage: this.includeStreamUsage, extraBody: this.extraBody, req, callbacks,
+      includeStreamUsage: this.includeStreamUsage, extraBody: this.extraBody, maxRetries: this.maxRetries, req, callbacks,
       ...(this.idleTimeoutMs !== undefined ? { idleTimeoutMs: this.idleTimeoutMs } : {}),
     });
   }

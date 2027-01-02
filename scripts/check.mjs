@@ -43,6 +43,7 @@ if (await check("build", "pnpm build")) {
     check("model names", "pnpm check:models"),
     check("format", "pnpm check:format"),
     check("scale", "pnpm --filter @dranz-oss/ui check:scale"),
+    check("parts", "pnpm --filter @dranz-oss/ui check:parts"),
   ]);
   // Half the cores: with all of them busy, tests that wait for a program run out of time.
   await check("tests", "pnpm test --maxWorkers=50%", { again: timedOut });

@@ -45,9 +45,11 @@ async function open(name: string) {
   );
   execFileSync("git", ["init", "-q", "-b", "main"], { cwd: folder });
   const root = path.join(EXAMPLES, name);
+  // Not the command in `.bin`, which is a script for the shell on Windows.
   execFileSync(
-    path.join(root, "node_modules/.bin/vite"),
+    process.execPath,
     [
+      path.join(root, "node_modules/vite/bin/vite.js"),
       "build",
       "--outDir",
       path.join(folder, "dist"),

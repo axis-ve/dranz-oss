@@ -97,7 +97,7 @@ export class Turn {
     const safeOutput = output ? redactToolOutputForCloud(output) : output;
     const finish = (m: AgentMessage): AgentMessage => ({
       ...m,
-      steps: m.steps?.map((s) => (s.id === id ? { ...s, status: refusedBy ? "refused" : isError ? "failed" : "completed", output: safeOutput, ...(data !== undefined ? { data } : {}) } : s)),
+      steps: m.steps?.map((s) => (s.id === id ? { ...s, status: refusedBy ? "refused" : isError ? "failed" : "completed", ...(refusedBy ? { refusedBy } : {}), output: safeOutput, ...(data !== undefined ? { data } : {}) } : s)),
     });
     if (holds(this.current)) {
       this.replace(finish(this.current!));

@@ -1,13 +1,14 @@
 "use client";
 
-import { useId, useState, type ComponentProps, type ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import { useControllableState } from "@radix-ui/react-use-controllable-state";
 import type { SwarmPhase, SwarmSnapshot, SwarmTask } from "@dranz-oss/protocol";
 import { AgentStatusLine } from "../lib/agent-status.js";
-import { agentLine, clashes, stopwatch } from "../lib/agent-words.js";
+import { agentLine, clashes, stopwatch, type AgentLine } from "../lib/agent-words.js";
 import { cn } from "../lib/cn.js";
 import { countText, moneyText } from "../lib/format.js";
+import { useKeptOpen } from "../lib/kept-open.js";
 import { providerShortLabel } from "../lib/providers.js";
 import { SHIMMER } from "../lib/shimmer.js";
 import { CARD_SURFACE, DIVIDED_LIST } from "../lib/surfaces.js";
@@ -38,9 +39,15 @@ export interface SwarmProps extends Omit<ComponentProps<"section">, "children"> 
   /** Shows the text field and Start. */
   onStart?: (goal: string, maxWorkers: number) => void;
   onStop?: () => void;
+  /** Shows "Go on" once it has ended, to run what was not finished again. */
+  onGoOn?: () => void;
   onClose?: () => void;
+  /** Its name. Without one, the first sentence of the job. */
+  title?: string;
   /** One bar: the models, what goes on right now, the run in small squares, and the numbers. */
   folded?: boolean;
+  /** Lets it fold itself, and says how it starts. For one that stands in a conversation. */
+  defaultFolded?: boolean;
   /** Shows a button that folds it while it runs. Without it, `onClose` has the only button. */
   onFoldedChange?: (folded: boolean) => void;
   /** The name people know a model by. Without it, the provider's name and the id. */
@@ -66,11 +73,20 @@ function Detail({ name, children }: { name: string; children: ReactNode }) {
 }
 
 interface SwarmRowProps {
-  task: SwarmTask; from: number; now: number; span: number; defaultOpen: boolean;
+  task: SwarmTask; name: string; from: number; now: number; span: number; defaultOpen: boolean;
+  /** One of a council: the name of its model. */
+  memberOn?: string;
 }
 
-function SwarmRow({ task, from, now, span, defaultOpen }: SwarmRowProps) {
-  const [open, setOpen] = useState(defaultOpen);
+/** What one of a council does now. It answers, and then reads what the others said. */
+function memberLine(task: SwarmTask): AgentLine {
+  if (task.state === "waiting") return { words: "Starts in a moment" };
+  if (task.state === "done") return task.error ? { words: "Answered, and did not compare" } : { words: task.reply ? "Answered and compared" : "Answered" };
+  return task.state === "working" && task.summary && !task.step ? { words: "Reading the other answers" } : agentLine(task);
+}
+
+function SwarmRow({ task, name, from, now, span, defaultOpen, memberOn }: SwarmRowProps) {
+  const [open, setOpen] = useKeptOpen(name, defaultOpen);
   const detailId = useId();
   const busy = task.state === "working" || task.state === "asking";
   const start = task.startedAt ? Date.parse(task.startedAt) : undefined;
@@ -85,8 +101,11 @@ function SwarmRow({ task, from, now, span, defaultOpen }: SwarmRowProps) {
       >
         <ProviderIcon provider={task.provider} size={16} className={cn(task.state === "waiting" && "opacity-50")} />
         <span className="flex min-w-0 flex-col gap-0.5">
-          <Truncate className={cn("font-medium", !busy && task.state !== "done" && task.state !== "failed" && "text-muted-foreground")}>{task.title}</Truncate>
-          <AgentStatusLine line={agentLine(task)} />
+          <span className="flex min-w-0 items-baseline gap-2">
+            <Truncate className={cn("font-medium", memberOn && "shrink-0", !busy && task.state !== "done" && task.state !== "failed" && "text-muted-foreground")}>{task.title}</Truncate>
+            {memberOn ? <Truncate className="text-xs text-muted-foreground">{memberOn}</Truncate> : null}
+          </span>
+          <AgentStatusLine line={memberOn === undefined ? agentLine(task) : memberLine(task)} />
         </span>
         <ActivityTrace
           className="order-last col-start-2 col-end-4 @2xl:order-none @2xl:col-auto"
@@ -101,11 +120,12 @@ function SwarmRow({ task, from, now, span, defaultOpen }: SwarmRowProps) {
       </button>
 
       {/* The same columns as the row, so what opens stands under the name. */}
-      <div id={detailId} hidden={!open} className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3 px-3 pb-4 [&[hidden]]:hidden">
+      <div id={detailId} hidden={!open} className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3 px-3 pt-2 pb-4 [&[hidden]]:hidden">
         <dl className="col-start-2 m-0 flex min-w-0 flex-col gap-4">
           {task.error ? <Detail name="What went wrong"><p className="m-0 text-stop-ink [overflow-wrap:anywhere]">{task.error}</p></Detail> : null}
           {task.brief ? <Detail name="Its task"><p className="m-0 max-w-prose">{task.brief}</p></Detail> : null}
-          {task.summary ? <Detail name="What it said"><Markdown content={task.summary} /></Detail> : null}
+          {task.summary ? <Detail name={memberOn === undefined ? "What it said" : "Its own answer"}><Markdown content={task.summary} /></Detail> : null}
+          {task.reply ? <Detail name="After reading the others"><Markdown content={task.reply} /></Detail> : null}
           {task.changes?.files.length ? (
             <Detail name={`Changed files, ${task.changes.insertions} lines added and ${task.changes.deletions} removed`}>
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
@@ -133,6 +153,7 @@ function SwarmRow({ task, from, now, span, defaultOpen }: SwarmRowProps) {
 function standing(snapshot: SwarmSnapshot, short = false): string {
   if (snapshot.phase === "planning") return "Splitting the job into tasks";
   if (snapshot.phase === "joining") return "Putting the work together";
+  if (snapshot.tasks.length === 0 && snapshot.note) return snapshot.note;
   const n = { working: 0, asking: 0, waiting: 0, done: 0, clashing: 0, failed: 0, stopped: 0 };
   for (const task of snapshot.tasks) n[clashes(task) ? "clashing" : task.state]++;
   if (n.done > 1 && n.done === snapshot.tasks.length) return `All ${n.done} done`;
@@ -148,6 +169,21 @@ function standing(snapshot: SwarmSnapshot, short = false): string {
   ].filter(Boolean).join(", ") || "Nothing to do";
 }
 
+/** The same for a council: "2 of 4 answered". */
+function councilStanding({ phase, tasks, note }: SwarmSnapshot): string {
+  if (phase === "joining") return "Writing the result";
+  if (phase === "failed" && note) return note;
+  const answered = tasks.filter((task) => task.summary).length;
+  const failed = tasks.filter((task) => task.state === "failed").length;
+  const open = tasks.some((task) => !task.summary && task.state !== "failed");
+  if (phase === "working" && answered > 0 && !open) return "Reading each other's answers";
+  const stopped = tasks.filter((task) => task.state === "stopped").length;
+  return [
+    answered === tasks.length ? `All ${answered} answered` : `${answered} of ${tasks.length} answered`,
+    failed && `${failed} missing`, stopped && `${stopped} stopped`, phase === "stopped" && !stopped && "stopped before the result",
+  ].filter(Boolean).join(", ");
+}
+
 /** The first sentence of a job. The rest is in the conversation. */
 const nameOf = (goal: string): string => {
   const line = goal.trim().split("\n")[0]!;
@@ -156,9 +192,13 @@ const nameOf = (goal: string): string => {
 
 /** Several agents on one job: what each one does right now, when it needs you, and what came of it. With a `max-h-…` class only the tasks scroll. */
 export function Swarm({
-  snapshot, maxWorkers, onMaxWorkersChange, goal, onGoalChange, onStart, onStop, onClose, folded = false, onFoldedChange, modelLabel = plainModelLabel, defaultOpenId, now: fixedNow, className, ...rest
+  snapshot, maxWorkers, onMaxWorkersChange, goal, onGoalChange, onStart, onStop, onGoOn, onClose, title, folded: foldedFromOutside, defaultFolded, onFoldedChange: tellFolded, modelLabel = plainModelLabel, defaultOpenId, now: fixedNow, className, ...rest
 }: SwarmProps) {
   const [text, setText] = useControllableState({ prop: goal, defaultProp: "", onChange: onGoalChange });
+  const council = snapshot?.kind === "council";
+  const [open, setOpen] = useKeptOpen(`swarm:${snapshot?.swarmId}`, !defaultFolded);
+  const folded = foldedFromOutside ?? !open;
+  const onFoldedChange = tellFolded ?? (defaultFolded === undefined ? undefined : (next: boolean) => setOpen(!next));
   const active = snapshot !== null && ACTIVE.has(snapshot.phase);
   // Only a run that goes on needs a clock. Until the page has one, the last message is the time.
   const clock = useNow(1_000, fixedNow ?? (active ? undefined : 0)) ?? 0;
@@ -177,12 +217,14 @@ export function Swarm({
     : snapshot?.phase === "done" ? (snapshot.tasks.some((task) => task.state === "failed") ? { mode: "on" } : LAMP_PRESETS.ok)
     : LAMP_PRESETS.off;
 
+  // On a phone, what was finished and the button need the room.
+  const goesOn = Boolean(!active && snapshot && onGoOn);
   const folds = Boolean(onFoldedChange && snapshot?.tasks.length);
 
   return (
     <Collapsible.Root asChild open={!folded}>
       <section
-        data-slot="swarm" aria-label="Swarm"
+        data-slot="swarm" aria-label={council ? "Council" : "Swarm"}
         className={cn("@container flex w-full min-w-0 flex-col divide-border font-sans text-sm text-foreground", (!folded || (!active && onStart)) && "divide-y", CARD_SURFACE, className)}
         {...rest}
       >
@@ -191,28 +233,29 @@ export function Swarm({
           className={cn("group/bar flex min-h-14 shrink-0 items-center gap-2 px-3 py-2", folds && "cursor-pointer transition-colors duration-150 hover:bg-foreground/4")}
           onClick={folds ? (event) => { if (!(event.target as Element).closest("button")) onFoldedChange!(!folded); } : undefined}
         >
-          {snapshot && folded ? <SwarmModels tasks={snapshot.tasks} modelLabel={modelLabel} /> : null}
+          {snapshot?.tasks.length && folded ? <span className={cn("flex", goesOn && "@max-md:hidden")}><SwarmModels tasks={snapshot.tasks} modelLabel={modelLabel} /></span> : null}
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Truncate className="font-medium">{(snapshot && nameOf(snapshot.goal)) || "Swarm"}</Truncate>
+            <Truncate className="font-medium">{title ?? (council ? "Council" : (snapshot && nameOf(snapshot.goal)) || "Swarm")}</Truncate>
             <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
               {snapshot ? <Lamp {...lamp} /> : null}
-              <Truncate role="status" className={cn(folded && "@md:shrink-0")}>{snapshot ? standing(snapshot, folded && active) : "Split one job between several agents"}</Truncate>
+              <Truncate role="status" className={cn(folded && "@md:shrink-0")}>{snapshot ? (council ? councilStanding(snapshot) : standing(snapshot, folded && active)) : "Split one job between several agents"}</Truncate>
               {snapshot && folded && active && goingOn ? (
                 <span key={goingOn} className="flex min-w-0 pl-1 motion-safe:animate-[lit-on_140ms_ease-out] @max-md:hidden">
                   <Truncate className={cn(attention ? "text-wait-ink" : SHIMMER)}>{goingOn}</Truncate>
                 </span>
               ) : null}
-              {snapshot && folded && !active ? <SwarmStats snapshot={snapshot} modelLabel={modelLabel} /> : null}
+              {snapshot?.tasks.length && folded && !active && !council ? <SwarmStats snapshot={snapshot} modelLabel={modelLabel} /> : null}
             </span>
           </div>
           {snapshot?.tasks.length && folded ? (
             <>
               <SwarmScore tasks={snapshot.tasks} from={from} now={now} span={span} active={active} />
-              <span className="min-w-10 shrink-0 text-right tabular-nums">{stopwatch(elapsed)}</span>
+              <span className={cn("min-w-10 shrink-0 text-right tabular-nums", goesOn && "@max-md:hidden")}>{stopwatch(elapsed)}</span>
             </>
           ) : null}
           {/* The key gives Stop its own button, so focus left on Start can't land on it. */}
           {active && onStop ? <Button key="stop" variant="outline" size="dense" onClick={onStop}>Stop</Button> : null}
+          {goesOn ? <Button key="go-on" variant="outline" size="dense" onClick={onGoOn}>Go on</Button> : null}
           {/* Work that goes on cannot be closed, only made small. */}
           {folds ? (
             <Button
@@ -228,7 +271,7 @@ export function Swarm({
             {snapshot.tasks.length ? (
               <ul className={cn(DIVIDED_LIST, "min-h-0 flex-auto overflow-y-auto")}>
                 {snapshot.tasks.map((task) => (
-                  <SwarmRow key={`${snapshot.swarmId} ${task.id}`} task={task} from={from} now={now} span={span} defaultOpen={task.id === defaultOpenId} />
+                  <SwarmRow key={`${snapshot.swarmId} ${task.id}`} name={`${snapshot.swarmId} ${task.id}`} memberOn={council ? (task.model ? modelLabel(task.provider, task.model) : "") : undefined} task={task} from={from} now={now} span={span} defaultOpen={task.id === defaultOpenId} />
                 ))}
               </ul>
             ) : null}

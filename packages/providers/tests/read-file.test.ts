@@ -53,3 +53,21 @@ describe("read_file", () => {
     expect(process.memoryUsage().rss - before).toBeLessThan(200 * 1024 * 1024);
   });
 });
+
+describe("search_files", () => {
+  const search = async (dir: string, args: Record<string, unknown>) =>
+    JSON.parse((await executeLocalTool({ threadId: "t", projectPath: dir, branch: "main", provider: "venice", permissionMode: "scoped_auto" }, "c", "search_files", args)).output) as Record<string, unknown> & { matches: unknown[] };
+
+  it("says when there is more than it shows, and how many files were too large to look in", async () => {
+    const dir = path.join(projectPath, "search");
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, "a.ts"), Array.from({ length: 40 }, (_, i) => `oldName(${i})`).join("\n"));
+    expect(await search(dir, { query: "oldName" })).toMatchObject({ count: 40, truncated: false, skippedFiles: 0 });
+    fs.writeFileSync(path.join(dir, "b.ts"), "oldName(40)\n");
+    expect(await search(dir, { query: "oldName" })).toMatchObject({ count: 40, truncated: true });
+    fs.writeFileSync(path.join(dir, "data.json"), `${" ".repeat(600 * 1024)}newName`);
+    // A picture of that size has nothing to find.
+    fs.writeFileSync(path.join(dir, "photo.png"), Buffer.alloc(600 * 1024));
+    expect(await search(dir, { query: "newName" })).toMatchObject({ count: 0, truncated: false, skippedFiles: 1, skippedBecause: expect.stringContaining("512 KB") });
+  });
+});

@@ -6,6 +6,8 @@ export const CARD_SURFACE = "overflow-clip rounded-lg border border-border bg-ca
 export const DIVIDED_LIST = "m-0 list-none divide-y divide-border p-0";
 export const TABLE_HEAD_ROW = "h-8 border-b border-border text-xs text-muted-foreground";
 export const SEARCH_INPUT = "h-full min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground";
+/** The one column of an app: what is read, and what is written under it. In a narrow pane a scrollbar takes its room from the margin, so both edges stay in line. */
+export const PAGE_COLUMN = "mx-auto w-full max-w-3xl px-4 md:px-6 @max-[50rem]:pr-[calc(1rem-var(--scrollbar,0px))] md:@max-[50rem]:pr-[calc(1.5rem-var(--scrollbar,0px))]";
 export const SCREEN_FRAME = "flex min-h-dvh flex-col bg-background font-sans text-sm text-foreground";
 
 /** A field in use: its own edge lights up, with a soft halo around it. The clear outline shows only where a system sets the colours. */
@@ -17,6 +19,20 @@ export const POPOVER_SURFACE =
 export const DIALOG_OVERLAY = "fixed inset-0 z-100 bg-black/70";
 export const DIALOG_SURFACE =
   "fixed left-1/2 z-101 motion-safe:animate-[lit-open_120ms_var(--unroll)] [--from-y:6px] -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-popover shadow-(--lift) font-sans text-popover-foreground";
+
+/**
+ * Something drawn by its fill alone: a lamp that is on, a bar, a line. Where the system sets the colours (high contrast
+ * on Windows) every other ground is taken away, so it names the system's colour for text.
+ */
+export const INK_FILL = "bg-foreground forced-colors:bg-[CanvasText]";
+export const TONE_FILL: Record<LitTone | "none", string> = {
+  none: INK_FILL,
+  wait: "bg-wait forced-colors:bg-[CanvasText]",
+  ok: "bg-ok forced-colors:bg-[CanvasText]",
+  stop: "bg-stop forced-colors:bg-[CanvasText]",
+};
+/** What is left of a bar: a soft fill, or an empty box where there are no soft colours. */
+export const REST_FILL = "bg-foreground/12 forced-colors:border";
 
 /** For the words of a state. */
 export const TONE_INK: Record<LitTone, string> = { wait: "text-wait-ink", ok: "text-ok-ink", stop: "text-stop-ink" };

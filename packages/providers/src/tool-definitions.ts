@@ -32,7 +32,7 @@ export const LOCAL_CODING_TOOLS: OpenAiToolDefinition[] = [
   }),
   fnTool(
     "search_files",
-    "Search UTF-8 text files inside the project checkout for a literal or regex query (skips sensitive files).",
+    "Search UTF-8 text files inside the project checkout for a literal or regex query (skips sensitive files). `truncated` means there are more matches, and `skippedFiles` is how many files were too large to look in.",
     {
       query: { type: "string", description: "Search text or regular expression." },
       regex: { type: "boolean", description: "Treat query as a regex (default false)." },

@@ -15,8 +15,11 @@ export interface ToasterProps extends ComponentProps<typeof SonnerToaster> {
 
 const TOP_BAR = cn(
   "top-13! right-4! left-4! w-auto!",
-  "sm:right-6! sm:left-20! lg:left-58!",
+  "sm:right-6! sm:left-20! not-supports-[left:anchor(left)]:lg:left-58!",
   "xl:top-[5px]! xl:right-60! xl:left-auto! xl:w-[min(560px,calc(100vw-880px))]!",
+  // The same beside a rail that is folded or has another width: it is the anchor. A browser without anchors takes 208px.
+  "supports-[left:anchor(left)]:sm:max-xl:left-[calc(anchor(--app-rail_right,3.5rem)+1.5rem)]!",
+  "supports-[left:anchor(left)]:xl:w-[min(560px,calc(100vw-672px-anchor-size(--app-rail_width,208px)))]!",
   // Clear of an open dialog.
   "[body:has([data-slot=dialog])_&]:top-2!",
 );

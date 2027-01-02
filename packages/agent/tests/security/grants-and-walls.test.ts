@@ -39,15 +39,15 @@ afterEach(() => {
 });
 
 describe("safety: grants and walls", () => {
-  it("unsandboxed command cannot bypass PermissionGate even with a matching branch grant", async () => {
+  it("a command that wants out of the sandbox asks in Auto, also with a grant, and never in Full access", async () => {
     const repo = makeTmp();
     let prompted = 0;
-    const gate = new PermissionGate({
+    const gateIn = (permissionMode: "scoped_auto" | "full_auto") => new PermissionGate({
       threadId: "t1",
       projectPath: repo,
       branch: "main",
       provider: "claude",
-      permissionMode: "full_auto",
+      permissionMode,
       wallEnforced: true,
       grants: [
         {
@@ -68,14 +68,11 @@ describe("safety: grants and walls", () => {
         },
       },
     });
-    const out = await gate.authorize({
-      toolName: "Bash",
-      command: "npm test",
-      unsandboxed: true,
-      mustAsk: "Wants to run outside OS sandbox.",
-    });
+    const action = { toolName: "Bash", command: "npm test", unsandboxed: true, mustAsk: "Wants to run outside OS sandbox." };
+    expect((await gateIn("scoped_auto").authorize(action)).allowed).toBe(false);
     expect(prompted).toBe(1);
-    expect(out.allowed).toBe(false);
+    expect((await gateIn("full_auto").authorize(action)).allowed).toBe(true);
+    expect(prompted).toBe(1);
   });
 
   it("blocks bundled write/recursive flags on read-only commands and non-list git branch in Ask mode", () => {
@@ -128,14 +125,15 @@ describe("safety: grants and walls", () => {
       JSON.stringify({ denyPaths: ["**/secrets/*.env", "*.key"], requireApprovalPatterns: ["app/*/prod.env", "npm publish"] }),
     );
     const policy = loadRepoPolicy(repo);
-    const prodReal = fs.realpathSync(path.join(repo, "app", "secrets", "prod.env"));
-    const keyReal = fs.realpathSync(path.join(repo, "root.key"));
-    const secretsDirReal = fs.realpathSync(path.join(repo, "app", "secrets"));
+    // `.native`, because only that writes out a short name such as `RUNNER~1` on Windows.
+    const prodReal = fs.realpathSync.native(path.join(repo, "app", "secrets", "prod.env"));
+    const keyReal = fs.realpathSync.native(path.join(repo, "root.key"));
+    const secretsDirReal = fs.realpathSync.native(path.join(repo, "app", "secrets"));
 
     const claude = buildClaudeSandboxSettings({ projectPath: repo, mode: "scoped_auto", repoPolicy: policy });
     expect(claude.filesystem.denyRead).toContain(prodReal);
     expect(claude.filesystem.denyRead).toContain(keyReal);
-    expect(claude.filesystem.denyRead).not.toContain(path.join(fs.realpathSync(repo), "app/prod.env"));
+    expect(claude.filesystem.denyRead).not.toContain(path.join(fs.realpathSync.native(repo), "app/prod.env"));
 
     const codex = buildCodexPermissionsConfig({ projectPath: repo, mode: "scoped_auto", repoPolicy: policy }) as {
       features: { network_proxy: boolean };
@@ -151,7 +149,7 @@ describe("safety: grants and walls", () => {
     expect(bwrap).toContain(keyReal);
 
     const sb = buildSeatbeltProfile(repo, makeTmp(), os.homedir(), { denyReadPaths: ["**/secrets/*.env"] })!;
-    expect(sb).toContain(`(deny file-write-unlink (literal "${secretsDirReal}"))`);
+    expect(sb).toContain(`(deny file-write-unlink (literal ${JSON.stringify(secretsDirReal)}))`);
     expect(sb).toContain("[Nn][Oo][Dd][Ee]_[Mm][Oo][Dd][Uu][Ll][Ee][Ss]");
   });
 
@@ -216,7 +214,7 @@ describe("safety: grants and walls", () => {
     }
   });
 
-  it("requireApprovalPatterns enforces command rules even in Scoped/Full mode inside the OS wall", () => {
+  it("requireApprovalPatterns enforces command rules in Auto and Full access too", () => {
     const repo = makeTmp();
     fs.writeFileSync(path.join(repo, ".dranzpolicy.json"), JSON.stringify({ requireApprovalPatterns: ["./deploy.sh", "git tag"] }));
     const policy = loadRepoPolicy(repo);

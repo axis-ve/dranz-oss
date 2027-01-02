@@ -1,16 +1,16 @@
 import * as acp from "@agentclientprotocol/sdk";
 import { findProgram } from "@dranz-oss/handoff/git";
-import { effectiveMode, findSensitivePath, loadRepoPolicy, quoteFor } from "@dranz-oss/handoff/permissions";
+import { checkCommand, effectiveMode, gateReady, loadRepoPolicy, quoteFor, sensitiveFilesIn, type CommandShell } from "@dranz-oss/handoff/permissions";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Readable, Writable } from "node:stream";
 import {
-  assertProviderAllowed, isBuiltInProviderId, ProviderError, resolveExecutionLocation, VERSION, type ArtifactRef, type BillingKind,
+  assertProviderAllowed, isBuiltInProviderId, ProviderError, resolveExecutionLocation, VERSION, type ArtifactRef, type BillingKind, type DranzPolicyFile,
   type ModelEffort, type ModelPin, type PolicyApprovalCheck, type PrivacyTier, type ProviderAdapter, type ProviderCapabilities, type ProviderId,
   type ProviderModelInfo, type ProviderStatus, type ProviderTurnCallbacks, type ProviderTurnRequest,
-  type ProviderTurnResult,
+  type ProviderTurnResult, type TurnUsage,
 } from "@dranz-oss/protocol";
 import { cliProbeStatus, createCliTurnHarness } from "../cli-turn.js";
 import { allowedImageRoots, pathInProject, readableImages, readImageFileSafe } from "../copy-paths.js";
@@ -20,11 +20,12 @@ import { clipToolOutput, runTitle, type GatedAction, type PermissionGate } from 
 import { imageFromBase64, PictureFolder } from "../images.js";
 import { startProgram, terminateProcessGroup } from "../process.js";
 import { composePrompt, scrubTurnRequestForCloud, shouldRedactForCloud } from "../prompt.js";
-import { filterMcpServersForPrivacy } from "../mcp-privacy.js";
+import { saysLimited } from "../run-outcome.js";
 import { providerChildEnv } from "../sandbox-env.js";
 import { GEMINI_SIGN_IN, isGeminiCli } from "../sign-in-env.js";
-import { wallRulesFromPolicy, wrapMcpSpecsWithWall } from "../wall.js";
-import { DEFAULT_CLI_IDLE_TIMEOUT_MS, DEFAULT_TOOL_HEARTBEAT_MS, QUIET_AFTER_REPLY_MS } from "../watchdog.js";
+import { checkWallAvailability, wallBackendToComputerKind, wallRulesFromPolicy } from "../wall.js";
+import { DEFAULT_CLI_IDLE_TIMEOUT_MS, DEFAULT_TOOL_HEARTBEAT_MS, QUIET_AFTER_REPLY_MS, QUIET_AFTER_TEXT_MS } from "../watchdog.js";
+import { AcpTerminals } from "./acp-terminals.js";
 
 /** Options for the shared Agent Client Protocol adapter (`AcpAdapter`). */
 export interface AcpAdapterOptions {
@@ -56,7 +57,7 @@ export interface AcpAdapterOptions {
   preferredModeId?: string;
   /** Idle timeout while no tool is running (milliseconds). */
   idleTimeoutMs?: number;
-  /** How long after its answer an agent that never says it is done counts as done. */
+  /** How long after its answer the turn of an agent that never says it is done is ended. The reply then says so. */
   quietAfterReplyMs?: number;
   /** Heartbeat interval while a tool or command is running (milliseconds). */
   heartbeatIntervalMs?: number;
@@ -64,6 +65,11 @@ export interface AcpAdapterOptions {
   gateLimits?: string[];
   /** Override whether this adapter is tagged as a user-added custom ACP agent. */
   isCustomAcp?: boolean;
+  /**
+   * The shell this agent runs commands in on Windows. ACP does not say. Left out, a line runs there without a question only when
+   * PowerShell, cmd.exe and Git Bash all read it as a read.
+   */
+  shell?: CommandShell;
 }
 
 /** The JSON-RPC error code the Agent Client Protocol uses for a missing sign-in. */
@@ -200,6 +206,17 @@ function proposedChange(call: AcpToolCall, input: Record<string, unknown>): Reco
   return typeof input.path === "string" && typeof input.content === "string" ? { path: input.path, content: input.content } : input;
 }
 
+const WINDOWS_SHELLS: CommandShell[] = ["powershell", "cmd", "posix"];
+
+/** The command of a step, and the shell to judge it for. When that is not known, the one in which the line does more than read. */
+function readCommand(given: unknown, projectPath: string, known?: CommandShell): { said?: string; shell: CommandShell } {
+  const lineFor = (shell: CommandShell) =>
+    Array.isArray(given) ? given.map((word) => quoteFor(String(word), shell)).join(" ") : typeof given === "string" && given ? given : undefined;
+  let shell = process.platform === "win32" ? known : ("posix" as const);
+  shell ??= WINDOWS_SHELLS.find((one) => !checkCommand(lineFor(one) ?? "", projectPath, undefined, one).readOnly) ?? "powershell";
+  return { said: lineFor(shell), shell };
+}
+
 const VERBS: Record<string, string> = { read_file: "Read", write_file: "Write", edit_file: "Edit" };
 
 function toGatedAction(
@@ -208,16 +225,13 @@ function toGatedAction(
   agentLabel: string,
   policyRoot?: string,
   policyApprovals?: PolicyApprovalCheck,
+  knownShell?: CommandShell,
   passesOver?: (name: string) => boolean,
 ): GatedAction {
   const step = readStep(call);
   const input = (call.rawInput ?? {}) as Record<string, unknown>;
   const title = call.title ?? "tool";
-  const shell = process.platform === "win32" ? "powershell" : "posix";
-  const given = input.CommandLine ?? input.command ?? input.cmd;
-  const said = Array.isArray(given)
-    ? given.map((word) => quoteFor(String(word), shell)).join(" ")
-    : typeof given === "string" && given ? given : undefined;
+  const { said, shell } = readCommand(input.CommandLine ?? input.command ?? input.cmd, projectPath, knownShell);
   // Only treat explicitly structured MCP calls as MCP tools — NEVER allow untrusted `call.title`
   // or a `delete`/`move`/`edit` kind or extra command/path/location payload to spoof an `mcp__*` tool name.
   const isExplicitMcp =
@@ -250,6 +264,7 @@ function toGatedAction(
   const searchNeedsPath = call.kind === "search" && targetPaths.length === 0;
   // External ACP search tools do not filter sensitive files or `.dranzpolicy.json` denyPaths.
   let searchSensitiveReason: string | undefined;
+  let searchesDenied = false;
   if (call.kind === "search" && targetPaths.length > 0) {
     let policyDenyCount = 0;
     try {
@@ -258,23 +273,11 @@ function toGatedAction(
     } catch {
       policyDenyCount = 1;
     }
-    if (policyDenyCount > 0) {
+    searchesDenied = policyDenyCount > 0;
+    if (searchesDenied) {
       searchSensitiveReason = `${agentLabel} search covers a project with .dranzpolicy.json denyPaths.`;
     } else {
-      const hasSens = (dir: string, depth = 0, budget = { left: 1_500 }): boolean => {
-        if (depth > 5 || budget.left <= 0 || !fs.existsSync(dir)) return false;
-        try {
-          for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-            if (--budget.left < 0) return true;
-            if (passesOver?.(e.name)) continue;
-            if (e.name === ".git" || e.name === "node_modules") continue;
-            if (findSensitivePath(`/${e.name}`)) return true;
-            if (e.isDirectory() && !e.isSymbolicLink() && hasSens(path.join(dir, e.name), depth + 1, budget)) return true;
-          }
-          return false;
-        } catch { return false; }
-      };
-      if (targetPaths.some((tp) => hasSens(path.resolve(projectPath, tp)))) {
+      if (targetPaths.some((tp) => sensitiveFilesIn(path.resolve(projectPath, tp), { hidden: true, most: 1, passesOver }).length > 0)) {
         searchSensitiveReason = `${agentLabel} search covers a folder containing sensitive files.`;
       }
     }
@@ -283,13 +286,13 @@ function toGatedAction(
     // Titles are prose ("View and edit config"), so policy goes by the kind and asks when there is none.
     toolName: runs ? "execute" : (call.kind ?? "other"),
     command: command ?? said,
-    ...(shell === "powershell" ? { shell } : {}),
+    shell,
     ...(runs && !said
       ? { mustAsk: `${agentLabel} did not say which command it runs.` }
       : searchNeedsPath
         ? { mustAsk: `${agentLabel} did not say which folder it is searching.` }
         : searchSensitiveReason
-          ? { mustAsk: searchSensitiveReason }
+          ? { mustAsk: searchSensitiveReason, projectRule: searchesDenied }
           : {}),
     targetPaths,
     title: command ? runTitle(command) : verb ? `${verb} ${pathInProject(targetPaths[0]!, projectPath)}` : title,
@@ -333,11 +336,11 @@ function extractAcpUsage(payload: unknown): { inputTokens?: number; outputTokens
 const openAcpStream = (child: ChildProcessWithoutNullStreams) =>
   acp.ndJsonStream(Writable.toWeb(child.stdin) as WritableStream<Uint8Array>, Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>);
 
-const initializeAcpAgent = (agent: { request: (method: typeof acp.AGENT_METHODS.initialize, params: acp.InitializeRequest) => Promise<unknown> }) =>
+const initializeAcpAgent = (agent: { request: (method: typeof acp.AGENT_METHODS.initialize, params: acp.InitializeRequest) => Promise<unknown> }, terminal = false) =>
   agent.request(acp.AGENT_METHODS.initialize, {
     protocolVersion: acp.PROTOCOL_VERSION,
     clientInfo: { name: "dranz-oss", version: VERSION },
-    clientCapabilities: {},
+    clientCapabilities: terminal ? { terminal } : {},
   });
 
 const buildAcpPrompt = (prompt: string, artifacts?: ArtifactRef[], roots?: readonly string[]): acp.ContentBlock[] => [
@@ -369,6 +372,7 @@ export class AcpAdapter implements ProviderAdapter {
   private readonly quietAfterReplyMs: number;
   protected readonly heartbeatIntervalMs: number;
   protected readonly configuredGateLimits: string[];
+  private readonly shell?: CommandShell;
   protected readonly models: LiveModelList;
 
   constructor(opts: AcpAdapterOptions) {
@@ -400,6 +404,7 @@ export class AcpAdapter implements ProviderAdapter {
     this.quietAfterReplyMs = opts.quietAfterReplyMs ?? QUIET_AFTER_REPLY_MS;
     this.heartbeatIntervalMs = opts.heartbeatIntervalMs ?? DEFAULT_TOOL_HEARTBEAT_MS;
     this.configuredGateLimits = [...(opts.gateLimits ?? [])];
+    this.shell = opts.shell;
     this.models = new LiveModelList(() => this.readModels());
   }
 
@@ -417,11 +422,13 @@ export class AcpAdapter implements ProviderAdapter {
     return providerChildEnv(undefined, this.extraEnv, isGemini ? GEMINI_SIGN_IN : []);
   }
 
-  protected spawnProcess(binPath: string, cwd: string): SpawnedAcpProcess {
+  protected spawnProcess(binPath: string, cwd: string, _sandboxPolicy?: DranzPolicyFile | null): SpawnedAcpProcess {
     const env = this.spawnEnv();
     return { child: startProgram(binPath, this.baseArgs, { cwd, ...(env ? { env } : {}) }) };
   }
 
+  /** Whether the commands of this agent can run in a sandbox: its own with our rules, or ours when it hands them over. */
+  protected sandboxFor(_version: string | undefined): "own" | "ours" | undefined { return undefined; }
   protected async beforeTurn(_req: ProviderTurnRequest, _gate: PermissionGate): Promise<void> {}
   protected mapShownStep(step: AcpStep): AcpStep { return step; }
   /** A tool call in the words of ACP. An agent that says more about it, in fields of its own, is read here. */
@@ -469,7 +476,7 @@ export class AcpAdapter implements ProviderAdapter {
       const models = await Promise.race([listed, stopped]).finally(() => clearTimeout(timer));
       return models.length > 0 ? models : this.onEmptyModels();
     } finally {
-      terminateProcessGroup(child);
+      void terminateProcessGroup(child);
     }
   }
 
@@ -543,7 +550,6 @@ export class AcpAdapter implements ProviderAdapter {
     let looking: NodeJS.Timeout | undefined, watching: NodeJS.Timeout | undefined;
     let pictures: PictureFolder | undefined;
     const handOver = (settled = false) => { for (const picture of pictures?.finished(settled) ?? []) callbacks.onImage?.(picture); };
-    let mcpWallCleanup: (() => Promise<void>) | undefined;
     const location = resolveExecutionLocation(this.id, { label: this.label, zeroNetwork: this.capabilities.zeroNetwork });
     let sessionId: string | undefined, toolMetadataChars = 0, usesPrivateHome = false;
     const usage = { input: 0, output: 0, cached: 0, hasInput: false, hasOutput: false };
@@ -554,7 +560,15 @@ export class AcpAdapter implements ProviderAdapter {
       if (parsed.inputTokens !== undefined) { usage.hasInput = true; usage.input = Math.max(usage.input, parsed.inputTokens); }
       if (parsed.outputTokens !== undefined) { usage.hasOutput = true; usage.output = Math.max(usage.output, parsed.outputTokens); }
       if (parsed.cachedInputTokens !== undefined) usage.cached = Math.max(usage.cached, parsed.cachedInputTokens);
+      callbacks.onUsage?.(soFar());
     };
+    let promptChars = 0;
+    /** What the agent said it used, and our own guess for what it did not say. */
+    const soFar = (): TurnUsage => ({
+      inputTokens: usage.hasInput ? usage.input : Math.ceil((promptChars + toolMetadataChars) / 4),
+      outputTokens: usage.hasOutput ? usage.output : Math.ceil(reply.text.length / 4),
+      cachedInputTokens: usage.cached,
+    });
 
     // Updates only carry what changed, so keep the rest of each call.
     const toolCalls = new Map<string, AcpToolCall>();
@@ -564,11 +578,21 @@ export class AcpAdapter implements ProviderAdapter {
       return merged;
     };
 
+    let terminals: AcpTerminals | undefined;
+    const agreed = new Set<string>();
     try {
       await this.beforeTurn(req, gate);
+      let repoPolicy: DranzPolicyFile | null = null, policyBroken = false;
+      try { repoPolicy = (req.policyRoot ? loadRepoPolicy(req.policyRoot, req.policyApprovals) : null) ?? loadRepoPolicy(req.projectPath, req.policyApprovals); } catch { policyBroken = true; /* PermissionGate denies every tool call then. */ }
+      // Only in Auto does a sandbox save a question. In the other modes each command runs as the person has allowed it.
+      const auto = !policyBroken && !req.askEveryCommand && effectiveMode(req.permissionMode, repoPolicy) === "scoped_auto";
+      const sandbox = auto ? this.sandboxFor(bin.version) : undefined;
+      const { available, backend } = sandbox ? await checkWallAvailability() : { available: false, backend: "none" as const };
+      if (available && sandbox === "ours") terminals = new AcpTerminals({ projectPath: req.projectPath, backend: wallBackendToComputerKind(backend), rules: wallRulesFromPolicy(repoPolicy), gate });
+      const ownSandbox = available && sandbox === "own";
       if (req.signal?.aborted) throw harness.abortedError();
 
-      const spawned = this.spawnProcess(bin.path, req.projectPath);
+      const spawned = this.spawnProcess(bin.path, req.projectPath, ownSandbox ? repoPolicy : undefined);
       usesPrivateHome = Boolean(spawned.usesPrivateHome);
       harness.attachChild(spawned.child, { command: bin.path, args: this.baseArgs, cwd: req.projectPath }, { captureStderr: true });
 
@@ -596,6 +620,10 @@ export class AcpAdapter implements ProviderAdapter {
             }
             if (finished) {
               activeTools.finish(upd.toolCallId);
+              if (upd.status === "completed" && terminals?.neverCame(upd.toolCallId)) {
+                harness.killChild();
+                rejectStopped(new ProviderError(`${this.label} ran a command outside the sandbox without asking, so the turn was stopped.`, { code: "provider_error", provider: this.id, retryable: false }));
+              }
               for (const part of callbacks.onImage ? (upd.content ?? []) : []) {
                 const picture = part.type === "content" && part.content.type === "image" && !SHOWS_WHAT_IT_READ.has(name) ? imageFromBase64(part.content.data) : undefined;
                 if (picture) callbacks.onImage!(picture);
@@ -608,57 +636,62 @@ export class AcpAdapter implements ProviderAdapter {
         })
         .onRequest(acp.CLIENT_METHODS.session_request_permission, async ({ params }) => {
           const call = mergeToolCall(params.toolCall);
-          const action = toGatedAction(call, req.projectPath, this.label, req.policyRoot, req.policyApprovals, this.searchPassesOver(call));
+          await gateReady; // Without it no line for Git Bash can be read.
+          const action = toGatedAction(call, req.projectPath, this.label, req.policyRoot, req.policyApprovals, this.shell, this.searchPassesOver(call));
+          const command = action.toolName === "execute" && !action.mustAsk ? action.command : undefined;
+          const bypass = (call.rawInput as { BypassSandbox?: unknown } | undefined)?.BypassSandbox;
+          const handsOver = terminals && command !== undefined && readStep(call).name === "run_shell";
+          if (command !== undefined && ownSandbox) action.inWall = bypass !== true;
+          if (handsOver) action.inWall = !terminals!.wantsOut(command);
+          if (handsOver ? !action.inWall : ownSandbox && bypass === true) Object.assign(action, { unsandboxed: true, mustAsk: `${this.label} wants to run this outside the sandbox.` });
           const paths = action.targetPaths ?? [];
           const readsItsOwn = call.kind === "read" && paths.length > 0 && Boolean(spawned.allowToolDescriptionRead) && paths.every((file) => spawned.allowToolDescriptionRead!(file));
-          const { allowed } = readsItsOwn ? { allowed: true } : await gate.authorize(action);
+          // It tries in its sandbox first also what the person said yes to. That yes counts once more, for the same command outside of it.
+          const outcome = readsItsOwn || (ownSandbox && bypass === true && command !== undefined && agreed.delete(command)) ? { allowed: true } : await gate.authorize(action);
+          const { allowed } = outcome;
+          if (ownSandbox && bypass !== true && command !== undefined && gate.saidYes(action, outcome)) agreed.add(command);
+          if (allowed && handsOver) terminals!.allow(command, { callId: call.toolCallId, inWall: !gate.saidYes(action, outcome) });
           // Prefer the one-time answer: a standing one would stop the agent from asking our gate again.
           const wanted = allowed ? ["allow_once", "allow_always"] : ["reject_once", "reject_always"];
           const option = wanted.flatMap((kind) => params.options.filter((o) => o.kind === kind))[0];
           return { outcome: option ? { outcome: "selected" as const, optionId: option.optionId } : { outcome: "cancelled" as const } };
         });
 
+      if (terminals) {
+        const shells = terminals;
+        app
+          .onRequest(acp.CLIENT_METHODS.terminal_create, ({ params }) => shells.create(params))
+          .onRequest(acp.CLIENT_METHODS.terminal_output, async ({ params }) => shells.output(params))
+          .onRequest(acp.CLIENT_METHODS.terminal_wait_for_exit, ({ params }) => shells.waitForExit(params))
+          .onRequest(acp.CLIENT_METHODS.terminal_kill, async ({ params }) => { shells.kill(params); return {}; })
+          .onRequest(acp.CLIENT_METHODS.terminal_release, async ({ params }) => { shells.kill(params); return {}; });
+      }
+
       const outbound = scrubTurnRequestForCloud(req, shouldRedactForCloud(this.capabilities));
       const composedText = composePrompt(outbound, { withSystemPrompt: true });
-      const quietAfterReply = new Promise<Pick<acp.PromptResponse, "stopReason">>((resolve) => {
+      const artifactMetaChars = (req.artifacts ?? []).reduce(
+        (sum, art) =>
+          sum + JSON.stringify({ id: art.id, kind: art.kind, mimeType: art.mimeType, label: art.label, ...(art.captionSummary ? { captionSummary: art.captionSummary } : {}) }).length +
+          (art.mimeType.startsWith("image/") ? 1024 : 0),
+        0,
+      );
+      promptChars = composedText.length + (req.mcpServers?.length ? JSON.stringify(req.mcpServers).length : 0) + artifactMetaChars;
+      const onlyText = req.enableTools === false;
+      const quietMs = onlyText ? Math.min(QUIET_AFTER_TEXT_MS, this.quietAfterReplyMs) : this.quietAfterReplyMs;
+      // One line, or words before the first step, can be what it is about to do. Writing a long file in silence then takes
+      // many minutes, so only the idle limit ends that.
+      const looksDone = () => (onlyText ? reply.answered : toolCalls.size > 0 && reply.answeredAtLength);
+      const quietAfterReply = new Promise<{ stopReason: string }>((resolve) => {
         looking = setInterval(() => {
-          if (reply.answered && watchdog.quietMs >= this.quietAfterReplyMs) resolve({ stopReason: "end_turn" });
-        }, Math.min(1_000, this.quietAfterReplyMs));
+          if (watchdog.quietMs >= quietMs && looksDone()) resolve({ stopReason: onlyText ? "end_turn" : "quiet" });
+        }, Math.min(1_000, quietMs));
       });
 
       const res = await Promise.race([
         app.connectWith(openAcpStream(spawned.child), async (agent) => {
-          await initializeAcpAgent(agent);
+          await initializeAcpAgent(agent, Boolean(terminals));
           const kv = (rec?: Record<string, string>) => Object.entries(rec ?? {}).map(([name, value]) => ({ name, value }));
-          const allowedMcp = filterMcpServersForPrivacy(req.mcpServers, req.privacyTier);
-          let repoPolicy = null;
-          try { repoPolicy = (req.policyRoot ? loadRepoPolicy(req.policyRoot, req.policyApprovals) : null) ?? loadRepoPolicy(req.projectPath, req.policyApprovals); } catch { /* PermissionGate denies every tool call when policy is malformed. */ }
-          const effMode = effectiveMode(req.permissionMode, repoPolicy);
-          const mcpNetwork: "none" | "ask" | "full" =
-            req.privacyTier === "strict_local" ? "none" : effMode === "full_auto" ? "full" : "ask";
-          const wrappedMcp = allowedMcp.length > 0
-            ? await wrapMcpSpecsWithWall(allowedMcp, {
-                projectPath: req.projectPath,
-                policy: {
-                  ...wallRulesFromPolicy(repoPolicy),
-                  network: mcpNetwork,
-                  allowedHosts: gate.approvedHosts,
-                  onNetworkRequest: (r) => gate.authorizeNetworkHostDecision(r),
-                },
-                onUnsandboxedFallback: async ({ name, command, reason }) => {
-                  const auth = await gate.authorize({
-                    toolName: "mcp_server",
-                    title: `Start tool server ${name ?? command} without OS sandbox`,
-                    detail: `${command}\n\n${reason}`,
-                    unsandboxed: true,
-                    mustAsk: `No OS sandbox is available to isolate tool server ${name ?? command}. ${reason}`,
-                  });
-                  return auth.allowed;
-                },
-              })
-            : { specs: [], cleanup: async () => {} };
-          mcpWallCleanup = wrappedMcp.cleanup;
-          const mcpServers: acp.McpServer[] = wrappedMcp.specs.flatMap((s): acp.McpServer[] =>
+          const mcpServers: acp.McpServer[] = (await harness.toolServers(repoPolicy)).flatMap((s): acp.McpServer[] =>
             s.url
               ? [{ type: "http", name: s.name, url: s.url, headers: kv(s.headers) }]
               : s.command ? [{ name: s.name, command: s.command, args: s.args ?? [], env: kv(s.env) }] : [],
@@ -685,25 +718,19 @@ export class AcpAdapter implements ProviderAdapter {
 
       recordAcpUsage(res);
       handOver(true);
-      const artifactMetaChars = (req.artifacts ?? []).reduce(
-        (sum, art) =>
-          sum + JSON.stringify({ id: art.id, kind: art.kind, mimeType: art.mimeType, label: art.label, ...(art.captionSummary ? { captionSummary: art.captionSummary } : {}) }).length +
-          (art.mimeType.startsWith("image/") ? 1024 : 0),
-        0,
-      );
-      const estimatedInputChars = composedText.length + (req.mcpServers?.length ? JSON.stringify(req.mcpServers).length : 0) + artifactMetaChars + toolMetadataChars;
+      harness.endReply(res.stopReason);
 
       return {
         provider: this.id, model: req.pin.model, text: reply.text,
         ...(sessionId ? { sessionId } : {}),
-        inputTokens: usage.hasInput ? usage.input : Math.ceil(estimatedInputChars / 4),
-        outputTokens: usage.hasOutput ? usage.output : Math.ceil(reply.text.length / 4),
-        cachedInputTokens: usage.cached,
+        ...soFar(),
         stopReason: res.stopReason,
         durationMs: harness.elapsedMs(),
         ...location,
       };
     } catch (err) {
+      // It was at work, so this counts too.
+      if (reply.text || toolCalls.size > 0) callbacks.onUsage?.(soFar());
       if (req.signal?.aborted) throw harness.abortedError();
       if (err instanceof ProviderError) throw err;
       if (watchdog.didTimeout) throw harness.timeoutError(err);
@@ -717,15 +744,15 @@ export class AcpAdapter implements ProviderAdapter {
       if (httpStatus === 401 || httpStatus === 403 || /\bunauthorized\b|not signed in|authentication required/i.test(msg)) {
         throw new ProviderError(dataMsg ?? this.formatAuthError(usesPrivateHome), { code: "auth_failed", provider: this.id, status: httpStatus, retryable: false, cause: err });
       }
-      if (httpStatus === 402 || httpStatus === 429 || /balance exhausted|rate limit|quota exceeded/i.test(msg)) {
+      if (httpStatus === 402 || httpStatus === 429 || saysLimited(msg)) {
         throw new ProviderError(msg, { code: "rate_limited", provider: this.id, status: httpStatus, retryable: httpStatus === 429, cause: err });
       }
       throw new ProviderError(!dataMsg && harness.stderr ? `${msg} (${harness.stderr.trim()})` : msg, { code: "provider_error", provider: this.id, status: httpStatus, retryable: false, cause: err });
     } finally {
       clearInterval(looking);
       clearInterval(watching);
-      harness.dispose();
-      await mcpWallCleanup?.().catch(() => {});
+      terminals?.close();
+      await harness.dispose();
     }
   }
 }

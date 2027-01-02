@@ -55,7 +55,7 @@ describe("security hardening: providers, sandbox, privacy, local tools", () => {
     expect(sb).toContain("mach-priv-task-port");
 
     const bw = buildBwrapArgs(project, "true").join(" ");
-    const realPolicy = path.join(fs.realpathSync(project), ".dranzpolicy.json");
+    const realPolicy = path.join(fs.realpathSync.native(project), ".dranzpolicy.json");
     expect(bw).toContain(`--ro-bind ${realPolicy} ${realPolicy}`);
 
     const cleanEnv = withoutSecrets({ PATH: "/usr/bin", TMUX: "/tmp/tmux-1000/default,1,0", TMUX_PANE: "%1", STY: "1234.pts" });
@@ -76,7 +76,7 @@ describe("security hardening: providers, sandbox, privacy, local tools", () => {
     expect(res.error ?? res.stderr).toMatch(/local|network|codespace/i);
   });
 
-  it("local-tools rejects symlink escape even in full_auto, guards search ReDoS, and gates global memory tools", async () => {
+  it("local-tools asks in Auto about a link that leaves the project, opens it in Full access, guards search ReDoS, and gates global memory tools", async () => {
     const parent = makeDir("dranz-lt-");
     const repo = path.join(parent, "repo");
     fs.mkdirSync(repo, { recursive: true });
@@ -95,8 +95,8 @@ describe("security hardening: providers, sandbox, privacy, local tools", () => {
       },
     };
 
-    const readRes = await executeLocalTool(fullAutoCtx, "c1", "read_file", { path: "escape.txt" });
-    expect(readRes.isError).toBe(true);
+    expect((await executeLocalTool({ ...fullAutoCtx, permissionMode: "scoped_auto" }, "c1", "read_file", { path: "escape.txt" })).denied).toBe(true);
+    expect((await executeLocalTool(fullAutoCtx, "c1", "read_file", { path: "escape.txt" })).output).toContain("leaked");
 
     // A pattern that would take years for one line is stopped. The same kind of pattern is fine where it is quick.
     fs.writeFileSync(path.join(fullAutoCtx.projectPath, "long.txt"), `${"a".repeat(60)}!`);

@@ -9,6 +9,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
+import * as zod3 from "zod-3";
+import * as earlyZod4 from "zod-3/v4";
 import { createAgentServer, defineTool, serve, type AgentEvent, type AgentServerOptions, type AgentSnapshot } from "@dranz-oss/agent/server";
 import { fakeModel, type FakeModelReply } from "@dranz-oss/agent/testing";
 import { defaultComputerKind } from "@dranz-oss/providers";
@@ -226,7 +228,7 @@ describe("permission", () => {
     await post(`/threads/${thread}/approvals/${asked!.id}`, { choice: "deny" });
     await page.done();
     expect(fs.existsSync(path.join(folder, "a.txt"))).toBe(false);
-    expect(page.state.messages.at(-1)!.steps?.[0]).toMatchObject({ status: "refused" });
+    expect(page.state.messages.at(-1)!.steps?.[0]).toMatchObject({ status: "refused", refusedBy: "person" });
   });
 
   it("remembers an answer for the branch until it is taken back", async () => {
@@ -266,6 +268,16 @@ describe("a team", () => {
     const later = (await watch(threadId)).state.messages.at(-1)!;
     expect(later.swarm).toMatchObject({ phase: "done", tasks: [{ title: "one", state: "done" }, { title: "two", state: "done" }] });
     expect((await post("/messages", { text: "Too many", agents: 4 })).status).toBe(403);
+  });
+
+  it("answers a question once, by itself, when there is nothing to split", async () => {
+    const { provider, post, watch } = start({ maxAgents: 3 });
+    provider.does(async ({ req, say }) => say(req.prompt.includes("ONLY strict JSON") ? '{"tasks":[]}' : "Forty-two."));
+    const { threadId } = (await (await post("/messages", { text: "How many?", agents: 3 })).json()) as { threadId: string };
+    await (await watch(threadId)).done();
+    const { messages } = (await watch(threadId)).state;
+    expect(messages.map(({ text }) => text)).toEqual(["How many?", "Forty-two."]);
+    expect(messages.at(-1)!.swarm).toMatchObject({ phase: "done", tasks: [] });
   });
 });
 
@@ -356,7 +368,7 @@ describe("providers", () => {
     expect(back.sessionId).toBe("claude-session");
     expect(back.history!.map((t) => t.content)).toEqual(["Now add a test.", "Codex was here."]);
     expect(JSON.stringify(back)).not.toContain("answer-");
-  }, 60_000);
+  }, process.platform === "win32" ? 300_000 : 60_000); // It starts Git 1,400 times.
 
   it("hands an old thread to the provider the app has now", async () => {
     const file = path.join(project(), "agent.db");
@@ -860,6 +872,27 @@ describe("tools of your own", () => {
     expect(found).toMatchObject({ name: "lookup_order", status: "completed", data: { id: "42", customer: "Ada" } });
     expect(missing).toMatchObject({ name: "lookup_order", status: "failed" });
     expect(missing!.data).toBeUndefined();
+  });
+
+  it.each([["zod 3", zod3], ["the first zod 4", earlyZod4]])("are described in full to the model when the app has %s", async (_, old) => {
+    const { z } = old as unknown as typeof import("zod");
+    const input = z.object({ id: z.string().describe("On the receipt."), lines: z.array(z.object({ name: z.string().describe("The product.") })).optional() });
+    const { provider, send, watch } = start({ tools: [defineTool({ name: "lookup_order", description: "Finds an order.", input, ask: false, run: (order) => order })] });
+    let seen: unknown;
+    provider.does(async ({ req }) => {
+      const spec = req.mcpServers!.find((server) => server.name === "app")!;
+      const client = new Client({ name: "test", version: "1" });
+      await client.connect(new StreamableHTTPClientTransport(new URL(spec.url!), { requestInit: { headers: spec.headers } }));
+      const ask = (args: Record<string, unknown>) => client.callTool({ name: "lookup_order", arguments: args });
+      seen = [(await client.listTools()).tools[0]!.inputSchema, (await ask({ id: "1", more: 2 })).content, (await ask({ id: 1 })).isError];
+      await client.close();
+    });
+    await (await watch(await send("Look"))).done();
+    expect(seen).toMatchObject([
+      { properties: { id: { type: "string", description: "On the receipt." }, lines: { items: { properties: { name: { type: "string", description: "The product." } } } } }, required: ["id"] },
+      [{ type: "text", text: '{"id":"1"}' }],
+      true,
+    ]);
   });
 
   it("ask first unless the app says that they only read", async () => {

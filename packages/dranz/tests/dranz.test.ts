@@ -31,6 +31,12 @@ describe("the README, which is the page on npm", () => {
 });
 
 describe("dranz unified package", () => {
+  it("runs no text as code, in any file it ships", () => {
+    const files = fs.readdirSync(path.join(PKG_DIR, "dist"), { recursive: true, encoding: "utf8" }).filter((file) => /\.[cm]?js$/.test(file));
+    expect(files.length).toBeGreaterThan(100);
+    for (const file of files) expect(/\beval\(|new Function\(/.test(fs.readFileSync(path.join(PKG_DIR, "dist", file), "utf8")), file).toBe(false);
+  });
+
   it("exposes all documented subpaths with existing built files", () => {
     const required = [
       ".",

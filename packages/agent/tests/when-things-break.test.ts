@@ -25,7 +25,7 @@ function start(options: Partial<AgentServerOptions>) {
     return { status: res.status, json: () => res.json() as Promise<unknown> };
   };
   /** The conversation as a page that opens now gets it. */
-  const read = async (thread: string): Promise<{ messages: AgentMessage[]; status: string }> => {
+  const read = async (thread: string): Promise<{ messages: AgentMessage[]; status: string; approvals: Array<{ id: string; toolName: string }> }> => {
     const leave = new AbortController();
     const res = await agent.handler(new Request(`http://localhost:4321/api/agent/events?thread=${thread}`, { signal: leave.signal, headers: { Authorization: `Bearer ${agent.token}` } }));
     const { value } = await res.body!.pipeThrough(new TextDecoderStream()).getReader().read();
@@ -35,7 +35,12 @@ function start(options: Partial<AgentServerOptions>) {
   const send = async (text: string) => ((await (await call("/messages", { text })).json()) as { threadId: string }).threadId;
   const ended = async (thread: string) => {
     let now = await read(thread);
-    for (let i = 0; i < 200 && now.status !== "ready"; i++) { await new Promise((r) => setTimeout(r, 20)); now = await read(thread); }
+    for (let i = 0; i < 200 && now.status !== "ready"; i++) {
+      // Without a sandbox, as on Windows, a tool server starts only after a yes.
+      for (const { id, toolName } of now.approvals) if (toolName === "mcp_server") await call(`/threads/${thread}/approvals/${id}`, { choice: "once" });
+      await new Promise((r) => setTimeout(r, 20));
+      now = await read(thread);
+    }
     return now.messages.at(-1)!;
   };
   return { agent, call, send, ended };

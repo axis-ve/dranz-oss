@@ -13,7 +13,7 @@ describe.runIf(process.platform === "win32")("cmd.exe on Windows", () => {
     const system = path.join(process.env.SystemRoot!, "System32");
     const cmd = path.join(system, "cmd.exe");
     const result = spawnSync(cmd, ["/d", "/s", "/c", '"' + line + '"'], {
-      cwd, windowsHide: true, windowsVerbatimArguments: true, encoding: "utf8", timeout: 10_000,
+      cwd, windowsHide: true, windowsVerbatimArguments: true, encoding: "utf8", timeout: 60_000, // PowerShell took more than ten seconds to start for the first time.
       env: {
         SystemRoot: process.env.SystemRoot, ComSpec: cmd, USERPROFILE: base, VAR: "expanded",
         PATH: [system, path.join(system, "WindowsPowerShell", "v1.0"), path.join(base, "bin")].join(";"),

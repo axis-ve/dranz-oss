@@ -78,6 +78,8 @@ export interface ApprovalDecision {
   approved: boolean;
   /** Set with `approved: false` when no person said no, for example because the question timed out. */
   unanswered?: boolean;
+  /** Set with `approved: false` when it was decided without a person, for example `rules` when your app has a rule for it. */
+  refusedBy?: RefusedBy;
   optionId?: string;
   reason?: string;
 }

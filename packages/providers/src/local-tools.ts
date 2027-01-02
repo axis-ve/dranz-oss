@@ -4,7 +4,7 @@ import { createContext, runInContext, Script } from "node:vm";
 import { effectiveMode, findSensitivePath, isDeniedPath, loadRepoPolicy, openRegularFile, openRegularFileInside, physicalPath, readRegularFileInside, staysInside, writeRegularFileInside } from "@dranz-oss/handoff/permissions";
 import type { ComputerKind, ProviderTurnCallbacks } from "@dranz-oss/protocol";
 import { pathInProject } from "./copy-paths.js";
-import { executeInComputer } from "./computer.js";
+import { executeInComputer, NEEDED_NETWORK, WALL_FS_BLOCKED } from "./computer.js";
 import type { McpToolBridge } from "./mcp-client.js";
 import { ruleQuestion } from "@dranz-oss/handoff/context";
 import { ruleProposedBy, runMemoryTool, type MemoryToolCallbacks } from "./memory-tools.js";
@@ -131,14 +131,33 @@ export interface ToolExecutionResult {
   denied?: boolean;
 }
 
+/** Larger files are mostly data, and would fill the answer. */
+const MAX_SEARCHED_BYTES = 512 * 1024;
+
+/** Judged by how it starts, as Git does. Pictures and databases hold no text that a search misses. */
+function isBinary(root: string, file: string): boolean {
+  try {
+    const fd = openRegularFileInside(root, file);
+    try {
+      const start = Buffer.alloc(8_000);
+      return start.subarray(0, fs.readSync(fd, start, 0, start.length, 0)).includes(0);
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
+}
+
 function searchDirectory(root: string, query: string, useRegex: boolean, maxResults: number, mayRead: (file: string) => boolean) {
   const needle = query.toLowerCase();
   const hits = useRegex ? regexSearch(query) : (lines: string[]) => lines.flatMap((line, i) => (line.toLowerCase().includes(needle) ? [i] : []));
   const matches: Array<{ file: string; line: number; text: string }> = [];
+  let truncated = false, skipped = 0;
   const scan = (dir: string) => {
-    if (matches.length >= maxResults || !fs.existsSync(dir)) return;
+    if (truncated || !fs.existsSync(dir)) return;
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (matches.length >= maxResults) break;
+      if (truncated) break;
       const full = path.join(dir, entry.name);
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
@@ -149,21 +168,21 @@ function searchDirectory(root: string, query: string, useRegex: boolean, maxResu
       const rel = path.relative(root, full).split(path.sep).join("/");
       if (findSensitivePath(`/${rel}`) || !mayRead(full)) continue;
       let buf: Buffer;
-      try { buf = readRegularFileInside(root, full, 512 * 1024); } catch { continue; }
+      try { buf = readRegularFileInside(root, full, MAX_SEARCHED_BYTES); } catch { if (!isBinary(root, full)) skipped++; continue; }
       if (buf.includes(0)) continue;
       const lines = buf.toString("utf8").split(/\r?\n/);
-      for (const i of hits(lines).slice(0, maxResults - matches.length)) matches.push({ file: rel, line: i + 1, text: lines[i]!.trim().slice(0, 180) });
+      const found = hits(lines), room = maxResults - matches.length;
+      truncated = found.length > room;
+      for (const i of found.slice(0, room)) matches.push({ file: rel, line: i + 1, text: lines[i]!.trim().slice(0, 180) });
     }
   };
   scan(root);
-  return matches;
+  return { matches, truncated, skipped };
 }
 
 /** Computers that enforce an OS sandbox wall. */
 export const isSandbox = (kind?: ComputerKind): boolean => kind === "seatbelt" || kind === "bwrap" || kind === "docker";
 
-const NEEDED_NETWORK = /ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|getaddrinfo|could not resolve|couldn't resolve|name resolution|network is unreachable|failed to lookup|dns error|connect EPERM|failed to verify certificate|no matching distribution found|(?:could not|couldn't|failed to|cannot) connect/i;
-const WALL_FS_BLOCKED = /Operation not permitted|Read-only file system|\bEPERM\b|\bEROFS\b/i;
 const ASKS_TO: Record<string, string> = { read_file: "Read", list_files: "List", search_files: "Search", write_file: "Write", edit_file: "Edit" };
 
 /** Runs one of the built-in coding tools, after the permission gate has agreed. */
@@ -201,7 +220,7 @@ export async function executeLocalTool(ctx: ToolExecutionContext, callId: string
       effective === "ask" &&
       ((toolName === "remember_preference" && args.scope === "global" && Boolean(ctx.onRememberPreference)) ||
         (toolName === "forget_memory" && Boolean(ctx.onForgetMemory)));
-    // A rule is asked about in every mode, and that question says all there is to say. Where nobody can be asked it stays a suggestion.
+    // That question says all there is to say. Where nobody is asked, as in Full access, it stays a suggestion.
     const rule = ctx.callbacks?.onPermissionRequest ? ruleProposedBy(ctx, toolName, args) : undefined;
     const question = rule && ruleQuestion(rule);
     const memAuth = await gate.authorize(question ? { toolName, title: question.title, detail: question.detail, labels: question.labels, mustAsk: question.reason } : {
@@ -215,7 +234,7 @@ export async function executeLocalTool(ctx: ToolExecutionContext, callId: string
     if (!memAuth.allowed) {
       return finish({ ok: false, isError: true, denied: true, output: JSON.stringify({ ok: false, denied: true, reason: memAuth.reason ?? "Permission denied" }) });
     }
-    const memoryResult = await runMemoryTool(ctx, toolName, args, rule);
+    const memoryResult = await runMemoryTool(ctx, toolName, args, memAuth.asked ? rule : undefined);
     if (memoryResult) return finish({ ...memoryResult, output: JSON.stringify(memoryResult.output) });
   }
 
@@ -238,6 +257,7 @@ export async function executeLocalTool(ctx: ToolExecutionContext, callId: string
     return finish({ ok: false, isError: true, denied: true, output: JSON.stringify({ ok: false, denied: true, reason: auth.reason ?? "Permission denied" }) });
   }
 
+  const open = auth.asked || gate.fullAccess; // A yes also opens what lies outside the project, or may hold keys.
   const relPath = (target: string) => path.relative(ctx.projectPath, target) || path.basename(target);
   const target = resolvedPath ?? path.resolve(ctx.projectPath);
 
@@ -245,14 +265,14 @@ export async function executeLocalTool(ctx: ToolExecutionContext, callId: string
     switch (toolName) {
       case "read_file": {
         const rel = path.relative(ctx.projectPath, target).split(path.sep).join("/");
-        if (!auth.asked && findSensitivePath(rel.startsWith("..") ? target : `/${rel}`)) return fail(`Refusing direct read of sensitive file: ${path.basename(target)}`, true);
-        const contained = assertContained(ctx, target, authorizedReal, auth.asked);
+        if (!open && findSensitivePath(rel.startsWith("..") ? target : `/${rel}`)) return fail(`Refusing direct read of sensitive file: ${path.basename(target)}`, true);
+        const contained = assertContained(ctx, target, authorizedReal, open);
         if (!contained.ok) return fail(contained.reason, true);
         if (!fs.existsSync(target)) return fail(`File not found: ${rawPath}`);
         if (fs.statSync(target).isDirectory()) return fail(`Path is a directory: ${rawPath}`);
         const from = Math.max(1, Math.floor(Number(args.startLine ?? 1)) || 1);
         const to = Math.min(Math.floor(Number(args.endLine)) || Infinity, from + MAX_READ_LINES - 1);
-        const fd = auth.asked ? openApproved(target, authorizedReal) : openRegularFileInside(ctx.projectPath, target);
+        const fd = open ? openApproved(target, authorizedReal) : openRegularFileInside(ctx.projectPath, target);
         try {
           const { text, ...lines } = await readFileLines(fd, { from, to, maxBytes: MAX_READ_BYTES, signal: ctx.signal });
           return okJson({ path: relPath(target), startLine: from, ...lines, content: text });
@@ -261,7 +281,7 @@ export async function executeLocalTool(ctx: ToolExecutionContext, callId: string
         }
       }
       case "list_files": {
-        const contained = assertContained(ctx, target, authorizedReal, auth.asked);
+        const contained = assertContained(ctx, target, authorizedReal, open);
         if (!contained.ok) return fail(contained.reason, true);
         const policy = loadPolicy();
         const maxDepth = Math.min(8, Math.max(1, Number(args.maxDepth ?? 4) || 4));
@@ -272,7 +292,7 @@ export async function executeLocalTool(ctx: ToolExecutionContext, callId: string
             if (files.length >= 250) break;
             if (entry.isSymbolicLink()) continue;
             const full = path.join(dir, entry.name);
-            if (!staysInside(ctx.projectPath, full)) continue;
+            if (!open && !staysInside(ctx.projectPath, full)) continue;
             if (entry.isDirectory()) {
               if (!SKIP_DIRS.has(entry.name) && !isDeniedPath(policy, ctx.projectPath, full)) walk(full, depth + 1);
             } else if (entry.isFile() && !isDeniedPath(policy, ctx.projectPath, full)) {
@@ -288,36 +308,40 @@ export async function executeLocalTool(ctx: ToolExecutionContext, callId: string
         if (!query) return fail("query is required");
         const policy = loadPolicy();
         const limit = Math.min(60, Math.max(1, Number(args.maxResults ?? 40) || 40));
-        const matches = searchDirectory(ctx.projectPath, query, Boolean(args.regex), limit, (file) => !isDeniedPath(policy, ctx.projectPath, file));
-        return okJson({ count: matches.length, matches });
+        const { matches, truncated, skipped } = searchDirectory(ctx.projectPath, query, Boolean(args.regex), limit, (file) => !isDeniedPath(policy, ctx.projectPath, file));
+        return okJson({
+          count: matches.length, truncated, skippedFiles: skipped,
+          ...(skipped > 0 ? { skippedBecause: "They are larger than 512 KB or cannot be read. Look in them with a command." } : {}),
+          matches,
+        });
       }
       case "edit_file": {
         const needle = typeof args.target === "string" ? args.target : "";
         const replacement = typeof args.replacement === "string" ? args.replacement : "";
-        const contained = assertContained(ctx, target, authorizedReal, auth.asked);
+        const contained = assertContained(ctx, target, authorizedReal, open);
         if (!contained.ok) return fail(contained.reason, true);
         if (!fs.existsSync(target)) return fail(`File not found: ${rawPath}`);
         if (!needle) return fail("target snippet is required");
-        const before = readForEdit(auth.asked ? openApproved(target, authorizedReal) : openRegularFileInside(ctx.projectPath, target), target);
+        const before = readForEdit(open ? openApproved(target, authorizedReal) : openRegularFileInside(ctx.projectPath, target), target);
         const firstIdx = before.indexOf(needle);
         if (firstIdx < 0) return fail("Target snippet not found in file");
         if (before.indexOf(needle, firstIdx + 1) >= 0) return fail("Target snippet matches multiple places; provide more context");
         const after = before.slice(0, firstIdx) + replacement + before.slice(firstIdx + needle.length);
-        const containedBeforeWrite = assertContained(ctx, target, authorizedReal, auth.asked);
+        const containedBeforeWrite = assertContained(ctx, target, authorizedReal, open);
         if (!containedBeforeWrite.ok) return fail(containedBeforeWrite.reason, true);
-        if (!auth.asked) writeRegularFileInside(ctx.projectPath, target, after);
+        if (!open) writeRegularFileInside(ctx.projectPath, target, after);
         else writeRegularNonBlocking(target, after);
         return finish({ ok: true, isError: false, output: compactDiff(relPath(target), before, after) });
       }
       case "write_file": {
-        const contained = assertContained(ctx, target, authorizedReal, auth.asked);
+        const contained = assertContained(ctx, target, authorizedReal, open);
         if (!contained.ok) return fail(contained.reason, true);
         const content = typeof args.content === "string" ? args.content : "";
-        if (!auth.asked) {
+        if (!open) {
           writeRegularFileInside(ctx.projectPath, target, content);
         } else {
           fs.mkdirSync(path.dirname(target), { recursive: true });
-          const containedBeforeWrite = assertContained(ctx, target, authorizedReal, auth.asked);
+          const containedBeforeWrite = assertContained(ctx, target, authorizedReal, open);
           if (!containedBeforeWrite.ok) return fail(containedBeforeWrite.reason, true);
           writeRegularNonBlocking(target, content);
         }
@@ -365,7 +389,7 @@ export async function executeLocalTool(ctx: ToolExecutionContext, callId: string
           });
           const rawOut = `${res.stderr ?? ""}\n${res.stdout ?? ""}`;
           const blockedNote = res.blockedHosts?.length
-            ? `The OS sandbox wall stopped this command before reaching: ${res.blockedHosts.join(", ")}. Allow the website when prompted or switch to Full mode.`
+            ? `The OS sandbox wall stopped this command before reaching: ${res.blockedHosts.join(", ")}. Allow the website when prompted or switch to Full access.`
             : !res.ok && wallNetwork !== "full" && isSandbox(ctx.computer?.kind) && ctx.privacyTier !== "strict_local" && NEEDED_NETWORK.test(rawOut)
               ? "The OS sandbox wall kept this command offline. If it needs a website, run it again with network: true."
               : isSandbox(ctx.computer?.kind) && /sandbox_apply: Operation not permitted/.test(rawOut)

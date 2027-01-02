@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import http from "node:http";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { isLoopbackHostname } from "@dranz-oss/protocol";
 
 const MIN_TOKEN_LENGTH = 16;
@@ -103,7 +103,7 @@ export async function startLoopbackMcpBridge(
     }
     activeRequests++;
 
-    const transport = new StreamableHTTPServerTransport({
+    const transport = new NodeStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
     });
     const mcpServer = factory();

@@ -55,7 +55,8 @@ async function getRepoRoot(projectPath: string): Promise<string | null> {
   const resolved = path.resolve(projectPath);
   if (!fs.existsSync(resolved)) return null;
   const res = await runGit(resolved, ["rev-parse", "--show-toplevel"]);
-  const root = res.ok ? res.stdout.trim() : "";
+  // Git for Windows writes `C:/work/app`. Below, this is compared with paths that Node made.
+  const root = res.ok && res.stdout.trim() ? path.normalize(res.stdout.trim()) : "";
   return root && fs.existsSync(path.join(root, ".git")) ? root : null;
 }
 

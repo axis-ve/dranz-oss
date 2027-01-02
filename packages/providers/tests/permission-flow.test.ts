@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,7 +11,10 @@ import {
   type GrantRecord,
   type ProviderTurnRequest,
 } from "@dranz-oss/protocol";
-import { AntigravityAcpAdapter, ClaudeCodeAdapter, CodexAppServerAdapter } from "@dranz-oss/providers";
+import { AntigravityAcpAdapter, checkWallAvailability, ClaudeCodeAdapter, CodexAppServerAdapter } from "@dranz-oss/providers";
+
+/** Windows has no sandbox, and neither has Linux without bubblewrap. */
+const sandboxed = (await checkWallAvailability()).available;
 
 let dir: string;
 let project: string;
@@ -169,6 +173,22 @@ describe("Claude Code permissions", () => {
     expect(fs.existsSync(`${bin}.closed`)).toBe(true);
   });
 
+  it("lets Claude search where every file with keys is ignored by Git, whatever the folder is called", async () => {
+    execFileSync("git", ["init", "-q"], { cwd: project });
+    // Git writes such a name in quotes unless it is asked not to, and on Windows every path, because of its backslashes.
+    const folder = path.join(project, "caf\u00e9 \u2013 app");
+    fs.mkdirSync(folder);
+    fs.writeFileSync(path.join(folder, ".env"), "KEY=made-up\n");
+    const search = async () => {
+      const rec = recorder({ approved: false });
+      await fakeClaude([{ tool: "Grep", input: { pattern: "KEY", path: project } }]).adapter.runTurn(request("claude"), rec.callbacks);
+      return rec.asked.length;
+    };
+    expect(await search()).toBe(1);
+    fs.writeFileSync(path.join(project, ".gitignore"), ".env\n");
+    expect(await search()).toBe(0);
+  });
+
   it("does not run a write the user denies", async () => {
     const { adapter } = fakeClaude([write("a.txt")]);
     const rec = recorder({ approved: false });
@@ -199,29 +219,33 @@ describe("Claude Code permissions", () => {
     expect(rec.results.map((r) => r.output)).toEqual(["ok", "ok", "ok"]);
   });
 
-  it("keeps the gate in scoped and full auto: edits run, destructive, outside and safety-checked actions ask", async () => {
+  it("asks in Auto about deleting, files outside and what Claude wants checked, and about nothing in Full access", async () => {
     const scoped = recorder({ approved: false });
     await fakeClaude([
       write("a.txt"),
       { tool: "Bash", input: { command: "rm a.txt" } },
       { tool: "Write", input: { file_path: path.join(dir, "outside.txt") } },
       { ...write("hook"), claudeAsks: true, ask: { decision_reason_type: "safetyCheck", decision_reason: "protected path" } },
+      { tool: "Bash", input: { command: "make", dangerouslyDisableSandbox: true } },
     ]).adapter.runTurn(request("claude", { permissionMode: "scoped_auto" }), scoped.callbacks);
     expect(scoped.asked.map((a) => a.title)).toEqual([
       "Run rm a.txt",
       `Write ${path.join(dir, "outside.txt")}`,
       "Write hook",
+      "Run make",
     ]);
+    // A grant could never answer a destructive action, so none is offered.
+    expect(scoped.asked[0]?.options.some((o) => o.kind === "allow_always")).toBe(false);
     expect(fs.existsSync(path.join(dir, "outside.txt"))).toBe(false);
 
     const full = recorder({ approved: false });
     await fakeClaude([
-      { tool: "Bash", input: { command: "pnpm test" } },
       { tool: "Bash", input: { command: "rm -rf build" } },
+      { tool: "Write", input: { file_path: path.join(dir, "outside.txt") } },
+      { tool: "Bash", input: { command: "make", dangerouslyDisableSandbox: true } },
+      { tool: "Bash", input: { command: "rm -rf ." } },
     ]).adapter.runTurn(request("claude", { permissionMode: "full_auto" }), full.callbacks);
-    expect(full.asked.map((a) => a.risk)).toEqual(["critical"]);
-    // A grant could never answer a destructive action, so none is offered.
-    expect(full.asked[0]?.options.some((o) => o.kind === "allow_always")).toBe(false);
+    expect(full.asked.map((a) => a.title)).toEqual(["Run rm -rf ."]);
   });
 
   it("keeps a settings file the person approved", async () => {
@@ -296,6 +320,16 @@ describe("Claude Code permissions", () => {
     expect(rec.results.map((r) => Boolean(r.isError))).toEqual([false, false, true, true]);
   });
 
+  it("asks in Full access too before Claude's own search covers what the project's rules deny", async () => {
+    const grep: Step[] = [{ tool: "Grep", input: { pattern: "x" } }];
+    const rec = recorder({ approved: false });
+    await fakeClaude(grep).adapter.runTurn(request("claude", { permissionMode: "full_auto" }), rec.callbacks);
+    expect(rec.asked).toHaveLength(0);
+    fs.writeFileSync(path.join(project, ".dranzpolicy.json"), JSON.stringify({ denyPaths: ["private/**"] }));
+    await fakeClaude(grep).adapter.runTurn(request("claude", { permissionMode: "full_auto" }), rec.callbacks);
+    expect(rec.asked).toHaveLength(1);
+  });
+
   it("takes what a project's file allows only once the person approved that file", async () => {
     fs.writeFileSync(path.join(project, ".dranzpolicy.json"), JSON.stringify({ allowReadPatterns: ["node *"] }));
     const steps: Step[] = [{ tool: "Bash", input: { command: "node build.js" } }];
@@ -318,7 +352,7 @@ describe("Claude Code permissions", () => {
     await fakeClaude([
       { tool: "Read", input: { file_path: path.join(project, "README.md") } },
       { tool: "Bash", input: { command: "cat README.md" } },
-      { tool: "Bash", input: { command: "cat README.md" }, cwd: dir },
+      { tool: "Bash", input: { command: `rm ${path.basename(project)}/README.md` }, cwd: dir },
       { tool: "Agent", input: { description: "look", prompt: "look around" } },
     ]).adapter.runTurn(request("claude", { permissionMode: "scoped_auto" }), rec.callbacks);
     expect(rec.asked).toHaveLength(1);
@@ -515,9 +549,10 @@ describe("Codex permissions and steps", () => {
     expect(rec.asked).toHaveLength(1);
   });
 
-  it("keeps every mode's approvals coming to us and asks before anything leaves the sandbox", async () => {
-    const rec = recorder({ approved: false });
-    const res = await fakeCodex(`
+  it("keeps the approvals coming to us, asks in Auto before anything leaves the sandbox, and not in Full access", async () => {
+    const turn = async (permissionMode: "scoped_auto" | "full_auto") => {
+      const rec = recorder({ approved: false });
+      const res = await fakeCodex(`
       say([started.approvalPolicy, started.approvalsReviewer, started.sandbox ?? started.config?.default_permissions].join("/") + " ");
       const inside = await ask("item/commandExecution/requestApproval", { kind: "command", itemId: "c", command: "/bin/zsh -lc 'make'", cwd: process.cwd(), reason: null });
       const outside = await ask("item/commandExecution/requestApproval", { kind: "command", itemId: "c", command: "/bin/zsh -lc 'make'", cwd: process.cwd(), reason: "needs write access" });
@@ -525,13 +560,14 @@ describe("Codex permissions and steps", () => {
       const form = await ask("mcpServer/elicitation/request", { serverName: "docs", mode: "form", message: "?", _meta: null });
       const unknown = await ask("attestation/generate", {});
       say(JSON.stringify([inside, outside, wider, form.action, unknown.error.code]));
-    `).runTurn(request("codex", { permissionMode: "full_auto" }), rec.callbacks);
-    // With OS sandbox wall available, Codex uses untrusted + custom `dranz` permissions profile (with on-request fallback);
-    // without a wall (e.g. Windows), falls back to untrusted/user/workspace-write.
-    expect(res.text).toMatch(
-      /^(?:(?:untrusted|on-request)\/user\/dranz|untrusted\/user\/workspace-write) \[\{"decision":"accept"\},\{"decision":"decline"\},\{"permissions":\{\},"scope":"turn"\},"decline",-32601\]$/,
-    );
-    expect(rec.asked).toHaveLength(2);
+    `).runTurn(request("codex", { permissionMode }), rec.callbacks);
+      return [res.text, rec.asked.length];
+    };
+    // Without a sandbox, as on Windows, the command inside asks in Auto as well, and the answer here is no.
+    const no = '{"decision":"decline"}', yes = '{"decision":"accept"}';
+    const policy = sandboxed ? "untrusted/user/dranz" : "untrusted/user/workspace-write";
+    expect(await turn("scoped_auto")).toEqual([`${policy} [${sandboxed ? yes : no},${no},{"permissions":{},"scope":"turn"},"decline",-32601]`, sandboxed ? 2 : 3]);
+    expect(await turn("full_auto")).toEqual([`${policy} [${yes},${yes},{"permissions":{"network":{"enabled":true}},"scope":"turn"},"decline",-32601]`, 0]);
   });
 
   it("counts the whole turn's tokens on a resumed thread, not the last step's", async () => {

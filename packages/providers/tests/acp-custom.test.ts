@@ -260,10 +260,11 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     expect(heartbeats.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("ends the turn of an agent that wrote its answer but never says it is done, and not of one that went on working", async () => {
+  it("ends the turn of an agent that did its work and never says it is done, and says so, but not of one that may still be working", async () => {
     const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "dranz-acp-proj-"));
-    const quiet = (more: string) => writeMockAcp(
-      `quiet-${more ? "working" : "done"}.mjs`,
+    let agents = 0;
+    const quiet = (turn: string) => writeMockAcp(
+      `quiet-${agents++}.mjs`,
       `
 import readline from "node:readline";
 const say = (m) => console.log(JSON.stringify({ jsonrpc: "2.0", ...m }));
@@ -273,22 +274,27 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   if (msg.method === "initialize") say({ id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } });
   if (msg.method === "session/new") say({ id: msg.id, result: { sessionId: "s" } });
   if (msg.method !== "session/prompt") return;
-  update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "All built." } });
-  ${more}
+  const text = (text) => update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
+  const step = () => { update({ sessionUpdate: "tool_call", toolCallId: "r", title: "Read a.ts", kind: "read", status: "in_progress" }); update({ sessionUpdate: "tool_call_update", toolCallId: "r", status: "completed" }); };
+  const goOn = () => setTimeout(() => { text("Now it is."); say({ id: msg.id, result: { stopReason: "end_turn" } }); }, 1_500);
+  ${turn}
 });
       `,
     );
-    const turn = (command: string) =>
-      createAcpAdapter({ id: "quiet", label: "Quiet", command, idleTimeoutMs: 900, quietAfterReplyMs: 200 }).runTurn(
-        { threadId: "t", projectId: "p", projectPath: projectDir, branch: "main", pin: createModelPin("quiet", "default"), prompt: "Build", permissionMode: "ask" }, {},
+    const turn = (script: string, over: { enableTools?: boolean } = {}) =>
+      createAcpAdapter({ id: "quiet", label: "Quiet", command: quiet(script), idleTimeoutMs: 5_000, quietAfterReplyMs: 400 }).runTurn(
+        { threadId: "t", projectId: "p", projectPath: projectDir, branch: "main", pin: createModelPin("quiet", "default"), prompt: "Build", permissionMode: "ask", ...over }, {},
       );
-    await expect(turn(quiet(""))).resolves.toMatchObject({ text: "All built.", stopReason: "end_turn" });
-    // It read a file after those words, so they were not the answer.
-    const working = turn(quiet(`
-  update({ sessionUpdate: "tool_call", toolCallId: "r", title: "Read a.ts", kind: "read", status: "in_progress" });
-  update({ sessionUpdate: "tool_call_update", toolCallId: "r", status: "completed" });
-  setTimeout(() => { update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Now it is." } }); say({ id: msg.id, result: { stopReason: "end_turn" } }); }, 500);`));
-    await expect(working).resolves.toMatchObject({ text: "All built.\n\nNow it is." });
+    const report = "All built.\\n\\nThe page is in index.html.";
+    await expect(turn(`step(); text("${report}");`)).resolves.toMatchObject({ text: expect.stringMatching(/index\.html\.\n\n\[After this it said nothing more, not even that it was done/), stopReason: "quiet" });
+    await expect(turn(`text("${report}");`, { enableTools: false })).resolves.toMatchObject({ text: "All built.\n\nThe page is in index.html.", stopReason: "end_turn" });
+    // It read a file after those words, so they were not the answer. And one line can be what it is about to do.
+    const [read, opening, next] = await Promise.all([
+      turn(`text("${report}"); step(); goOn();`),
+      turn(`text("First I will read all of it."); goOn();`),
+      turn(`step(); text("Good, now I will write the whole file."); goOn();`),
+    ]);
+    for (const result of [read, opening, next]) expect(result).toMatchObject({ text: expect.stringMatching(/Now it is\.$/), stopReason: "end_turn" });
   });
 
 });

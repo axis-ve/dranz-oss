@@ -108,11 +108,45 @@ export function globToRegExp(pattern: string): RegExp {
       return `[${cls.replace(/^(?!\^)\]/, "\\]").replace(/^\^\]/, "^\\]")}]`;
     })
     .join("");
-  return new RegExp(`^${body}$`, "i");
+  try {
+    return new RegExp(`^${body}$`, "i");
+  } catch {
+    return /^/; // Not a pattern after all, so it could stand for anything.
+  }
 }
 
 export const globCanMatchSensitive = (re: RegExp): boolean =>
   SENSITIVE_PROBES.some((probe) => re.test(probe) || re.test(`/${probe}`));
+
+/** The computer and share of a path such as `\\server\share\x`. Only Windows has those. */
+function shareOf(place: string): string | undefined {
+  if (path.sep !== "\\") return undefined;
+  const { root } = path.parse(path.resolve(place));
+  return root.startsWith("\\\\") ? root.toLowerCase() : undefined;
+}
+
+const projectShares = new Set<string>();
+
+/**
+ * Whether a path leads to another computer, on a share that holds no project. Windows signs in there the moment somebody looks at
+ * such a path, which gives the other side something to guess the password from. So nothing may look at it before a yes.
+ */
+export function onOtherComputer(place: string): boolean {
+  const share = shareOf(place);
+  return share !== undefined && !projectShares.has(share);
+}
+
+/** A project, or another folder that the app itself names, may be on a share. Then that share is looked at like any disk. */
+export function knowShareOf(folder: string): void {
+  const share = shareOf(folder);
+  if (share) projectShares.add(share);
+}
+
+/** The folder of a project as it is on disk. */
+export function projectFolder(projectPath: string): string {
+  knowShareOf(projectPath);
+  return physicalPath(projectPath);
+}
 
 const LINK_OVERFLOW = path.join(path.parse(path.resolve("/")).root, "__dranz_symlink_limit__");
 
@@ -121,6 +155,7 @@ export function physicalPath(target: string, cwd?: string, depth = 0): string {
   if (depth > MAX_LINK_DEPTH) return LINK_OVERFLOW;
   const full = cwd === undefined ? path.resolve(target) : target;
   const absolute = path.isAbsolute(full);
+  if (onOtherComputer(absolute ? full : cwd!)) return path.resolve(cwd ?? "", full);
   const rootPart = path.parse(path.resolve(full)).root;
   let current = absolute ? rootPart : cwd!;
   const rest = absolute ? full.slice(rootPart.length) : full;
@@ -214,24 +249,25 @@ export function agentOwnDirsForProject(projectPath: string, provider?: ProviderI
 
 /**
  * The files with keys that a search through this folder would come across, at most `most` of them. A folder with too many files
- * to look at counts as having one, and the folder itself is given then.
+ * to look at counts as having one, and the folder itself is given then. `passesOver` names what the search leaves out.
  */
-export function sensitiveFilesIn(dir: string, opts: { hidden: boolean; most?: number }): string[] {
+export function sensitiveFilesIn(dir: string, opts: { hidden: boolean; most?: number; passesOver?: (name: string) => boolean }): string[] {
+  if (onOtherComputer(dir)) return [dir];
   const most = opts.most ?? 50;
   const found: string[] = [];
   let left = 20_000;
-  const look = (folder: string, depth: number): void => {
+  const look = (folder: string): void => {
     let entries: fs.Dirent[];
     try { entries = fs.readdirSync(folder, { withFileTypes: true }); } catch { return; }
     for (const entry of entries) {
       if (found.length >= most) return;
       if (--left < 0) { found.push(dir); return; }
-      if (entry.name === ".git" || entry.name === "node_modules" || (!opts.hidden && entry.name.startsWith("."))) continue;
+      if ([".git", ".dranz", "node_modules"].includes(entry.name) || (!opts.hidden && entry.name.startsWith(".")) || opts.passesOver?.(entry.name)) continue;
       const full = path.join(folder, entry.name);
       if (findSensitivePath(`/${entry.name}`)) found.push(full);
-      else if (depth < 8 && entry.isDirectory()) look(full, depth + 1);
+      else if (entry.isDirectory()) look(full);
     }
   };
-  look(dir, 0);
+  look(dir);
   return found;
 }

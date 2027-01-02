@@ -119,25 +119,29 @@ The gate reads a tool call before it runs. It is a second line of defence, not a
 
 Rules are checked in this order: what the repository denies, what always asks, what the repository wants asked, what it allows, the user's grants, and then the mode. A command such as `git status && pnpm test` is split, and each part is judged by itself; the strictest answer counts.
 
-In every mode, Full Auto included, it asks about:
+What it does depends on the mode. [The whole table](../../docs/sandbox.md#modes).
 
-- a path outside the checkout, or one it cannot work out in advance (`cat $FILE`)
-- a credential file such as `.env`, `.ssh` or `.npmrc`
-- a command that deletes or discards work
-- one that publishes a package (`npm publish`, `cargo publish`, `gem push`, `twine upload` and the like)
+- **Ask first** (`ask`) runs reads in the folder and asks about everything else. A command is a read only when every option is on a list of options known to only read.
+- **Auto** (`scoped_auto`) edits in the folder and looks things up on the web by itself. With `wallEnforced: true`, which says that a sandbox holds the command, it runs commands by itself too, also ones it cannot read for certain or that only look outside. Without a sandbox it asks about every command that is not a read.
+- **Full access** (`full_auto`) runs everything, also outside the folder and without a sandbox. It is for projects you trust. Only these still stop it: what `.dranzpolicy.json` denies or wants a yes for, what reaches the network when `privacyTier` is `strict_local`, and deleting the whole project, the home folder or a disk.
+
+In Ask first and Auto, in a sandbox too, it asks about:
+
+- a command that deletes or discards work of the project
+- one that pushes, publishes (`npm publish`, `cargo publish`, `gem push`, `twine upload` and the like) or deploys
+- the same hidden in `bash -c`, `$(...)`, `xargs`, `npx -c`, an alias or a variable, as in `C=push; git $C`
+- a credential file such as `.env`, `.ssh` or `.npmrc`. A pattern such as `src/*` is judged by the files that are there
 - one that shows keys or the whole environment: `env`, `printenv`, `set`, `echo $API_KEY`, code with `process.env` or `os.environ` as a whole or with a secret name, and the commands of common tools that print a key, such as `gh auth token`, `gcloud auth print-access-token`, `aws configure get` and `security find-generic-password`
-- one that sends something away: `curl`, `wget`, `scp`, `rsync`, `ssh`, `nc` and cloud tools when they are given a file, a pipe, a secret or the output of a command that reads files. `curl` to this computer does not count
-- a change to `.dranzpolicy.json`
-- a tool it does not know
-- a command line it cannot read for certain
+- one that sends something away: `curl`, `wget`, `scp`, `rsync`, `nc` and cloud tools when they are given a file, data or a secret. `curl` to this computer does not count
+- a change to `.dranzpolicy.json`, Git's own files, `.claude`, `.vscode` and the like
+- a file tool that touches a path outside the folder
+- a tool server, and a tool it does not know
 
 A tool's `command` counts as a command only when the tool runs a shell. On an edit or MCP tool, `command: "ls"` makes nothing safe.
 
-Without Full Auto, a shell command runs unasked only when every option is on a list of options known to only read.
-
 ### What it reads
 
-[tree-sitter-bash](https://github.com/tree-sitter/tree-sitter-bash) splits the line. The gate then accepts plain commands, pipes, `&&`, `||`, `;`, quotes, `$NAME`, `$(...)`, redirects to a file and heredocs with a quoted name (`<<'EOF'`). Everything else asks: `if`, `for`, `while`, `case`, functions, `( )`, `{ }`, `[ ]`, sums, backticks, `${NAME:-x}`, `export`, `eval`, heredocs that fill in variables, and lines that end in a backslash. Your deny rules still apply to such a line.
+[tree-sitter-bash](https://github.com/tree-sitter/tree-sitter-bash) splits the line. The gate then accepts plain commands, pipes, `&&`, `||`, `;`, quotes, `$NAME`, `$(...)`, redirects to a file and heredocs with a quoted name (`<<'EOF'`). Everything else asks without a sandbox: `if`, `for`, `while`, `case`, functions, `( )`, `{ }`, `[ ]`, sums, backticks, `${NAME:-x}`, `export`, `eval`, heredocs that fill in variables, and lines that end in a backslash. Your deny rules still apply to such a line.
 
 The reader starts a moment after the package loads. Until then every command asks, with the reason "This command could not be read, so nothing about it is known." `PermissionGate` waits for it. If you call `evaluatePermission` yourself, wait once:
 
@@ -178,12 +182,14 @@ Without `policyApprovals`, what the file allows is ignored. After any change to 
 
 ### What it cannot see
 
-- **What a program does once it starts.** `npm test`, `make clean`, `node -e` and scripts can read, write, send or delete anything your account can. Full Auto runs them; the other modes ask first.
+- **What a program does once it starts.** `npm test`, `make clean`, `node -e` and scripts can read, write, send or delete anything your account can. Auto runs them only in a sandbox, where they can still change and delete files of the project. Full access runs them anywhere.
 - **Code inside an argument**, such as `python -c` that opens a file and sends it, or an `awk` script that writes one.
 - **Secrets under a plain name.** `echo $X` runs when nothing in the line says that X is a secret.
 - **Repository settings that run programs.** `git status` and `git diff` obey the checkout's own `.git/config`. Agents are asked before editing `.git`, but a checkout you unpacked from an archive may already carry one.
 - **Changes after the check.** A symlink swapped between the check and the run is not caught, and neither is a hard link to a file outside.
 - **Secrets a search happens to print.** `grep -r KEY .` can show lines from a `.env` inside the checkout, although naming that file asks.
+- **What a rule protects, without a sandbox.** `cat private/a` is stopped when the project denies `private/**`. A script that reads it is not, and neither is `cp -r . /tmp/x`. A sandbox locks the folder itself.
+- **Every way to empty a folder.** `rm -rf .` asks in Full access too. `find . -delete` and a script that does the same do not.
 - **Overwrites.** `mv`, `cp` and `>` onto a file inside the checkout count as edits, not as destructive.
 
 File tools must pass the file: set `targetPath`, and `targetPaths` when a call touches several. Pass `cwd` if the command starts in a subfolder. A file tool that names no file asks.
@@ -198,7 +204,7 @@ import { evaluatePermission, gateReady } from "dranz/permissions";
 await gateReady;
 
 const { decision, reason } = evaluatePermission({
-  mode: "full_auto",
+  mode: "scoped_auto",
   privacyTier: "team_subscriptions",
   projectPath: process.cwd(),
   branch: "main",
@@ -211,11 +217,13 @@ console.log(decision, reason); // ask Can delete or overwrite work for good.
 ```
 
 - **For cmd.exe it reads** `&`, `|`, redirects, groups, quotes, `^`, switches without a space (`del/q`), `if exist`, `call` and `cmd /c`. It knows backslash paths, drive letters, network paths, names in any case, `.exe` and `.cmd` endings, dots at the end of a name, and file streams.
-- **It asks in every mode when the text alone does not decide.** That covers `%NAME%` and `!NAME!`, an escaped operator, `for`, `start`, more than one line, and encoded PowerShell. A Git format such as `%h %an` is left alone, because no variable has that name.
-- **For PowerShell it reads plain words**, quotes, `;`, `|`, `&&` and redirects. Variables, script blocks, brackets, backticks and `Invoke-Expression` ask.
-- **A program in the working folder wins on Windows.** `git status` asks when the folder holds a `git.cmd` or `git.exe`.
+- **It asks, except in Full access, when the text alone does not decide.** That covers `%NAME%` and `!NAME!`, an escaped operator, `for`, `start`, more than one line, and encoded PowerShell. A Git format such as `%h %an` is left alone, because no variable has that name.
+- **For PowerShell it reads plain words**, quotes, `;`, `|`, `&&` and redirects. Variables, script blocks, brackets, backticks, here-strings, `--%` and `Invoke-Expression` ask.
+- **A program in the working folder wins in cmd.exe.** `git status` asks when the folder holds a `git.cmd` or `git.exe`, or a script such as `git.js`.
+- **A program splits its line itself on Windows**, and not always as the shell does. A line asks when a quote inside a word could turn one word into two, as in `rg \" --pre=tool \"`.
+- **Nobody looks at a path on another computer before a yes**, such as `\\server\share\x`. Windows would sign in there.
 
-The commands it was checked with are in `benchmarks/windows-cases.json`. Of the 134 harmful ones written after the reader, it stopped 130 on the first try. The other four are fixed and in the list. All of this was tested on a Mac only, never against a real cmd.exe or PowerShell, so treat it as less proven than the POSIX side.
+The commands it was checked with are in `benchmarks/windows-cases.json`. Of the 134 harmful ones written after the reader, it stopped 130 on the first try. The other four are fixed and in the list. Later, lines that only look like a read got through in a dozen more ways. Those are fixed and in the tests. What a real cmd.exe does was checked in 18 small cases on one Windows machine. Nothing was checked in a real PowerShell, so treat this side as less proven than the POSIX one.
 
 ## What the audit chain proves
 

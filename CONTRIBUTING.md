@@ -59,7 +59,7 @@ Keep package layering strict — a package must never import a layer above it:
 
 ## Engineering & Safety Expectations
 
-- **Library-first:** Reuse established dependencies (`ai` with `@ai-sdk/openai-compatible`, `web-tree-sitter`, `@modelcontextprotocol/sdk`, `@agentclientprotocol/sdk`, `zod`, Radix UI, `@secretlint/core`) instead of hand-rolling parsers or protocol plumbing.
+- **Library-first:** Reuse established dependencies (`ai` with `@ai-sdk/openai-compatible`, `web-tree-sitter`, `@modelcontextprotocol/client` and `/server`, `@agentclientprotocol/sdk`, `zod`, Radix UI, `@secretlint/core`) instead of hand-rolling parsers or protocol plumbing.
 - **No hardcoded model lists:** Fetch model catalogs dynamically from providers at runtime.
 - **Safety invariants must never weaken:**
   - Pinned models are never silently swapped.

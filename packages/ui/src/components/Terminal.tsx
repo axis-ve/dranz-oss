@@ -100,7 +100,7 @@ export function Terminal({ transport, scrollback = 3000, autoFocus = false, "ari
   }, [transport]);
 
   return (
-    <div data-slot="terminal" data-theme="night" role="group" aria-label={label} className={cn("size-full min-h-0 min-w-0 rounded-lg bg-(--glass) p-3", className)} {...rest}>
+    <div data-slot="terminal" data-theme="night" role="group" aria-label={label} className={cn("size-full min-h-0 min-w-0 rounded-lg forced-color-adjust-none bg-(--glass) p-3", className)} {...rest}>
       <div ref={host} className="size-full overflow-hidden" />
     </div>
   );

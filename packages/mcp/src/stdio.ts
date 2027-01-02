@@ -2,18 +2,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { ArtifactStore, DranzStore } from "@dranz-oss/handoff";
-import {
-  AntigravityAcpAdapter,
-  ClaudeCodeAdapter,
-  CodexAppServerAdapter,
-  LmStudioAdapter,
-  OllamaAdapter,
-  ProviderRegistry,
-  TeamOrchestrator,
-  VeniceAdapter,
-} from "@dranz-oss/providers";
+import { BUILT_IN_ADAPTERS, ProviderRegistry, TeamOrchestrator } from "@dranz-oss/providers";
 import { createDranzMcpServer } from "./server.js";
 
 async function main(): Promise<void> {
@@ -31,12 +22,7 @@ async function main(): Promise<void> {
   const store = new DranzStore(path.join(dataDir, "dranz.db"));
   const artifacts = new ArtifactStore(dataDir);
   const registry = new ProviderRegistry();
-  registry.register(new VeniceAdapter());
-  registry.register(new AntigravityAcpAdapter());
-  registry.register(new ClaudeCodeAdapter());
-  registry.register(new CodexAppServerAdapter());
-  registry.register(new OllamaAdapter());
-  registry.register(new LmStudioAdapter());
+  for (const make of Object.values(BUILT_IN_ADAPTERS)) registry.register(make());
 
   const orchestrator = new TeamOrchestrator({ store, registry });
   const server = createDranzMcpServer({

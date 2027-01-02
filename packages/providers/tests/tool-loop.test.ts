@@ -199,7 +199,7 @@ describe("LocalToolExecutor & Venice multi-turn coding tool loop", () => {
     };
     const secretSearch = await executeLocalTool(ctx, "s1", "search_files", { query: "SECRET_CANARY_TOKEN_99" });
     expect(secretSearch.ok).toBe(true);
-    expect(JSON.parse(secretSearch.output)).toEqual({ ok: true, count: 0, matches: [] });
+    expect(JSON.parse(secretSearch.output)).toEqual({ ok: true, count: 0, truncated: false, skippedFiles: 0, matches: [] });
 
     const publicSearch = await executeLocalTool(ctx, "s2", "search_files", { query: "PUBLIC_CANARY" });
     expect(publicSearch.ok).toBe(true);

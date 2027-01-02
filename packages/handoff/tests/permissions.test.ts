@@ -190,7 +190,7 @@ describe("PermissionPolicyEngine & branch-bound grants", () => {
     expect(envRead.risk).toBe("high");
   });
 
-  it("gates pnpm test, boundary-checks grants, keeps credentials/escapes gated in full_auto, and respects quotes", () => {
+  it("gates pnpm test, boundary-checks grants, keeps credentials/escapes gated in Auto, and respects quotes", () => {
     const root = makeTmp("dranz-perm-p0-");
 
     // 1. pnpm test executes arbitrary repo scripts — must ask, never classify as read/low
@@ -244,9 +244,9 @@ describe("PermissionPolicyEngine & branch-bound grants", () => {
     expect(bleed.decision).toBe("ask");
     expect(bleed.matchedGrantId).toBeUndefined();
 
-    // 4. full_auto still gates credential paths and outside-checkout escapes
-    const fullAutoEnv = evaluatePermission({
-      mode: "full_auto",
+    // 4. Auto still gates credential paths and outside-checkout escapes
+    const autoEnv = evaluatePermission({
+      mode: "scoped_auto",
       privacyTier: "team_subscriptions",
       projectPath: root,
       branch: "main",
@@ -254,11 +254,11 @@ describe("PermissionPolicyEngine & branch-bound grants", () => {
       targetPath: path.join(root, ".env.production"),
       grants: [],
     });
-    expect(fullAutoEnv.decision).toBe("ask");
-    expect(fullAutoEnv.risk).toBe("high");
+    expect(autoEnv.decision).toBe("ask");
+    expect(autoEnv.risk).toBe("high");
 
-    const fullAutoEscape = evaluatePermission({
-      mode: "full_auto",
+    const autoEscape = evaluatePermission({
+      mode: "scoped_auto",
       privacyTier: "team_subscriptions",
       projectPath: root,
       branch: "main",
@@ -266,7 +266,7 @@ describe("PermissionPolicyEngine & branch-bound grants", () => {
       targetPath: path.join(root, "../escape.txt"),
       grants: [],
     });
-    expect(fullAutoEscape.decision).toBe("ask");
-    expect(fullAutoEscape.outsideCheckout).toBe(true);
+    expect(autoEscape.decision).toBe("ask");
+    expect(autoEscape.outsideCheckout).toBe(true);
   });
 });

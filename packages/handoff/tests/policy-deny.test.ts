@@ -24,8 +24,8 @@ beforeAll(() => {
 });
 afterAll(() => fs.rmSync(path.dirname(root), { recursive: true, force: true }));
 
-const decide = (input: { command?: string; toolName?: string; targetPath?: string; targetPaths?: string[]; cwd?: string }, mode: PermissionMode = "full_auto") =>
-  evaluatePermission({ mode, privacyTier: "team_subscriptions", projectPath: root, branch: "main", toolName: "run_shell", grants: [grant], repoPolicy: policy, ...input }).decision;
+const decide = (input: { command?: string; toolName?: string; targetPath?: string; targetPaths?: string[]; cwd?: string }, mode: PermissionMode = "full_auto", wallEnforced = false) =>
+  evaluatePermission({ mode, privacyTier: "team_subscriptions", projectPath: root, branch: "main", toolName: "run_shell", shell: "posix", grants: [grant], repoPolicy: policy, wallEnforced, ...input }).decision;
 
 describe("a deny rule in the project's policy", () => {
   it.each([
@@ -101,7 +101,6 @@ describe("a deny rule in the project's policy", () => {
     expect(decide({ toolName: "edit_file", targetPaths: ["/etc/passwd", "records/live/a.csv"] })).toBe("deny");
     expect(decide({ toolName: "write_file", targetPath: "records/live/new.csv" })).toBe("deny");
     expect(decide({ toolName: "read_file", targetPath: "vault/s.csv" })).toBe("deny");
-    expect(decide({ toolName: "mcp__crm__delete_record" })).toBe("ask");
     expect(decide({ toolName: "delete_record" })).toBe("deny");
     expect(decide({ command: "cat a.csv", cwd: path.join(root, "records/live") })).toBe("deny");
   });
@@ -111,8 +110,6 @@ describe("a deny rule in the project's policy", () => {
       expect(decide({ command }), command).not.toBe("deny");
     }
     expect(decide({ command: "git status" })).toBe("allow");
-    expect(decide({ command: "git push --force" })).toBe("ask");
-    expect(decide({ command: "cat /etc/passwd" })).toBe("ask");
-    expect(decide({ command: "cat ~/.ssh/id_rsa" })).toBe("ask");
+    for (const input of [{ command: "git push --force" }, { command: "cat ~/.ssh/id_rsa" }, { toolName: "mcp__crm__delete_record" }]) expect([decide(input, "scoped_auto", true), decide(input)]).toEqual(["ask", "allow"]);
   });
 });

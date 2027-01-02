@@ -643,7 +643,7 @@ rl.on("line", (line) => {
   } else if (msg.method === "turn/start") {
     console.log(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { turn: { id: "t1" } } }));
     console.log(JSON.stringify({ jsonrpc: "2.0", id: 100, method: "item/commandExecution/requestApproval", params: { command: "git status" } }));
-    console.log(JSON.stringify({ jsonrpc: "2.0", id: 101, method: "item/commandExecution/requestApproval", params: { command: "rm -rf /tmp/danger" } }));
+    console.log(JSON.stringify({ jsonrpc: "2.0", id: 101, method: "item/commandExecution/requestApproval", params: { command: "rm -rf src" } }));
   } else if ((msg.id === 100 || msg.id === 101) && msg.result) {
     decisions.push(msg.id + ":" + msg.result.decision);
     if (decisions.length === 2) {
@@ -673,7 +673,7 @@ rl.on("line", (line) => {
         },
       },
     );
-    expect(asked).toEqual(["Run rm -rf /tmp/danger"]);
+    expect(asked).toEqual(["Run rm -rf src"]);
     expect(res.text).toBe("100:accept,101:decline");
   });
 

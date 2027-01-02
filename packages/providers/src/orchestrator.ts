@@ -8,13 +8,13 @@ import {
   type DelegateResult, type ExecutionLocationMeta, type HandoffBrief, type HandoffBriefEdits, type HandoffPacketV1,
   type MadeImage, type McpServerSpec, type MemoryProfile, type MemoryRecord, type ModelPin, type PermissionMode, type PolicyApprovalCheck,
   type ProjectRecord, type PromptRefinementResult, type ProviderAdapter, type ProviderId, type ProviderTurnCallbacks,
-  type ProviderTurnRequest, type ProviderTurnResult, type ThreadEvent, type ThreadRecord, type TurnUsage, type UsageRecord,
+  type ProviderTurnRequest, type ProviderTurnResult, type SwarmSnapshot, type ThreadEvent, type ThreadRecord, type TurnUsage, type UsageRecord,
   type VerificationEntry,
 } from "@dranz-oss/protocol";
 import {
   AgentMemory, compileTurnContext, CONVERSATION_EVENTS, extractDeadEnds, extractOpenWorkFromEvents,
   extractRulesFromEvents, extractVerificationRuns, goalFromEvents, HandoffCompiler, handoffMessage, inspectCheckout, searchConversation,
-  messagesFromEvents, packetHistoryChars, redactSecrets, renderHandoffNote, renderHandoffPrompt, resolveSetAsideTurns,
+  messagesFromEvents, packetHistoryChars, redactSecrets, renderHandoffNote, renderHandoffPrompt, resolveSetAsideTurns, TAKE_OVER,
   type AgentMemoryEvent, type DranzStore, type EmbeddingProvider, type TurnContext,
 } from "@dranz-oss/handoff";
 import { strictestMode } from "@dranz-oss/handoff/permissions";
@@ -29,6 +29,8 @@ import { howRunFailed, runRecorded, WorkCheck } from "./run-outcome.js";
 import { recordToolInput } from "./tool-record.js";
 import { hasWorktreeChanges } from "./swarm-worktree.js";
 import { runSwarmOrchestration, type SwarmRunCallbacks, type SwarmRunRequest, type SwarmRunResult } from "./swarm.js";
+import { endedSwarm } from "./swarm-board.js";
+import { runCouncilOrchestration, type CouncilRunRequest, type CouncilRunResult } from "./council.js";
 
 /** Beyond this, older turns are left out even for models that could read more. */
 const MAX_HISTORY_CHARS = 200_000;
@@ -156,10 +158,10 @@ export class TeamOrchestrator {
     return { thread, project, folder: this.workingFolder(thread, project) };
   }
 
-  private conversation(threadId: string): Conversation {
+  private conversation(threadId: string, isPart: (event: ThreadEvent) => boolean = () => true): Conversation {
     const { events: recent, omittedCount } = this.store.listRecentEvents(threadId, MAX_CONVERSATION_EVENTS, { types: CONVERSATION_EVENTS });
     const first = omittedCount > 0 ? this.store.listEvents(threadId, FIRST_MESSAGES, ["user_message"]).filter((e) => e.seq < recent[0]!.seq) : [];
-    const events = [...first, ...recent];
+    const events = [...first, ...recent].filter(isPart);
     return { events, unloaded: omittedCount - first.length, goal: goalFromEvents(events) };
   }
 
@@ -642,6 +644,8 @@ export class TeamOrchestrator {
         privacyTier?: ThreadRecord["privacyTier"];
       };
       signal?: AbortSignal;
+      /** The event that holds this message already. Without it, the message is saved here. */
+      savedSeq?: number;
     },
     callbacks: ProviderTurnCallbacks = {},
   ): Promise<{ result: ProviderTurnResult; usage: UsageRecord; telemetry: ContextBudgetTelemetry }> {
@@ -660,10 +664,10 @@ export class TeamOrchestrator {
     const opened: OpenThread = { ...rawOpened, thread };
     const provider = thread.activeProvider;
     const adapter = this.requireAllowed(thread.privacyTier, provider, thread.activeModel);
-    const { artifactIds = [], shown, snapshot: _snap, ...asked } = input;
+    const { artifactIds = [], shown, savedSeq, snapshot: _snap, ...asked } = input;
     const artifacts = artifactIds.length > 0 ? this.selectArtifacts(thread.id, artifactIds) : [];
-    const conversation = this.conversation(thread.id);
-    const { seq } = this.store.appendEvent({ threadId: thread.id, type: "user_message", payload: { text: input.text, ...(shown ? { shown } : {}), artifactIds: artifacts.map((a) => a.id) } });
+    const conversation = this.conversation(thread.id, savedSeq === undefined ? undefined : (event) => event.seq < savedSeq);
+    const seq = savedSeq ?? this.store.appendEvent({ threadId: thread.id, type: "user_message", payload: { text: input.text, ...(shown ? { shown } : {}), artifactIds: artifacts.map((a) => a.id) } }).seq;
     const packet = this.openHandoff(conversation, provider);
     const { result, telemetry } = await this.converse(
       "message",
@@ -735,6 +739,9 @@ export class TeamOrchestrator {
     // Swarm tasks name their own temporary folder. Anything else goes where the thread works.
     if (req.projectPath && path.resolve(req.projectPath) !== path.resolve(project.path)) opened.folder = req.projectPath;
     const adapter = this.requireAllowed(thread.privacyTier, req.target.provider, req.target.model);
+    // One of a council answers on its own, so it is not told what the others said.
+    const conversation = this.conversation(thread.id, ({ payload }) => !req.readOnly || !req.swarmId || payload.swarmId !== req.swarmId);
+    if (req.message) this.store.appendEvent({ threadId: thread.id, type: "user_message", payload: { text: req.message, artifactIds: req.artifactIds ?? [] } });
     const packet = await this.compilePacket(opened, adapter, {
       mode: "delegate",
       source: { provider: req.sourceProvider, model: req.sourceModel, threadId: thread.id },
@@ -744,18 +751,22 @@ export class TeamOrchestrator {
       acceptanceCriteria: req.acceptanceCriteria,
       artifacts: this.selectArtifacts(thread.id, req.artifactIds, 4),
       maxPromptChars: req.maxPromptChars,
-    });
+    }, conversation);
     this.store.saveHandoff(packet);
     const event = { threadId: thread.id, provider: req.target.provider, model: req.target.model };
-    const payload = { packetId: packet.packetId, goal: req.goal };
+    const payload = { packetId: packet.packetId, goal: req.goal, ...(req.swarmId ? { swarmId: req.swarmId } : {}) };
     this.store.appendEvent({ ...event, type: "delegate_started", payload: { ...payload, from: req.sourceProvider } });
 
     // A temporary copy has no branch of its own.
     const branch = req.copyOf ? (await inspectCheckout(req.copyOf, 0)).branch : packet.checkout.branch;
-    const work = new WorkCheck();
+    const work = new WorkCheck(req.readOnly);
     try {
-      const turn = this.packetTurn(opened, adapter, packet, req.target, req, branch);
-      const recorder = this.recording(thread.id, req.target, opened.folder, callbacks, { packetId: packet.packetId, location: this.locationOf(adapter) });
+      const turn: ProviderTurnRequest = {
+        ...this.packetTurn(opened, adapter, packet, req.target, req.readOnly ? { ...req, permissionMode: "ask" } : req, branch),
+        ...(req.readOnly ? { grants: [], mcpServers: [], policyApprovals: undefined } : {}),
+      };
+      const asked: ProviderTurnCallbacks = req.readOnly ? { ...callbacks, onPermissionRequest: async () => ({ approved: false, refusedBy: "rules", reason: "Only reading is allowed here." }) } : callbacks;
+      const recorder = this.recording(thread.id, req.target, opened.folder, asked, { packetId: packet.packetId, location: this.locationOf(adapter) });
       const meter = this.meter(turn, onSpent);
       const counted = { ...recorder, onUsage: (soFar: TurnUsage) => { meter.count(soFar); callbacks.onUsage?.(soFar); } };
       const result = await runRecorded(this.store, "delegate", adapter, turn, counted, work).finally(meter.settled);
@@ -842,7 +853,7 @@ export class TeamOrchestrator {
       threadId: string; targetProvider: ProviderId; targetModel: string;
       /** Reasoning effort on the new route. Omitted means that provider's default. */ effort?: string;
       /** Who worked on it until now. Omitted, the thread's own route. */ source?: { provider: ProviderId; model: string };
-      /** What the next agent should do. The thread keeps the goal it began with, and this goes beside it. */ goal: string;
+      /** What the next agent should do. The thread keeps the goal it began with, and this goes beside it. Empty, it carries on with what was asked last. */ goal: string;
       /** Optional user-reviewed override for the thread's original goal. */ goalOverride?: string;
       acceptanceCriteria?: string[]; rules?: string[]; openWork?: string[]; artifactIds?: string[]; summaryText?: string;
       /** Optional user edits merged over the compiled brief before sending. */ userEdits?: HandoffBriefEdits;
@@ -877,8 +888,8 @@ export class TeamOrchestrator {
         source: { ...(input.source ?? { provider: thread.activeProvider, model: thread.activeModel }), threadId: thread.id },
         targetProvider: input.targetProvider,
         targetModel: input.targetModel,
-        goal: conversation.goal ?? input.goal,
-        request: input.goal,
+        goal: conversation.goal || input.goal || "Continue task",
+        request: input.goal.trim() || TAKE_OVER,
         acceptanceCriteria: input.acceptanceCriteria,
         rules: input.rules,
         openWork: input.openWork,
@@ -993,5 +1004,15 @@ export class TeamOrchestrator {
   /** Splits a goal into parts and has several agents work on them at once. */
   runSwarm(req: SwarmRunRequest, callbacks: SwarmRunCallbacks = {}): Promise<SwarmRunResult> {
     return runSwarmOrchestration(this, req, callbacks);
+  }
+
+  /** How a swarm or a council of this thread stood when it was stopped or failed. Throws when there is nothing left to go on with. */
+  endedSwarm(threadId: string, swarmId: string): SwarmSnapshot {
+    return endedSwarm(this.store, threadId, swarmId);
+  }
+
+  /** Asks several agents the same question, has each read the others' answers, and has the thread's agent write what came of it. */
+  runCouncil(req: CouncilRunRequest, callbacks: SwarmRunCallbacks = {}): Promise<CouncilRunResult> {
+    return runCouncilOrchestration(this, req, callbacks);
   }
 }

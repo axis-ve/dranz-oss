@@ -12,6 +12,7 @@ export type {
   EscalationReason,
   ExecutionLocation,
   ExecutionLocationMeta,
+  HandoffBrief,
   HandoffPacketV1,
   HybridPairMode,
   HybridRoutingMode,
@@ -55,8 +56,9 @@ export { escapeHiddenText } from "./lib/hidden-text.js";
 export * from "./lib/signs-data.js";
 export * from "./lib/faces-data.js";
 export { approvalView, projectPath, type ApprovalFile, type ApprovalView } from "./lib/approval-detail.js";
-export { DEFAULT_DELEGATE_PRESETS, delegatePresetsFrom, type DelegatePreset } from "./lib/delegates.js";
+export { DEFAULT_DELEGATE_PRESETS, delegatePresetsFrom, everyDelegate, taggedIn, withoutTag, withoutTags, type DelegatePreset } from "./lib/delegates.js";
 export * from "./lib/diff.js";
+export { findFiles, inFolder, type FolderView } from "./lib/file-tree.js";
 export { useFieldControl, type FieldControl } from "./lib/field-context.js";
 export { shortcutLabel } from "./lib/shortcut.js";
 export { ShortcutKeys, useShortcutLabel } from "./lib/shortcut-keys.js";
@@ -115,7 +117,9 @@ export * from "./components/MessageList.js";
 export * from "./components/AskDock.js";
 export * from "./components/AgentStep.delegated.js";
 export * from "./components/HandoffRule.js";
+export * from "./components/HandoffDialog.js";
 export * from "./components/DiffView.js";
+export * from "./components/FileBrowser.js";
 export * from "./components/CheckpointBar.js";
 export * from "./components/PresetCard.js";
 export * from "./components/FlightCheck.js";
@@ -150,7 +154,9 @@ export * from "./components/ThreadSwitcher.js";
 export * from "./components/StatusHud.js";
 export * from "./components/Toaster.js";
 export * from "./components/AppShell.js";
+export * from "./components/Page.js";
 export * from "./components/PageHeader.js";
+export * from "./components/StartScreen.js";
 export * from "./components/ApprovalChain.js";
 export * from "./components/PolicyTable.js";
 export * from "./components/AuditLog.js";

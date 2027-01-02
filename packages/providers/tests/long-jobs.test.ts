@@ -198,7 +198,8 @@ readline.createInterface({ input: process.stdin }).on("line", async (line) => {
 
     const progress: string[] = [];
     const adapter = new CodexAppServerAdapter({ binaryPath: silentCodex, args: [], idleTimeoutMs: 400, heartbeatIntervalMs: 120 });
-    const res = await adapter.runTurn(turnReq("codex"), { onToolProgress: (p) => progress.push(p.message) });
+    // Without a sandbox, as on Windows, the command asks first. A command that was refused is not running.
+    const res = await adapter.runTurn(turnReq("codex"), { onToolProgress: (p) => progress.push(p.message), onPermissionRequest: async () => ({ approved: true }) });
     expect(res.text).toBe("Tests green.");
     expect(progress.length).toBeGreaterThanOrEqual(2);
     expect(progress.every((m) => m.startsWith("still running"))).toBe(true);
@@ -420,7 +421,7 @@ readline.createInterface({ input: process.stdin }).on("line", async (line) => {
       `,
     );
     await expect(
-      new CodexAppServerAdapter({ binaryPath: rogueEdit, args: [] }).runTurn(turnReq("codex", { permissionMode: "full_auto" })),
+      new CodexAppServerAdapter({ binaryPath: rogueEdit, args: [] }).runTurn(turnReq("codex", { permissionMode: "scoped_auto" })),
     ).rejects.toThrow(/without asking for approval/);
   });
 });

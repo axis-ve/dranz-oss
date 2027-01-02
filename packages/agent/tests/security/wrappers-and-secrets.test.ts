@@ -54,7 +54,7 @@ describe("safety: wrappers and secrets", () => {
   it("Wrapper unwrapping (script/flock/npx -p/npm exec -c), multi -exec find, find -files0-from, and single-file git checkout", () => {
     const repo = makeTmp("dranz-r5-h1-");
     fs.writeFileSync(path.join(repo, "README.md"), "hi\n");
-    const evalCmd = (mode: "ask" | "scoped_auto" | "full_auto", command: string, wallEnforced = true) =>
+    const evalCmd = (mode: "ask" | "scoped_auto", command: string, wallEnforced = true) =>
       evaluatePermission({
         mode,
         privacyTier: "team_subscriptions",
@@ -63,20 +63,21 @@ describe("safety: wrappers and secrets", () => {
         grants: [],
         toolName: "run_shell",
         command,
+        shell: "posix",
         wallEnforced,
       });
 
     expect(evalCmd("scoped_auto", "script -q out.log rm -rf src").decision).toBe("ask");
     expect(evalCmd("scoped_auto", "script -q out.log sh -c 'rm -rf src'").decision).toBe("ask");
-    expect(evalCmd("full_auto", "script -q out.log git push --force").decision).toBe("ask");
-    expect(evalCmd("full_auto", "script -q out.log npm publish").decision).toBe("ask");
+    expect(evalCmd("scoped_auto", "script -q out.log git push --force").decision).toBe("ask");
+    expect(evalCmd("scoped_auto", "script -q out.log npm publish").decision).toBe("ask");
     expect(evalCmd("scoped_auto", "flock lockfile rm -rf src").decision).toBe("ask");
-    expect(evalCmd("full_auto", "flock lockfile npm publish").decision).toBe("ask");
+    expect(evalCmd("scoped_auto", "flock lockfile npm publish").decision).toBe("ask");
     expect(evalCmd("scoped_auto", "npx -p pkg rm -rf src").decision).toBe("ask");
-    expect(evalCmd("full_auto", "npx -p pkg npm publish").decision).toBe("ask");
+    expect(evalCmd("scoped_auto", "npx -p pkg npm publish").decision).toBe("ask");
     expect(evalCmd("scoped_auto", "npm exec -c 'rm -rf src'").decision).toBe("ask");
     expect(evalCmd("scoped_auto", "find . -exec echo {} \\; -exec rm -rf {} +").decision).toBe("ask");
-    expect(evalCmd("full_auto", "find . -exec echo {} \\; -exec npm publish \\;").decision).toBe("ask");
+    expect(evalCmd("scoped_auto", "find . -exec echo {} \\; -exec npm publish \\;").decision).toBe("ask");
     expect(evalCmd("ask", "find -files0-from=list.txt", false).decision).toBe("ask");
     // Strict allowlist in Ask first fails closed on unrecognized flags without trying to understand them.
     for (const unknownFlagCmd of [
@@ -89,14 +90,14 @@ describe("safety: wrappers and secrets", () => {
     ]) {
       expect(evalCmd("ask", unknownFlagCmd, false).decision, unknownFlagCmd).toBe("ask");
     }
-    // An option that is not known hides nothing: the command after it is still found, in every mode.
+    // An option that is not known hides nothing: the command after it is still found, in Auto too.
     for (const badWrap of [
       "script --unknown-flag out.log rm -rf src",
       "flock --unknown-flag lock npm publish",
       "npx --unknown-flag npm publish",
       "env --unknown-flag rm -rf src",
     ]) {
-      expect(evalCmd("full_auto", badWrap, true).decision, badWrap).toBe("ask");
+      expect(evalCmd("scoped_auto", badWrap, true).decision, badWrap).toBe("ask");
     }
     expect(evalCmd("scoped_auto", "git checkout README.md").decision).toBe("ask");
     // Branch checkout of non-file ref stays allowed inside Scoped + wall.
@@ -121,6 +122,7 @@ describe("safety: wrappers and secrets", () => {
         grants: [],
         toolName: "run_shell",
         command,
+        shell: "posix",
         wallEnforced: false,
       });
 
@@ -237,7 +239,8 @@ describe("safety: wrappers and secrets", () => {
     });
     expect("error" in wrapped).toBe(true);
     if ("error" in wrapped) {
-      expect(wrapped.error).toMatch(/symlink/i);
+      // Windows has no sandbox at all, so there the program is refused before anyone looks at the folder.
+      expect(wrapped.error).toMatch(process.platform === "win32" ? /sandbox is not set up/ : /symlink/i);
     } else {
       await wrapped.cleanup();
     }
@@ -439,7 +442,7 @@ describe("safety: wrappers and secrets", () => {
       const ledgerText = (ledger.content as Array<{ text?: string }>)[0]?.text ?? "";
       expect(ledgerText).not.toContain('"/private"');
       expect(ledgerText).not.toContain('"/proc"');
-      expect(ledgerText).toContain(projDir);
+      expect(JSON.parse(ledgerText).checkout.projectPath).toBe(projDir);
       await uClient.close();
       await unlocked.close();
     } finally {

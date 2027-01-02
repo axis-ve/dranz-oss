@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams, type SpawnOptions } from "node:child_process";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { findProgram } from "@dranz-oss/handoff/git";
 import crossSpawn from "cross-spawn";
 
@@ -87,11 +88,13 @@ export function runProgram(
         if (output[name].length < MAX_OUTPUT_CHARS) output[name] += text;
       });
     }
-    const timer = setTimeout(() => {
-      terminateProcessGroup(child);
-      reject(new Error(`${program} took too long.`));
-    }, opts.timeoutMs);
-    const onAbort = () => { terminateProcessGroup(child); reject(new Error(`${program} was stopped.`)); };
+    let stopped = false;
+    const stop = (why: string) => {
+      stopped = true;
+      void terminateProcessGroup(child).then(() => reject(new Error(`${program} ${why}`)));
+    };
+    const timer = setTimeout(() => stop("took too long."), opts.timeoutMs);
+    const onAbort = () => stop("was stopped.");
     opts.signal?.addEventListener("abort", onAbort, { once: true });
     child.on("error", (err) => {
       clearTimeout(timer);
@@ -100,6 +103,7 @@ export function runProgram(
     child.on("close", (code) => {
       clearTimeout(timer);
       opts.signal?.removeEventListener("abort", onAbort);
+      if (stopped) return; // `stop` says why it ended.
       if (code === 0) resolve(output);
       else reject(Object.assign(new Error(`${program} exited with code ${code}.`), output));
     });
@@ -120,19 +124,39 @@ export async function run(cmd: string, args: string[]): Promise<string | undefin
   }
 }
 
-/** Ends a process on Windows and everything it started. Windows has no process groups, and ending a parent spares its children. */
-export function endWindowsTree(pid: number, onFail: () => void = () => {}): void {
+const isRunning = (pid: number): boolean => {
+  try { return process.kill(pid, 0); } catch { return false; }
+};
+
+/** The longest that anyone waits for a process that Windows was told to end. */
+const WINDOWS_END_MS = 5_000;
+
+/**
+ * Ends a process on Windows and everything it started, and waits until all of it is gone. Windows has no process groups, and
+ * ending a parent spares its children. Until a process is gone, nobody can move or delete the folder it ran in.
+ */
+export async function endWindowsTree(pid: number, onFail: () => void = () => {}): Promise<void> {
   const taskkill = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
-  spawn(taskkill, ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true }).on("error", onFail);
+  // It names each process that it ends, in the language of the computer. Only the numbers count.
+  const said = await new Promise<string>((resolve) => {
+    let text = "";
+    const ending = spawn(taskkill, ["/PID", String(pid), "/T", "/F"], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+    ending.stdout.setEncoding("utf8").on("data", (part: string) => { text += part; });
+    ending.on("error", () => { onFail(); resolve(text); }).on("close", () => resolve(text));
+  });
+  const ended = new Set([pid, ...(said.match(/\d+/g) ?? []).map(Number)]);
+  ended.delete(process.pid);
+  for (const until = Date.now() + WINDOWS_END_MS; Date.now() < until && [...ended].some(isRunning); ) await sleep(20);
 }
 
 /**
  * Asks a process and everything it started to stop, and kills them after `graceMs`. Works when it was spawned with
- * `detached`. On Windows there is no asking, so all of it is ended at once.
+ * `detached`. On Windows there is no asking, so all of it is ended at once, and the promise waits until it is gone.
+ * Elsewhere a folder can be deleted while a program runs in it, so nobody waits.
  */
-export function terminateProcessGroup(child: ChildProcess, graceMs = 2_000): void {
+export async function terminateProcessGroup(child: ChildProcess, graceMs = 2_000): Promise<void> {
   if (process.platform === "win32") {
-    if (child.pid !== undefined && child.exitCode === null) endWindowsTree(child.pid, () => child.kill());
+    if (child.pid !== undefined && child.exitCode === null) await endWindowsTree(child.pid, () => child.kill());
     return;
   }
   const sendSignal = (sig: NodeJS.Signals) => {

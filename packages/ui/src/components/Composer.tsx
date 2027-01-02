@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useControllableState } from "@radix-ui/react-use-controllable-state";
 import type { ArtifactRef, PermissionMode, ProviderId, ProviderStatus } from "@dranz-oss/protocol";
 import { cn } from "../lib/cn.js";
-import { DEFAULT_DELEGATE_PRESETS, delegatePresetsFrom, type DelegatePreset } from "../lib/delegates.js";
+import { everyDelegate, taggedIn, withoutTag, withoutTags, type DelegatePreset } from "../lib/delegates.js";
 import { findModel } from "../lib/models.js";
 import { glassHues } from "../lib/provider-hues.js";
 import { providerShortLabel } from "../lib/providers.js";
@@ -38,7 +38,13 @@ export interface ComposerProps extends Omit<ComposerFrameProps, "value" | "onVal
   placeholder?: string;
   /** Your own arrangement of the parts. Without it: the text field, and a row with Attach and Send. */
   children?: ReactNode;
-  onSubmit: (text: string, delegateTarget?: DelegatePreset) => void;
+  /**
+   * The text to work on. With `delegateTarget` it is for that agent alone. `tags` comes with every text that names someone:
+   * what was typed, and who is in the council when `councils` is on and two or more are named.
+   */
+  onSubmit: (text: string, delegateTarget?: DelegatePreset, tags?: { typed: string; council?: DelegatePreset[] }) => void;
+  /** Two or more names in one message make a council: all of them answer, and then compare. Without it, the first one does the work. */
+  councils?: boolean;
   onOpenHandoff?: () => void;
   /** Shows a microphone. It gets a WAV file and gives back what was said. */
   onTranscribe?: ComposerMicProps["onTranscribe"];
@@ -97,45 +103,47 @@ export function Composer({
   permissionMode, onPermissionModeChange, maxPermissionMode, artifacts = [], resolveArtifactUrl, onRemoveArtifact,
   providers, delegatePresets: ownPresets, slashCommands = [], projectSlot, modelSlot, routeSlot, mobileStatusSlot,
   busy = false, placeholder, onRefinePrompt, refining = false, refinedPreview = null,
-  onAcceptRefined, onLaunchRefinedSwarm, onDismissRefined, onToggleSwarm, swarmActive = false, swarmWorkers, onSwarmWorkersChange,
+  councils = false, onAcceptRefined, onLaunchRefinedSwarm, onDismissRefined, onToggleSwarm, swarmActive = false, swarmWorkers, onSwarmWorkersChange,
   queued = [], onEditQueued, onRemoveQueued, onSendQueued,
   menus = [], onTranscribe, voiceSetup, children, className, ...rest
 }: ComposerProps) {
   const [text, setText] = useControllableState({ prop: value, defaultProp: defaultValue, onChange: onValueChange });
-  const [chosen, setChosen] = useState<DelegatePreset | undefined>();
-  const delegates = useMemo(() => ownPresets ?? delegatePresetsFrom(providers ?? []), [ownPresets, providers]);
+  const named = useMemo(() => ownPresets ?? (providers ? everyDelegate(providers) : []), [ownPresets, providers]);
+  const delegates = named.filter((one) => !one.unavailable);
   const modelLabel = activeProvider
     ? (findModel(providers ?? [], activeProvider, activeModel ?? "")?.label ?? providerShortLabel(activeProvider))
     : "the current model";
 
-  const typed = text.trim().toLowerCase();
-  /** Typed in capitals or not, and also when the task starts on the next line. */
-  const names = (mention: string) => typed.startsWith(mention.toLowerCase()) && /^(?:\s|$)/.test(typed.slice(mention.length));
-  const delegate = chosen ?? delegates.find((p) => names(p.mention));
+  // The text is the only place that says who is asked. So a draft, a waiting message and one that failed keep it too.
+  const tagged = useMemo(() => taggedIn(text, named), [text, named]);
+  const ready = tagged.filter((one) => !one.unavailable);
+  const council = councils && tagged.length > 1;
+  const delegate = council ? undefined : ready[0];
+  /** The agent who would answer without the name. One press makes the two a council. */
+  const chosen = councils && delegate ? delegates.find((one) => one.provider === activeProvider && one !== delegate) : undefined;
+  const task = withoutTags(text, tagged);
   // A mention that cannot be honoured must not quietly become a turn for someone else.
-  const unavailable = providers && !ownPresets && !delegate
-    ? DEFAULT_DELEGATE_PRESETS.find((p) => p.provider !== activeProvider && typed !== p.mention && names(p.mention))
-    : undefined;
+  const unavailable = !council && !delegate && task ? tagged.find((one) => one.provider !== activeProvider) : undefined;
+  const tooFew = council && ready.length < 2;
 
   const submit = (sent: string) => {
-    if (delegate) {
-      const task = sent.toLowerCase().startsWith(delegate.mention.toLowerCase()) ? sent.slice(delegate.mention.length).trim() : sent;
-      onSubmit(task || sent, delegate);
-      setChosen(undefined);
-    } else onSubmit(sent);
+    if (council) onSubmit(task, undefined, { typed: sent, council: tagged });
+    else if (delegate) onSubmit(task || sent, delegate, { typed: sent });
+    else onSubmit(sent);
     if (value === undefined) setText("");
   };
 
-  const swarm = swarmWorkers !== undefined;
+  // Who is named does the work, so there is no number of agents to choose.
+  const swarm = swarmWorkers !== undefined && tagged.length === 0;
   const hints = [delegates.length > 0 && "@", slashCommands.length > 0 && "/"].filter(Boolean);
   const wrapMobile = !children && Boolean(mobileStatusSlot);
   const frameMenus = children ? menus : [
     ...menus,
     {
-      trigger: "@", label: "Ask someone else this once",
-      items: delegates.map((preset) => ({
-        id: preset.mention, name: preset.mention, detail: preset.modelLabel ?? preset.model,
-        icon: <ProviderIcon provider={preset.provider} size={16} />, onSelect: () => setChosen(preset),
+      trigger: "@", label: councils ? "Name one to ask it, two or more to compare" : "Ask someone else this once",
+      items: delegates.filter((preset) => !tagged.includes(preset)).map((preset) => ({
+        id: preset.mention, name: preset.mention, detail: [preset.also && preset.label, preset.modelLabel ?? preset.model].filter(Boolean).join(", "), also: preset.also,
+        icon: <ProviderIcon provider={preset.provider} size={16} />, insert: preset.mention,
       })),
     },
     {
@@ -148,7 +156,7 @@ export function Composer({
   ];
 
   const box = (
-    <ComposerFrame {...rest} className={wrapMobile ? undefined : className} value={text} onValueChange={setText} onSubmit={submit} busy={busy} menus={frameMenus} hues={rest.hues ?? glassHues(delegate?.provider ?? activeProvider)}>
+    <ComposerFrame {...rest} className={wrapMobile ? undefined : className} value={text} onValueChange={setText} onSubmit={submit} busy={busy} menus={frameMenus} hold={rest.hold || tooFew || (council && !task)} hues={rest.hues ?? (council ? ready.flatMap((one) => glassHues(one.provider)[0] ?? []) : glassHues(delegate?.provider ?? activeProvider))}>
       {children ?? (
         <>
           <ComposerQueue items={queued} onEdit={onEditQueued} onRemove={onRemoveQueued} onSend={onSendQueued} />
@@ -156,17 +164,33 @@ export function Composer({
             items={artifacts.map((art) => ({ id: art.id, label: art.label, mimeType: art.mimeType, url: resolveArtifactUrl?.(art) }))}
             onRemove={onRemoveArtifact}
           >
-            {delegate ? (
-              <ComposerChip
-                icon={<ProviderIcon provider={delegate.provider} size={16} />} removeLabel="Do not delegate"
-                onRemove={() => {
-                  setChosen(undefined);
-                  // A name typed out would bring the delegate straight back.
-                  if (!chosen) setText(text.trimStart().slice(delegate.mention.length).trimStart());
-                }}
-              >
-                {`Delegate to ${delegate.modelLabel ?? delegate.label}`}
-              </ComposerChip>
+            {council ? (
+              <>
+                {tagged.map((one) => (
+                  <ComposerChip
+                    key={one.mention} icon={<ProviderIcon provider={one.provider} size={16} className={cn(one.unavailable && "opacity-50")} />} detail={one.unavailable ?? one.modelLabel ?? one.model}
+                    // On a phone two fit in a row, without the names of their models.
+                    className={one.unavailable ? "text-muted-foreground" : "@max-md/composer:**:data-[slot=composer-chip-detail]:hidden"} removeLabel={`Leave ${one.label} out`} onRemove={() => setText(withoutTag(text, one))}
+                  >
+                    {one.label}
+                  </ComposerChip>
+                ))}
+                <p role="status" className="m-0 flex min-h-8 min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                  {tooFew ? <Lamp mode="on" tone="wait" /> : null}
+                  {tooFew ? "Two have to be ready before they can compare." : `${ready.length} answer, then compare: ${2 * ready.length + 1} turns`}
+                </p>
+              </>
+            ) : delegate ? (
+              <>
+                <ComposerChip icon={<ProviderIcon provider={delegate.provider} size={16} />} removeLabel="Do not delegate" onRemove={() => setText(withoutTag(text, delegate))}>
+                  {`Delegate to ${delegate.modelLabel ?? delegate.label}`}
+                </ComposerChip>
+                {chosen ? (
+                  <Button variant="ghost" size="lg" sign="plus" title="Both answer, and then compare" className="px-2 text-xs" onClick={() => setText(`${chosen.mention} ${text}`)}>
+                    {`With ${chosen.label} too`}
+                  </Button>
+                ) : null}
+              </>
             ) : null}
           </ComposerAttachments>
 
@@ -204,7 +228,7 @@ export function Composer({
               <>
                 {modelSlot ?? (onOpenHandoff && activeProvider ? (
                   <Button
-                    variant="ghost" size="dense" className="min-w-0 shrink text-foreground" onClick={onOpenHandoff}
+                    data-slot="model-trigger" variant="ghost" size="dense" className="min-w-0 shrink text-foreground" onClick={onOpenHandoff}
                     title={`${providerShortLabel(activeProvider)}, ${modelLabel}. Hand the work to another model.`}
                   >
                     <ProviderIcon provider={activeProvider} size={16} />
@@ -235,7 +259,7 @@ export function Composer({
                 onClick={onToggleSwarm}
               />
             ) : null}
-            <ComposerSend aria-label={delegate ? `Delegate to ${delegate.label}` : swarm ? "Start the swarm" : "Send"} />
+            <ComposerSend aria-label={council ? `Ask all ${ready.length}` : delegate ? `Delegate to ${delegate.label}` : swarm ? "Start the swarm" : "Send"} />
           </ComposerToolbar>
         </>
       )}

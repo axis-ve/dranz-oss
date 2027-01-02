@@ -88,7 +88,7 @@ export function fakeProvider(id: ProviderId = "claude", sessions = true) {
 
 /** Resolves when `check` first returns something. */
 export async function until<T>(check: () => T | undefined | false | null, what = "condition"): Promise<T> {
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + (process.platform === "win32" ? 90_000 : 15_000); // See `testTimeout` in vitest.config.ts.
   while (Date.now() < deadline) {
     const value = check();
     if (value) return value;

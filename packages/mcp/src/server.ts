@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
   AgentMemory,
@@ -90,6 +90,15 @@ const reply = (value: unknown, isError = false) => ({
   content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }],
 });
 
+/** What belongs to the system and to installed programs. Windows starts many programs in `C:\Windows\System32`. */
+const systemFolders = (): string[] =>
+  process.platform === "win32"
+    ? [
+        ...["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData"].flatMap((name) => process.env[name] || []),
+        path.join(os.homedir(), "AppData"),
+      ]
+    : ["/etc", "/var", "/private", "/private/etc", "/private/var", "/Volumes", "/System", "/Library", "/bin", "/sbin", "/usr", "/proc", "/sys", "/dev", "/root"];
+
 function isSafeWorkspaceRoot(dir: string): boolean {
   const real = physicalPath(dir);
   const home = physicalPath(os.homedir());
@@ -97,21 +106,14 @@ function isSafeWorkspaceRoot(dir: string): boolean {
   if (real === home || real === fsRoot) return false;
   // Reject any ancestor of $HOME (e.g. `/Users`, `/home`) and sensitive system directories.
   if (staysInside(real, home)) return false;
-  if (process.platform !== "win32") {
-    const tmpReal = physicalPath(os.tmpdir());
-    const sysTmpReal = physicalPath("/tmp");
-    const inTempSubdir =
-      (staysInside(tmpReal, real) && real !== tmpReal) ||
-      (staysInside(sysTmpReal, real) && real !== sysTmpReal);
-    const forbidden = ["/etc", "/var", "/private", "/private/etc", "/private/var", "/Volumes", "/System", "/Library", "/bin", "/sbin", "/usr", "/proc", "/sys", "/dev", "/root"];
-    for (const sys of forbidden) {
+  const temps = [os.tmpdir(), ...(process.platform === "win32" ? [] : ["/tmp"])].map((temp) => physicalPath(temp));
+  if (temps.includes(real)) return false;
+  if (!temps.some((temp) => staysInside(temp, real))) {
+    for (const sys of systemFolders()) {
       const sysReal = physicalPath(sys);
       // Reject BOTH subdirectories inside forbidden system paths AND ancestors containing them (e.g. `/private`).
-      if (real === sysReal || staysInside(sysReal, real) || staysInside(real, sysReal)) {
-        if (!inTempSubdir) return false;
-      }
+      if (real === sysReal || staysInside(sysReal, real) || staysInside(real, sysReal)) return false;
     }
-    if (real === sysTmpReal || real === tmpReal) return false;
   }
   // Never let an untrusted MCP client bind roots/list to Dranz/Cloaky private data dirs, ~/Library, or hidden dot-dirs under $HOME.
   const relFromHome = path.relative(home, real);
@@ -165,7 +167,7 @@ export function createDranzMcpServer({
       {
         title: "How to build an agent app",
         description: "One page on building an app with an AI agent in it: a chat, a coding agent, an assistant with tools of its own. It starts from a working app and shows how to add tools, cards, questions before a change, and saved threads. Read it before you plan or write such an app.",
-        inputSchema: {},
+        inputSchema: z.object({}),
         annotations: { readOnlyHint: true },
       },
       async () => ({ content: [{ type: "text" as const, text: kitGuide }] }),
@@ -380,7 +382,7 @@ export function createDranzMcpServer({
       title: "Give a task to another agent",
       description:
         "Has another provider do one task and returns its answer. It is given the goal, the thread's decisions, its attached files and the state of the checkout. When the answer has `refusedBy`, it was not allowed to do the work and changed nothing.",
-      inputSchema: {
+      inputSchema: z.object({
         threadId,
         targetProvider: ProviderIdSchema,
         targetModel: text,
@@ -388,7 +390,7 @@ export function createDranzMcpServer({
         acceptanceCriteria: z.array(z.string()).optional(),
         artifactIds: z.array(z.string()).optional().describe("Attached files to pass on. The latest four when left out."),
         maxPromptChars: z.number().int().min(512).max(48_000).optional(),
-      },
+      }),
     },
     async ({ targetProvider, targetModel, threadId: requestedThreadId, ...input }) => {
       const opened = await open(requestedThreadId);
@@ -428,7 +430,7 @@ export function createDranzMcpServer({
       title: "Move the thread to another agent",
       description:
         "Makes another provider the thread's agent from now on. It gets the conversation it has not seen, the thread's first goal, decisions, attached files and the state of the checkout. `goal` is what it should do now.",
-      inputSchema: {
+      inputSchema: z.object({
         threadId,
         targetProvider: ProviderIdSchema,
         targetModel: text,
@@ -437,7 +439,7 @@ export function createDranzMcpServer({
         artifactIds: z.array(z.string()).optional(),
         summaryText: z.string().optional(),
         runOpeningTurn: z.boolean().optional().describe("Have it start on the goal right away."),
-      },
+      }),
     },
     async ({ threadId: requestedThreadId, ...input }) => {
       const opened = await open(requestedThreadId);
@@ -462,7 +464,7 @@ export function createDranzMcpServer({
       title: "Attach a file",
       description:
         "Attaches an image, PDF, diff or log from the project to the thread, so other agents can be given it. Copy a file into the project first when it is somewhere else.",
-      inputSchema: { threadId, filePath: text, label: z.string().optional(), captionSummary: z.string().optional() },
+      inputSchema: z.object({ threadId, filePath: text, label: z.string().optional(), captionSummary: z.string().optional() }),
     },
     async ({ threadId: requestedThreadId, filePath, label, captionSummary }) => {
       const { thread, project, folder } = await open(requestedThreadId);
@@ -497,13 +499,13 @@ export function createDranzMcpServer({
       title: "Write down a decision",
       description:
         "Keeps a decision with the thread, so every later turn and agent is told about it. It is marked as noted by an agent, not by the user.",
-      inputSchema: {
+      inputSchema: z.object({
         threadId,
         statement: text,
         rationale: z.string().optional(),
         scope: z.string().optional(),
         sourceProvider: ProviderIdSchema.optional(),
-      },
+      }),
     },
     async ({ threadId: requestedThreadId, ...input }) => {
       const opened = await open(requestedThreadId);
@@ -545,7 +547,7 @@ export function createDranzMcpServer({
       title: "Save a memory",
       description:
         "Saves a preference, rule, fact or way of working for later conversations. Do not save secrets or what the code already says.",
-      inputSchema: {
+      inputSchema: z.object({
         threadId,
         scope: MemoryScopeSchema.describe("Every project, or only this one."),
         category: MemoryCategorySchema.optional(),
@@ -557,7 +559,7 @@ export function createDranzMcpServer({
         anchorPaths: z.array(text).optional().describe("Files it is about. Readers are told when they have changed since."),
         relationHint: z.enum(["updates", "extends"]).optional(),
         derivedFromIds: z.array(text).optional().describe("Ids of earlier memories this one derives from."),
-      },
+      }),
     },
     async ({ threadId: requestedThreadId, ...input }) => {
       const opened = await open(requestedThreadId);
@@ -578,13 +580,13 @@ export function createDranzMcpServer({
     {
       title: "List saved memories",
       description: "The memories of this project and the ones for every project, with a count of those that need a look.",
-      inputSchema: {
+      inputSchema: z.object({
         threadId,
         scope: MemoryScopeSchema.optional(),
         status: z.union([MemoryStatusSchema, z.literal("all")]).optional(),
         includeHistory: z.boolean().optional(),
         limit: z.number().int().min(1).max(100).optional(),
-      },
+      }),
     },
     async ({ threadId: requestedThreadId, scope, status = "active", includeHistory = false, limit = 30 }) => {
       const { thread, project, folder } = await open(requestedThreadId);
@@ -612,13 +614,13 @@ export function createDranzMcpServer({
     {
       title: "Search saved memories",
       description: "Finds memories by words, file path or name, and by meaning when the app has that switched on. A match says so when files it is about have changed since.",
-      inputSchema: {
+      inputSchema: z.object({
         threadId,
         query: text,
         scope: MemoryScopeSchema.optional(),
         limit: z.number().int().min(1).max(50).optional(),
         includeHistory: z.boolean().optional(),
-      },
+      }),
     },
     async ({ threadId: requestedThreadId, ...input }) => {
       const opened = await open(requestedThreadId);
@@ -639,7 +641,7 @@ export function createDranzMcpServer({
     {
       title: "Look back in the conversation",
       description: "Finds what was said earlier in this thread, word for word, also what was left out of a handoff.",
-      inputSchema: { threadId, query: text.describe("Words that were used, a file or a name."), limit: z.number().int().min(1).max(10).optional() },
+      inputSchema: z.object({ threadId, query: text.describe("Words that were used, a file or a name."), limit: z.number().int().min(1).max(10).optional() }),
     },
     async ({ threadId: requestedThreadId, ...input }) => {
       const opened = await open(requestedThreadId);
@@ -654,7 +656,7 @@ export function createDranzMcpServer({
     {
       title: "Stop using a memory",
       description: "For a memory that is wrong or out of date. Only the user can remove one the user set.",
-      inputSchema: { threadId, id: text.describe("Its id or its name.") },
+      inputSchema: z.object({ threadId, id: text.describe("Its id or its name.") }),
     },
     async ({ threadId: requestedThreadId, id }) => {
       const opened = await open(requestedThreadId);
@@ -672,7 +674,7 @@ export function createDranzMcpServer({
     {
       title: "Inspect a memory's links",
       description: "Returns a memory together with its directed graph links (`updates`, `extends`, `derives`, `contradicts`) and neighboring memories.",
-      inputSchema: { threadId, memoryId: text.describe("The id of the memory to inspect.") },
+      inputSchema: z.object({ threadId, memoryId: text.describe("The id of the memory to inspect.") }),
     },
     async ({ threadId: requestedThreadId, memoryId }) => {
       const { thread, project } = await open(requestedThreadId);
@@ -692,11 +694,11 @@ export function createDranzMcpServer({
     {
       title: "Set aside a bad turn",
       description: "Sets aside a poisoned or mistaken turn so later context compilation and handoffs exclude it, and resets cached provider sessions.",
-      inputSchema: {
+      inputSchema: z.object({
         threadId,
         target: z.union([z.number().int().positive(), text]).describe("The sequence number or event id of the turn to set aside."),
         reason: z.string().optional().describe("Why this turn is being set aside."),
-      },
+      }),
     },
     async ({ threadId: requestedThreadId, target, reason }) => {
       const opened = await open(requestedThreadId);
@@ -726,7 +728,7 @@ export function createDranzMcpServer({
     {
       title: "Check memory and context",
       description: "Counts of memories that are outdated or held back, conflicts to settle, recent failed attempts, and how much room the next turn takes.",
-      inputSchema: { threadId, query: z.string().optional() },
+      inputSchema: z.object({ threadId, query: z.string().optional() }),
     },
     async ({ threadId: requestedThreadId, query }) => {
       const { thread, project, folder } = await open(requestedThreadId);
@@ -748,7 +750,7 @@ export function createDranzMcpServer({
     {
       title: "Read the thread's record",
       description: "The thread's decisions, attached files, handoffs, cost so far and the state of its checkout.",
-      inputSchema: { threadId },
+      inputSchema: z.object({ threadId }),
     },
     async ({ threadId: requestedThreadId }) => {
       const { thread, folder } = await open(requestedThreadId);

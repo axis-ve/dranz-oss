@@ -38,6 +38,7 @@ describe("shell-quote command analysis", () => {
       const cls = classifyToolAction({
         toolName: "run_shell",
         command,
+        shell: "posix",
         projectPath: root,
       });
       expect(cls.toolKind, command).toBe("read");
@@ -71,6 +72,7 @@ describe("shell-quote command analysis", () => {
         branch: "main",
         toolName: "run_shell",
         command,
+        shell: "posix",
         grants: [],
       });
       expect(ev.decision, JSON.stringify(command)).toBe("ask");
@@ -354,7 +356,7 @@ describe(".dranzpolicy.json loading & conservative merge", () => {
     );
 
     const rmRes = evaluatePermission({
-      mode: "full_auto",
+      mode: "scoped_auto",
       privacyTier: "team_subscriptions",
       projectPath: root,
       branch: "main",
@@ -367,7 +369,7 @@ describe(".dranzpolicy.json loading & conservative merge", () => {
     expect(rmRes.risk).toBe("critical");
 
     const pushRes = evaluatePermission({
-      mode: "full_auto",
+      mode: "scoped_auto",
       privacyTier: "team_subscriptions",
       projectPath: root,
       branch: "main",
@@ -379,7 +381,7 @@ describe(".dranzpolicy.json loading & conservative merge", () => {
     expect(pushRes.destructive).toBe(true);
 
     const envRes = evaluatePermission({
-      mode: "full_auto",
+      mode: "scoped_auto",
       privacyTier: "team_subscriptions",
       projectPath: root,
       branch: "main",
@@ -391,7 +393,7 @@ describe(".dranzpolicy.json loading & conservative merge", () => {
     expect(envRes.risk).toBe("high");
 
     const sshRes = evaluatePermission({
-      mode: "full_auto",
+      mode: "scoped_auto",
       privacyTier: "team_subscriptions",
       projectPath: root,
       branch: "main",
@@ -403,7 +405,7 @@ describe(".dranzpolicy.json loading & conservative merge", () => {
     expect(["high", "critical"]).toContain(sshRes.risk);
 
     const escapeRes = evaluatePermission({
-      mode: "full_auto",
+      mode: "scoped_auto",
       privacyTier: "team_subscriptions",
       projectPath: root,
       branch: "main",

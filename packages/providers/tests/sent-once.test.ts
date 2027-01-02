@@ -7,6 +7,8 @@ import { ProviderRegistry, TeamOrchestrator } from "@dranz-oss/providers";
 import { chatMessages, composePrompt } from "@dranz-oss/providers/kit";
 import { afterEach, describe, expect, it } from "vitest";
 
+/** Saving and starting Git take about ten times as long there. */
+const windows = process.platform === "win32";
 const cleanup: Array<() => void> = [];
 afterEach(() => cleanup.splice(0).forEach((fn) => fn()));
 
@@ -139,7 +141,7 @@ describe("every message reaches the next agent once", () => {
       }
     }
     // Hundreds of whole conversations: about 10 seconds alone, longer on a busy machine.
-  }, 90_000);
+  }, windows ? 400_000 : 90_000);
 
   it("and goes back to a good session with only what is new", async () => {
     const t = app();
@@ -209,7 +211,7 @@ describe("the goal and the rules last", () => {
       expect(packets(t).at(-1)).toMatchObject({ goal: expect.stringContaining(GOAL), request: "Now add a test." });
     }
     // Long conversations: up to 14 seconds on a busy machine, more than 20 with two cores.
-  }, 60_000);
+  }, windows ? 200_000 : 60_000);
 
   it("through several switches, a restart, a lost session and thousands of messages", async () => {
     const t = app();
@@ -224,7 +226,7 @@ describe("the goal and the rules last", () => {
       expect([to, times(t.last.view, GOAL), times(t.last.view, RULE)]).toEqual([to, 1, 1]);
       expect(packets(t).at(-1)).toMatchObject({ goal: GOAL, request: `Your turn, ${to}.` });
     }
-  }, 60_000);
+  }, windows ? 200_000 : 60_000);
 
   it.each(["hi", "Hello there!", "hey claude 👋", "Good morning", "Bonjour", "你好", "are you there?", "test"])("when the thread began with \"%s\"", async (greeting) => {
     const t = app();

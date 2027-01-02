@@ -1,11 +1,15 @@
+import { realpathSync } from "node:fs";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// This folder, as Vite's patterns want it.
-const here = import.meta.dirname
-  .replaceAll("\\", "/")
-  .replace(/[^\w/:.-]/g, "?");
+// This folder, as Vite's patterns want it. Vite uses its real name, and a folder can be opened by another: C:\Users\ANNA~1.
+const here = [
+  import.meta.dirname,
+  realpathSync.native(import.meta.dirname),
+].map((folder) =>
+  folder.replaceAll("\\", "/").replace(/[^\w/:.-]/g, "?"),
+);
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -24,7 +28,7 @@ export default defineConfig({
         "*.{crt,pem}",
         "**/.git/**",
         "**/.dranz/**",
-        `${here}/data/**`,
+        ...here.map((folder) => `${folder}/data/**`),
         "*.{db,db-wal,db-shm}",
       ],
     },

@@ -4,6 +4,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useSt
 import { Virtuoso, type Components, type VirtuosoHandle } from "react-virtuoso";
 import { cn } from "../lib/cn.js";
 import { KeptMessageContext, type KeptMessage } from "../lib/kept-open.js";
+import { PAGE_COLUMN } from "../lib/surfaces.js";
 import { Button } from "./Button.js";
 import { markdownBody } from "./Markdown.js";
 import { Message, type MessageData } from "./Message.js";
@@ -115,7 +116,7 @@ export function MessageList<T extends { id: string }>({
   const [opening, setOpening] = useState(anchorAt >= 0);
   const inSight = useRef(false);
   inSight.current = !opening && atEnd !== null;
-  const column = cn("mx-auto w-full max-w-3xl px-4 py-3 md:px-6", columnClassName);
+  const column = cn(PAGE_COLUMN, "py-3", columnClassName);
 
   // Following is done here and not by the list library. Its followOutput asks where the reader is
   // only after the text has grown, and its scrollToIndex repeats itself for as long as items keep
@@ -341,7 +342,7 @@ export function MessageList<T extends { id: string }>({
   );
 
   return (
-    <section data-slot="message-list" aria-label={label} className={cn("relative h-full min-h-0 w-full min-w-0", className)}>
+    <section data-slot="message-list" aria-label={label} className={cn("@container relative h-full min-h-0 w-full min-w-0", className)}>
       {items.length === 0 ? (
         <div className="h-full overflow-y-auto">
           <div className={cn(column, "py-6")}>
@@ -374,7 +375,8 @@ export function MessageList<T extends { id: string }>({
           atBottomStateChange={(now) => setAtEnd((was) => (was === null && !now ? null : now))}
           increaseViewportBy={600}
           // Without overflow-anchor the browser holds on to the footer and moves the reader as a reply grows.
-          className={cn("[overflow-anchor:none] [scrollbar-gutter:stable_both-edges]", !inSight.current && "invisible")}
+          // Room for the scrollbar on both sides only where the column stands free in the middle. In a narrow list it stands in the margin on the right.
+          className={cn("[overflow-anchor:none] [--scrollbar:calc(100cqi-100%)] [scrollbar-gutter:stable] @min-[50rem]:[scrollbar-gutter:stable_both-edges]", !inSight.current && "invisible")}
         />
       )}
       {items.length > 0 && atEnd === false && !opening ? (

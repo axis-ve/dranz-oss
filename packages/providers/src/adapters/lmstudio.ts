@@ -14,6 +14,8 @@ import { readOpenAiModels } from "./openai-compat.js";
 /** Options for `LmStudioAdapter`. */
 export interface LmStudioAdapterOptions {
   endpoint?: string;
+  /** Tries again after a rate limit, a server error or a lost connection. Defaults to 2. */
+  maxRetries?: number;
 }
 
 interface RawLmStudioModel {
@@ -63,10 +65,12 @@ export class LmStudioAdapter implements ProviderAdapter {
   readonly capabilities: ProviderCapabilities;
   readonly endpoint: string;
 
+  private readonly maxRetries?: number;
   private readonly models: LiveModelList;
 
   constructor(opts: LmStudioAdapterOptions = {}) {
     this.endpoint = (opts.endpoint ?? "http://127.0.0.1:1234").replace(/\/+$/, "");
+    this.maxRetries = opts.maxRetries;
     this.capabilities = localHttpCapabilities(this.endpoint);
     this.models = new LiveModelList(() => readLmStudioModels(this.endpoint));
   }
@@ -82,6 +86,7 @@ export class LmStudioAdapter implements ProviderAdapter {
     return runHttpAdapterTurn(this, {
       baseURL: `${this.endpoint}/v1`,
       endpoint: this.endpoint,
+      maxRetries: this.maxRetries,
       req,
       callbacks,
     });

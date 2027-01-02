@@ -8,7 +8,7 @@ Small parts for coding agents that work alone and fit together: `protocol`, `han
 
 ## Code
 
-- **Use the library that exists.** `ai` with `@ai-sdk/openai-compatible` for OpenAI-compatible servers, `tree-sitter-bash` for commands, `@modelcontextprotocol/sdk`, `@agentclientprotocol/sdk`, `zod`, Radix UI, `react-markdown`, `lowlight`, `parse-diff`, `diff`, `react-virtuoso`, `react-resizable-panels`. Write your own only when none fits, and say why in the code.
+- **Use the library that exists.** `ai` with `@ai-sdk/openai-compatible` for OpenAI-compatible servers, `tree-sitter-bash` for commands, `@modelcontextprotocol/client` and `/server`, `@agentclientprotocol/sdk`, `zod`, Radix UI, `react-markdown`, `lowlight`, `parse-diff`, `diff`, `react-virtuoso`, `react-resizable-panels`. Write your own only when none fits, and say why in the code.
 - **Native addons.** SQLite is Node's own `node:sqlite` (never `better-sqlite3`). No package here brings a native addon.
 - **No model names.** Model lists come from the provider at run time. Do not type a versioned model name into source, a default, a starter prompt or an example. When a list cannot be read, say so.
 - **Keep what the parts need small.** A package never imports one above it: `protocol`, then `handoff`, then `providers`, then `mcp`, then `agent`. `ui` needs only `protocol`.
@@ -18,7 +18,7 @@ Small parts for coding agents that work alone and fit together: `protocol`, `han
 - A pinned model is never swapped for another.
 - A thread that is set to stay on this computer never reaches a provider elsewhere.
 - Commands run in a sandbox that can't read saved keys, can't write outside the project, and has no internet until a person allows it.
-- Anything that needs to leave the sandbox asks. So does deleting work. Where there is no sandbox, commands ask.
+- In Auto, what needs to leave the sandbox asks, and so does deleting work, pushing and publishing. Where there is no sandbox, commands ask. Full access asks only before the whole project, the home folder or a disk would be gone.
 - A repository's `.dranzpolicy.json` can tighten rules. It cannot switch these off, and what it allows counts only after a person approved that exact file.
 
 ## Screens
@@ -37,7 +37,7 @@ Say what was measured, on what, and where it does worse. Checks that never reach
 
 ## Before you call it done
 
-1. `pnpm check`. It builds, then runs types, tests, model names, format and scale.
+1. `pnpm check`. It builds, then runs types, tests, model names, format, scale and parts: every part needs an export, a registry item, a gallery entry, a test and a README line.
 2. For a stylesheet: `pnpm --filter @dranz-oss/ui guest`, the kit in a site that is not ours. The site has to stay as it was.
 3. For a component: look at it in both themes at 1440×900 and 390×844, and use it with the keyboard.
 4. For the registry: `pnpm --filter @dranz-oss/ui test:registry`. It needs the network.

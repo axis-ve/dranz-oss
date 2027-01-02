@@ -13,7 +13,6 @@ import { allowedImageRoots, pathInProject, readableImages } from "../copy-paths.
 import { findCodex } from "../discovery.js";
 import { imageFromBase64, imageFromFile, imageThroughTurn } from "../images.js";
 import { onJsonLine } from "../jsonl.js";
-import { filterMcpServersForPrivacy } from "../mcp-privacy.js";
 import { ASSUMED_CONTEXT_TOKENS, askCli, LiveModelList, namedEfforts } from "../model-list.js";
 import { clipToolOutput, type GatedAction, type GateOutcome, runTitle } from "../permission-gate.js";
 import { startProgram } from "../process.js";
@@ -22,7 +21,7 @@ import { lockGitFiles } from "../sandbox.js";
 import { providerChildEnv } from "../sandbox-env.js";
 import { watchSettings } from "../sandbox-tools.js";
 import { codexSignIn } from "../sign-in-env.js";
-import { buildCodexPermissionsConfig, checkWallAvailability, wallRulesFromPolicy, wrapMcpSpecsWithWall } from "../wall.js";
+import { buildCodexPermissionsConfig, checkWallAvailability } from "../wall.js";
 import { TtlCache } from "../ttl-cache.js";
 import { DEFAULT_CLI_IDLE_TIMEOUT_MS, DEFAULT_TOOL_HEARTBEAT_MS } from "../watchdog.js";
 import { changedPaths, codexItemResult, describeCodexItem, hasFileDeletion, proposedChanges, readShellCall, type CodexItem } from "./codex-items.js";
@@ -316,7 +315,9 @@ export class CodexAppServerAdapter implements ProviderAdapter {
     const turnDone = new Promise<string>((res, rej) => { resolveTurn = res; rejectTurn = rej; });
     turnDone.catch(() => {});
 
+    let ended: Error | undefined;
     const failTurn = (err: Error) => {
+      ended ??= err;
       for (const p of pending.values()) p.reject(err);
       pending.clear();
       rejectTurn(err);
@@ -473,6 +474,8 @@ export class CodexAppServerAdapter implements ProviderAdapter {
 
     const callRpc = async (method: string, params: Record<string, unknown>): Promise<unknown> => {
       for (let attempt = 0; ; attempt++) {
+        // Codex is gone then, and would never answer.
+        if (ended) throw ended;
         const id = nextId++;
         try {
           return await new Promise((resolve, reject) => {
@@ -481,7 +484,8 @@ export class CodexAppServerAdapter implements ProviderAdapter {
           });
         } catch (err) {
           if ((err as Error & { code?: number }).code === OVERLOADED && attempt < this.maxOverloadRetries) {
-            await sleep(this.baseBackoffMs * 2 ** attempt + Math.floor(Math.random() * this.baseBackoffMs));
+            // Nothing is pending meanwhile, so the turn ending here is heard only by listening for it.
+            await Promise.race([turnDone, sleep(this.baseBackoffMs * 2 ** attempt + Math.floor(Math.random() * this.baseBackoffMs))]);
             continue;
           }
           throw err;
@@ -523,6 +527,8 @@ export class CodexAppServerAdapter implements ProviderAdapter {
         case "mcpServer/startupStatus/updated":
           if (["starting", "ready"].includes(String(params.status)) && !mcpServers.has(String(params.name))) {
             stopUnwatched(`started the MCP server "${params.name}", which it was not given`);
+          } else if (params.status === "failed" && mcpServers.has(String(params.name))) {
+            harness.serverFailed(givenName(params.name), typeof params.error === "string" && params.error ? params.error : "It ended before it answered.");
           }
           break;
         case "serverRequest/resolved":
@@ -592,6 +598,7 @@ export class CodexAppServerAdapter implements ProviderAdapter {
             inputTokens = isSplit ? usage.input + usage.cached + usage.cacheWrite : Math.max(usage.input, usage.cached);
             outputTokens = usage.output;
             cachedInputTokens = usage.cached;
+            callbacks.onUsage?.({ inputTokens, outputTokens, cachedInputTokens });
           }
           break;
         }
@@ -608,7 +615,6 @@ export class CodexAppServerAdapter implements ProviderAdapter {
     // A turn that finished has already settled, so this only catches Codex dying part-way.
     child.on("close", (code) => failTurn(new ProviderError(`Codex app-server exited with code ${code}`, { code: "provider_error", provider: this.id, retryable: true })));
 
-    let wrappedMcpCleanup: (() => Promise<void>) | undefined;
     let unlockGit: (() => void) | undefined;
     try {
       const initRes = (await callRpc("initialize", { clientInfo: { name: "dranz-oss", title: "Dranz OSS", version: VERSION } })) as
@@ -632,35 +638,11 @@ export class CodexAppServerAdapter implements ProviderAdapter {
       }
 
       const setup = (await callRpc("config/read", { cwd: req.projectPath }).catch((err: Error) => {
+        if (ended) throw err;
         throw new Error(`Codex did not say which MCP servers it has, so the turn was not started. Updating Codex may help. ${err.message}`);
       })) as CodexSetup | undefined;
       const withTools = req.enableTools !== false;
-      const allowedMcp = filterMcpServersForPrivacy(req.mcpServers, req.privacyTier);
-      const mcpNetwork: "none" | "ask" | "full" =
-        req.privacyTier === "strict_local" ? "none" : effMode === "full_auto" ? "full" : "ask";
-      const wrappedMcp = withTools && allowedMcp.length > 0
-        ? await wrapMcpSpecsWithWall(allowedMcp, {
-            projectPath: req.projectPath,
-            policy: {
-              ...wallRulesFromPolicy(repoPolicy),
-              network: mcpNetwork,
-              allowedHosts: gate.approvedHosts,
-              onNetworkRequest: (r) => gate.authorizeNetworkHostDecision(r),
-            },
-            onUnsandboxedFallback: async ({ name, command, reason }) => {
-              const auth = await gate.authorize({
-                toolName: "mcp_server",
-                title: `Start tool server ${name ?? command} without OS sandbox`,
-                detail: `${command}\n\n${reason}`,
-                unsandboxed: true,
-                mustAsk: `No OS sandbox is available to isolate tool server ${name ?? command}. ${reason}`,
-              });
-              return auth.allowed;
-            },
-          })
-        : { specs: [], cleanup: async () => {} };
-      wrappedMcpCleanup = wrappedMcp.cleanup;
-      const mcp = codexMcpConfig(wrappedMcp.specs, personalServers(setup, this.repositorySettings), withTools && this.personalMcpServers);
+      const mcp = codexMcpConfig(await harness.toolServers(repoPolicy), personalServers(setup, this.repositorySettings), withTools && this.personalMcpServers);
       mcpServers = mcp.started;
       if (useWallSandbox && process.platform === "linux") {
         // Pre-lock missing `.git/*` subdirs/files before Linux Codex mounts the project so Landlock/bwrap can protect them.
@@ -687,7 +669,7 @@ export class CodexAppServerAdapter implements ProviderAdapter {
       };
       // Keep `approvalPolicy: "untrusted"` alongside `default_permissions: "dranz"` so Codex enforces the OS sandbox wall
       // AND asks PermissionGate BEFORE destructive/publish commands (`rm -rf src`, `git push`), while PermissionGate auto-approves
-      // safe walled commands silently in Scoped/Full. Where commands may run without a question anyway, `on-request` will do if a future
+      // safe walled commands silently in Auto and Full access. Where commands may run without a question anyway, `on-request` will do if a future
       // Codex version no longer knows `untrusted`. In Ask first it would let Codex act without asking, so the turn ends there.
       const threadPolicy = useWallSandbox
         ? { approvalPolicy: "untrusted", approvalsReviewer: "user" }
@@ -708,7 +690,7 @@ export class CodexAppServerAdapter implements ProviderAdapter {
           const msg = err instanceof Error ? err.message : String(err);
           const refusesPolicy = useWallSandbox && /untrusted|approval.?policy/i.test(msg);
           if (refusesPolicy && (effMode === "ask" || req.askEveryCommand)) {
-            throw new ProviderError("This version of Codex can't be made to ask before it acts, so it was not started. Choose another agent, or Scoped mode.", { code: "provider_error", provider: this.id, retryable: false, cause: err });
+            throw new ProviderError("This version of Codex can't be made to ask before it acts, so it was not started. Choose another agent, or Auto.", { code: "provider_error", provider: this.id, retryable: false, cause: err });
           }
           if (refusesPolicy) {
             return (await callRpc(method, { ...extra, ...makeThreadBase({ approvalPolicy: "on-request", approvalsReviewer: "user" }) })) as T;
@@ -746,6 +728,7 @@ export class CodexAppServerAdapter implements ProviderAdapter {
 
         stopReason = await turnDone;
         message.endMessage();
+        harness.endReply(stopReason);
       } finally {
         try {
           const notice = settingsSince(gate.approvedControlPaths);
@@ -762,9 +745,8 @@ export class CodexAppServerAdapter implements ProviderAdapter {
       if (err instanceof ProviderError || !(err instanceof Error) || typeof (err as { code?: unknown }).code !== "number") throw err;
       throw new ProviderError(err.message, { code: "provider_error", provider: this.id, retryable: false, cause: err });
     } finally {
-      harness.dispose();
+      await harness.dispose();
       try { unlockGit?.(); } catch { /* best-effort */ }
-      await wrappedMcpCleanup?.().catch(() => {});
     }
   }
 }

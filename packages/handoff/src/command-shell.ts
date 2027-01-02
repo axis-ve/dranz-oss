@@ -10,6 +10,8 @@ export interface ParsedSegment {
   argv: string[];
   redirects: string[];
   hasMeta: boolean;
+  /** The program may split these words in another way than they are written. Only on Windows, where it does that itself. */
+  splitsAnew?: boolean;
 }
 
 export interface SplitLine {
@@ -26,8 +28,9 @@ export interface SplitLine {
   hasPsProvider: boolean;
 }
 
-const UNUSUAL_SPACE = /[\v\f\u00a0\u2000-\u200f\u2028-\u2029\u202f\u205f\u3000\ufeff\ue000-\uf8ff]/;
-const HARMLESS_REDIR = /^(?:\/dev\/(?:null|stdout|stderr)|nul|\$null|&?[12])$/i;
+/** Every sign that is not seen, and every space besides the usual ones. PowerShell and programs do not agree on which of them part words. */
+const UNUSUAL_SPACE = /[^\P{C}\t\n\r]|[^\P{Z} ]/u;
+const HARMLESS_REDIR = /^(?:\/dev\/(?:null|stdout|stderr)|nul|\$null)$/i;
 const PS_PROVIDER = /^(?:[a-z][\w.+\\-]*::|(?:env|hkcu|hklm|hkcr|hkcc|hkus|cert|alias|function|variable|wsman):)/i;
 
 /** Splits one simple literal command line into words; returns undefined on operators, open quotes, vars, globs, or redirects. */
@@ -122,6 +125,14 @@ function extractNested(src: string): { nested: string[]; unparsed: boolean } {
 /** Splits a command line into its commands. POSIX shells are read with a real grammar, see `shell-tree.ts`. */
 export const splitLine = (source: string, shell: CommandShell = "posix"): SplitLine => (shell === "posix" ? readPosix(source) : splitWindows(source, shell));
 
+/** Whether cmd puts something else for the `%` here. In `%NAME:old=new%` there can be spaces. `%h %an` in a Git format is no variable. */
+function isCmdVariable(source: string, at: number): boolean {
+  if (/[~*\d%]/.test(source[at + 1] ?? "")) return true;
+  const end = source.indexOf("%", at + 1);
+  const name = source.slice(at + 1, end);
+  return end > at && (!/\s/.test(name) || /^[^:]*:(?:~|.*=)/s.test(name));
+}
+
 /** Splits a line of cmd.exe or PowerShell, for which there is no grammar here. What it is not sure of, it marks as complex. */
 function splitWindows(source: string, shell: "cmd" | "powershell"): SplitLine {
   const segments: ParsedSegment[] = [];
@@ -134,6 +145,13 @@ function splitWindows(source: string, shell: "cmd" | "powershell"): SplitLine {
   let hasMeta = false;
   let expectRedir = false;
   let redirFd = false;
+  /** After `>&` comes the number of a stream. After `>` the same number is the name of a file. */
+  let redirStream = false;
+  /**
+   * A program on Windows gets one line and splits it itself. It takes `\"` and `""` for a quote, which cmd does not. Windows PowerShell
+   * hands quotes in a word over as they are, and leaves an empty word out.
+   */
+  let splitsAnew = false;
   let composed = false;
   let hasSub = false;
   let hasBrace = false;
@@ -144,18 +162,24 @@ function splitWindows(source: string, shell: "cmd" | "powershell"): SplitLine {
 
   /** Whether the shell puts something else here. `%h %an` in a Git format is no variable of cmd, and `$null` is always nothing. */
   const fillsIn = (at: number): boolean =>
-    shell === "cmd" ? source[at] === "!" || (source[at] === "%" && /^%(?:[^%\s]+%|[~*\d%])/.test(source.slice(at, at + 200))) : source[at] === "$" && !/^\$null(?![\w:])/i.test(source.slice(at, at + 6));
+    shell === "cmd" ? source[at] === "!" || (source[at] === "%" && isCmdVariable(source, at)) : source[at] === "$" && !/^\$null(?![\w:])/i.test(source.slice(at, at + 6));
 
   const pushWord = () => {
     if (!inWord) return;
-    if (shell === "powershell" && PS_PROVIDER.test(cur)) hasPsProvider = true;
+    if (shell === "powershell") {
+      if (PS_PROVIDER.test(cur)) hasPsProvider = true;
+      // What follows up to the end of the line goes to the program unread, quotes too.
+      if (cur === "--%") hasComplex = true;
+      if (!cur || cur.includes('"') || /\s.*\\$/s.test(cur)) splitsAnew = true;
+    }
     if (expectRedir) {
-      if (!(redirFd && HARMLESS_REDIR.test(cur))) {
+      if (!(redirFd && (HARMLESS_REDIR.test(cur) || (redirStream && /^[12]$/.test(cur))))) {
         redirects.push(cur);
         hasMeta = true;
       }
       expectRedir = false;
       redirFd = false;
+      redirStream = false;
     } else {
       argv.push(cur);
     }
@@ -166,19 +190,22 @@ function splitWindows(source: string, shell: "cmd" | "powershell"): SplitLine {
   const pushSeg = (nextBefore: string) => {
     pushWord();
     if (argv.length > 0 || redirects.length > 0) {
-      segments.push({ before, argv, redirects, hasMeta });
+      segments.push({ before, argv, redirects, hasMeta, ...(splitsAnew ? { splitsAnew } : {}) });
     }
     before = nextBefore;
     argv = [];
     redirects = [];
     hasMeta = false;
+    splitsAnew = false;
     expectRedir = false;
     redirFd = false;
+    redirStream = false;
   };
 
   for (let i = 0; i < source.length; i++) {
     const ch = source[i]!;
     const next = source[i + 1] ?? "";
+    if (shell === "cmd" && ch === '"' && source[i - 1] === "\\") splitsAnew = true;
 
     if (quote === "'") {
       if (ch === "'") {
@@ -197,8 +224,11 @@ function splitWindows(source: string, shell: "cmd" | "powershell"): SplitLine {
     if (quote === '"') {
       if (ch === '"') {
         quote = null;
+        if (next === '"') splitsAnew = true;
         continue;
       }
+      // For cmd the line ends here, in quotes or not.
+      if (shell === "cmd" && (ch === "\n" || ch === "\r")) hasComplex = true;
       if (shell === "powershell" && ch === "`" && next) {
         cur += next;
         i++;
@@ -239,6 +269,8 @@ function splitWindows(source: string, shell: "cmd" | "powershell"): SplitLine {
     }
 
     if ((ch === "'" && shell !== "cmd") || ch === '"') {
+      // `@'` opens a text that ends at `'@` on a line of its own. Until then no quote counts.
+      if (shell === "powershell" && source[i - 1] === "@") hasComplex = true;
       quote = ch;
       inWord = true;
       continue;
@@ -277,6 +309,7 @@ function splitWindows(source: string, shell: "cmd" | "powershell"): SplitLine {
       if (hadFd) i++;
       if (source[i] === "&") i++;
       const op = source[i]!;
+      const toStream = source[i + 1] === "&";
       if (source[i + 1] === op || source[i + 1] === "|" || source[i + 1] === "&" || source[i + 1] === "!") {
         if (op === "<" && source[i + 1] === "<") {
           hasComplex = true;
@@ -291,6 +324,7 @@ function splitWindows(source: string, shell: "cmd" | "powershell"): SplitLine {
       pushWord();
       expectRedir = true;
       redirFd = hadFd && op === ">";
+      redirStream = toStream;
       continue;
     }
 

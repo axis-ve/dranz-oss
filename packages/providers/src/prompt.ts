@@ -193,14 +193,20 @@ export function mergeLocation(part: Partial<ExecutionLocationMeta>, fallback: Ex
   };
 }
 
-/** Runs one tool-free turn on `adapter`, redacting secrets when the model leaves this computer. */
+/**
+ * Runs one tool-free turn on `adapter`, redacting secrets when the model leaves this computer. Codex and the ACP agents
+ * can't switch their own tools off, so whatever they ask for is refused, whatever mode the thread is in.
+ */
 export function runToollessTurn(
   adapter: ProviderAdapter,
   req: Omit<ProviderTurnRequest, "enableTools">,
   callbacks?: ProviderTurnCallbacks,
 ): Promise<ProviderTurnResult> {
   return adapter.runTurn(
-    scrubTurnRequestForCloud({ temperature: 0.2, ...req, enableTools: false }, shouldRedactForCloud(adapter.capabilities)),
-    callbacks,
+    scrubTurnRequestForCloud(
+      { temperature: 0.2, ...req, enableTools: false, permissionMode: "ask", mcpServers: [] },
+      shouldRedactForCloud(adapter.capabilities),
+    ),
+    { ...callbacks, onPermissionRequest: async () => ({ approved: false, refusedBy: "rules", reason: "Only text is wanted here." }) },
   );
 }

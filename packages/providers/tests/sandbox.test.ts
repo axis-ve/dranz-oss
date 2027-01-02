@@ -57,14 +57,15 @@ describe("the Linux sandbox's arguments", () => {
       git(project, "init", "-q");
       const args = buildBwrapArgs(project, "true").join(" ");
       for (const part of ["--unshare-pid", "--unshare-ipc", "--unshare-net", "--new-session", "--cap-drop ALL"]) expect(args).toContain(part);
-      const config = path.join(fs.realpathSync(project), ".git", "config");
+      const config = path.join(fs.realpathSync.native(project), ".git", "config");
       expect(args).toContain(`--ro-bind ${config} ${config}`);
     } finally {
       fs.rmSync(project, { recursive: true, force: true });
     }
   });
 
-  it("never mounts $HOME or sibling projects, only minimal existing read-only runtime toolchains", () => {
+  it("never mounts $HOME or sibling projects, only minimal existing read-only runtime toolchains", ({ skip }) => {
+    skip(process.platform === "win32", "bubblewrap is only for Linux, and these are the folders of a Linux computer");
     const fakeHome = "/home/tester";
     const fakeProject = "/home/tester/code/proj";
     const existing = new Set([

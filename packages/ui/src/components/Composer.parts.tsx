@@ -21,6 +21,8 @@ export interface ComposerMenuItem {
   name: string;
   /** A few words after the name. */
   detail?: string;
+  /** Other words that find it. */
+  also?: readonly string[];
   icon?: ReactNode;
   /** Put this in place of the typed word. Without it the word is taken out. */
   insert?: string;
@@ -85,6 +87,8 @@ export interface ComposerFrameProps extends Omit<ComponentProps<"div">, "default
   hues?: readonly string[];
   onStop?: () => void;
   disabled?: boolean;
+  /** Something is missing before the text can go. It can still be changed. */
+  hold?: boolean;
   /** Takes files from the button, a drop or the clipboard. Without it there is no way to add any. */
   onAttachFiles?: (files: File[]) => void;
   /** Lists for words such as "@name" and "/command". */
@@ -100,7 +104,7 @@ function openMenu(menus: ReadonlyArray<ComposerMenu>, value: string, caret: numb
     if (word === undefined) continue;
     const query = word.toLowerCase();
     const rest = query.slice(menu.trigger.length);
-    const items = menu.items.filter((item) => item.name.toLowerCase().startsWith(query) || (rest.length > 1 && item.detail?.toLowerCase().includes(rest)));
+    const items = menu.items.filter((item) => [item.name, ...(item.also ?? [])].some((name) => name.toLowerCase().startsWith(query)) || (rest.length > 1 && item.detail?.toLowerCase().includes(rest)));
     if (items.length > 0) return { menu, items, from: caret - word.length };
   }
   return null;
@@ -108,7 +112,7 @@ function openMenu(menus: ReadonlyArray<ComposerMenu>, value: string, caret: numb
 
 /** The box, its text and its menus. `Composer` fills it. */
 export function ComposerFrame({
-  value, onValueChange, onSubmit, busy = false, sendWhileBusy = false, hues = [], onStop, disabled = false, onAttachFiles, menus = [], className, children, ref, ...rest
+  value, onValueChange, onSubmit, busy = false, sendWhileBusy = false, hues = [], onStop, disabled = false, hold = false, onAttachFiles, menus = [], className, children, ref, ...rest
 }: ComposerFrameProps) {
   const [expanded, setExpanded] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -120,7 +124,7 @@ export function ComposerFrame({
   const nextCaret = useRef<number | null>(null);
   const menuId = useId();
 
-  const canSend = value.trim() !== "" && (!busy || sendWhileBusy) && !disabled;
+  const canSend = value.trim() !== "" && (!busy || sendWhileBusy) && !disabled && !hold;
   const send = () => {
     if (!canSend) return;
     onSubmit(value.trim());
@@ -227,7 +231,9 @@ export function ComposerFrame({
               // Radix hears Escape before the text field does, and closes only this and not a dialog around it.
               onEscapeKeyDown={() => setDismissed(true)}
               onInteractOutside={(event) => { if (!frame.current?.contains(event.target as Node)) setDismissed(true); }}
-              className={cn(POPOVER_SURFACE, "z-60 max-h-[min(288px,var(--radix-popover-content-available-height))] w-(--radix-popover-trigger-width) overflow-y-auto py-1")}
+              // A press would take the focus from the text field. What it means is known when it ends: a finger may only scroll.
+              onMouseDown={(event) => event.preventDefault()}
+              className={cn(POPOVER_SURFACE, "max-h-[min(288px,var(--radix-popover-content-available-height))] w-(--radix-popover-trigger-width) overflow-y-auto py-1")}
             >
               <div role="presentation" className="flex h-8 items-center px-3 text-xs text-muted-foreground">{found.menu.label}</div>
               {found.items.map((item, index) => (
@@ -235,9 +241,7 @@ export function ComposerFrame({
                   key={item.id} id={optionId(index)} role="option" aria-selected={index === active}
                   ref={index === active ? (element) => element?.scrollIntoView({ block: "nearest" }) : undefined}
                   className={cn(OPTION_ROW, HIGHLIGHT_SURFACE.ariaSelected)}
-                  onPointerMove={() => setPicked(index)}
-                  // On press, before the text field can lose the focus.
-                  onPointerDown={(event) => { event.preventDefault(); pick(item); }}
+                  onPointerMove={() => setPicked(index)} onClick={() => pick(item)}
                 >
                   <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">{item.icon}</span>
                   <Truncate className={cn("font-medium text-foreground", item.detail && "w-24 shrink-0")}>{item.name}</Truncate>
@@ -327,12 +331,20 @@ export interface ComposerToolbarProps extends ComponentProps<"div"> {
   start?: ReactNode;
 }
 
-/** The row under the text: settings on the left, buttons on the right. */
+/** The row under the text: settings on the left, buttons on the right. It is always one row. */
 export function ComposerToolbar({ start, className, children, ...rest }: ComposerToolbarProps) {
+  const writing = Boolean(useComposer().value.trim());
   return (
-    <div data-slot="composer-toolbar" className={cn("flex min-w-0 items-center justify-between gap-4 @max-md/composer:flex-wrap @max-md/composer:justify-end @max-md/composer:gap-1", className)} {...rest}>
-      {/* On a phone the buttons take a row of their own before a model's name is cut to a letter. */}
-      <div className="flex min-w-0 flex-1 items-center gap-1 @max-md/composer:basis-auto">{start}</div>
+    <div data-slot="composer-toolbar" className={cn("flex min-w-0 items-center justify-between gap-4 @max-md/composer:gap-1", className)} {...rest}>
+      {/* Where only a letter of the model's name would fit, its picture stands for it. */}
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 items-center gap-1 @max-sm/composer:gap-0 @max-2xs/composer:[&_[data-slot=model-trigger]_.truncate]:hidden",
+          writing && "@max-xs/composer:[&_[data-slot=model-trigger]_.truncate]:hidden",
+        )}
+      >
+        {start}
+      </div>
       <div className="flex shrink-0 items-center gap-1 @max-md/composer:gap-0">{children}</div>
     </div>
   );
@@ -345,11 +357,13 @@ export interface ComposerChipProps extends ComponentProps<"div"> {
   onRemove?: () => void;
   /** What the remove button is called. */
   removeLabel?: string;
+  /** A few quiet words after it. */
+  detail?: string;
   children: string;
 }
 
 /** One thing that goes along with the text: a file, a picture, a person to ask. */
-export function ComposerChip({ icon, image, onRemove, removeLabel, className, children, ...rest }: ComposerChipProps) {
+export function ComposerChip({ icon, image, onRemove, removeLabel, detail, className, children, ...rest }: ComposerChipProps) {
   return (
     <div
       data-slot="composer-chip"
@@ -357,7 +371,8 @@ export function ComposerChip({ icon, image, onRemove, removeLabel, className, ch
       {...rest}
     >
       {image ? <img className="size-8 shrink-0 object-cover" src={image} alt="" /> : icon}
-      <Truncate>{children}</Truncate>
+      <Truncate className={cn(detail && "shrink-0")}>{children}</Truncate>
+      {detail ? <Truncate data-slot="composer-chip-detail" className="text-muted-foreground">{detail}</Truncate> : null}
       {onRemove ? (
         <Button variant="ghost" size="dense" iconOnly sign="close" className="focus-visible:-outline-offset-2" aria-label={removeLabel ?? `Remove ${children}`} onClick={onRemove} />
       ) : null}
@@ -478,8 +493,8 @@ export function ComposerQueue({ items, onEdit, onRemove, onSend, className, ...r
 
 const MODES: SelectMenuProps<PermissionMode>["items"] = [
   { value: "ask", label: "Ask first", sublabel: "Reading runs; edits and commands ask" },
-  { value: "scoped_auto", label: "Scoped", sublabel: "Edits and walled commands run; new sites and risky actions ask" },
-  { value: "full_auto", label: "Full", sublabel: "Same as Scoped with internet open; risky actions still ask", tone: "wait" },
+  { value: "scoped_auto", label: "Auto", sublabel: "Works by itself in a sandbox. Asks before it publishes, deletes or leaves the folder" },
+  { value: "full_auto", label: "Full access", sublabel: "Never asks, also outside this folder. Only the project's rules still stop it", tone: "wait" },
 ];
 
 export interface ComposerModeSelectProps extends Omit<SelectMenuProps<PermissionMode>, "items"> {
@@ -494,7 +509,7 @@ export function ComposerModeSelect({ max = "full_auto", ...props }: ComposerMode
       aria-label="Permission mode" variant="ghost" size="dense" side="top" icon={<Sign name="security" />}
       items={MODES.slice(0, MODES.findIndex((m) => "value" in m && m.value === max) + 1)}
       // Under 512px it is down to its icon, so the model's name stays whole.
-      {...props} className={cn("shrink-0 @max-lg/composer:[&>.truncate]:hidden", props.className)}
+      {...props} className={cn("shrink-0 @max-lg/composer:[&_.truncate]:hidden", props.className)}
     />
   );
 }

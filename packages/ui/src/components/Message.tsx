@@ -147,7 +147,8 @@ export const Message = memo(function Message({ message, actions, onOpenAttachmen
       aria-busy={!isUser && running ? true : undefined}
       className={cn(
         isUser
-          ? "ml-auto flex w-fit max-w-[92%] flex-col gap-3 overflow-clip rounded-lg border border-border bg-card px-3 py-3 text-sm leading-6 text-foreground sm:max-w-[80%]"
+          // Most of a narrow pane, and four fifths of one with room to spare.
+          ? "ml-auto flex w-fit max-w-[min(92%,max(80%,32rem))] flex-col gap-3 overflow-clip rounded-lg border border-border bg-card px-3 py-3 text-sm leading-6 text-foreground"
           : "flex w-full min-w-0 flex-col gap-2",
         className,
       )}

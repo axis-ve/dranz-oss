@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from "react";
-import type { ProviderId, ProviderModelInfo, ProviderStatus } from "@dranz-oss/protocol";
+import type { HandoffBrief, ProviderId, ProviderModelInfo, ProviderStatus } from "@dranz-oss/protocol";
 import * as K from "../src/index.js";
 import * as B from "../src/blocks/index.js";
 import { APPROVALS } from "./fixtures-approvals.js";
-import { BRANCHES, CONFLICT, FILE, HANDOFF, MEMORIES, REPORT, REPORT_FIRST, REPORT_TIED, SAVINGS, SWARM, SWARM_DONE, TREE } from "./fixtures-parts.js";
+import { BRANCHES, CONFLICT, FILE, HANDOFF, MEMORIES, REPORT, REPORT_FIRST, REPORT_TIED, SAVINGS, SWARM, SWARM_DONE, COUNCIL, TREE } from "./fixtures-parts.js";
 import { MESSAGES } from "./fixtures-messages.js";
 
 export interface Example {
@@ -42,6 +42,17 @@ export const PROVIDERS = [
   provider("venice", MODELS, { available: false }),
   provider("ollama", []),
 ];
+const NAMED: K.DelegatePreset[] = [
+  { mention: "@claude", provider: "claude", model: "alpha-3", label: "Claude", modelLabel: "Alpha 3" },
+  { mention: "@codex", provider: "codex", model: "beta-2", label: "Codex", modelLabel: "Beta 2 with a name nobody could call short" },
+  { mention: "@grok", provider: "grok", model: "", label: "Grok Build", unavailable: "Not signed in" },
+];
+const FILES = [PATH, "packages/server/package.json", "src/cart.ts", "src/receipt.ts", "README.md", "package.json"];
+const CHANGES = [{ path: PATH, status: "M" }, { path: "src/receipt.ts", status: "??" }];
+const BRIEF: HandoffBrief = {
+  goal: "Order 1042 was charged $11.34 but it should be $11.35. Find out why and fix it.", rules: ["Keep prices in whole cents"], openWork: ["The receipt still rounds each line"],
+  decisions: ["Round once, after the discount"], testResults: [{ command: "npm test", exitCode: 1, status: "failed", summary: "2 of 14 failed", excerpt: "", at: "2026-12-20T10:00:00.000Z" }],
+};
 const ROUTE = { provider: "claude" as const, model: "alpha-3", effort: "high" };
 
 function Hold<T>({ initial, children }: { initial: T; children: (value: T, set: (value: T) => void) => ReactNode }) {
@@ -234,7 +245,10 @@ export const CATALOG: Example[] = [
   { name: "Figure", node: <K.Figure value="42" /> },
   { name: "Sign", node: <div className="flex flex-wrap gap-3">{Object.keys(K.SIGNS).map((name) => <K.Sign key={name} name={name as K.SignName} />)}</div> },
   { name: "ProviderIcon", node: <div className="flex gap-3">{(["claude", "codex", "agy", "venice", "ollama", "lmstudio"] as const).map((id) => <K.ProviderIcon key={id} provider={id} size={20} decorative={false} />)}</div> },
-  { name: "Mark", node: <div className="flex items-center gap-3"><K.Mark size={24} /><K.DranzMark size={24} /></div> },
+  { name: "Mark", node: <div className="flex items-center gap-3"><K.Mark size={24} /><K.Mark size={16} label="" /></div> },
+  { name: "DranzMark", node: <K.DranzMark size={24} /> },
+  { name: "LivingGround", node: <div className="relative h-24"><K.LivingGround mood="busy" pulseKey={1} className="absolute" /></div> },
+  { name: "AgentCount", node: <div className="flex items-center gap-3 text-sm"><Hold initial={3}>{(agents, set) => <K.AgentCount value={agents} onValueChange={set} />}</Hold><K.AgentCount size="default" value={K.MOST_AGENTS} onValueChange={nothing} /></div> },
   { name: "Eyes", node: <div className="flex gap-4"><K.Eyes state="ready" /><K.Eyes state="thinking" live /><K.Eyes state="failed" /></div> },
   { name: "CompanionPortrait", node: <div className="size-36"><K.CompanionPortrait state="thinking" /></div> },
   {
@@ -276,6 +290,14 @@ export const CATALOG: Example[] = [
   { name: "ReportCardCells", node: <div className="flex w-fit flex-col gap-2">{(["claude", "codex", "venice", "agy", "ollama"] as const).map((id, i) => <K.ReportCardCells key={id} provider={id} lit={10 - i} dim={id === "venice"} />)}</div> },
   { name: "ReportCardGrade", node: <div className="flex flex-wrap items-center gap-3">{(["A", "B", "C", "D"] as const).map((grade) => <K.ReportCardGrade key={grade} grade={grade} size="large" />)}<K.ReportCardGrade grade="A" /></div> },
   { name: "Text", node: <div className="flex max-w-60 flex-col gap-1 text-sm"><K.Truncate>{LONG}</K.Truncate><K.PathText path={PATH} /><K.Facts items={["62 runs", "96% kept", "usually 38 s", "2 stopped by you"]} /></div> },
+  { name: "FileBrowser", node: (
+    <div className="grid max-w-3xl gap-6 sm:grid-cols-2">
+      <K.FileBrowser files={FILES} changes={CHANGES} more />
+      <K.FileBrowser files={FILES} changes={CHANGES} value={{ path: PATH }} text={"export const answer = 42; // the only one\n"} onShowChanges={nothing} onMention={nothing} />
+      <K.FileBrowser files={FILES} value={{ path: "README.md" }} text={"# Bookshop\n\nRun it with `npm test`."} onMention={nothing} />
+      <div className="flex flex-col gap-6"><K.FileBrowser failed onRetry={nothing} /><K.FileBrowser files={[]} /><K.FileBrowser value={{ path: "data.bin" }} error="This file is not text." /></div>
+    </div>
+  ) },
   { name: "CommandLine", node: <div className="flex flex-col gap-2"><K.CommandLine command={`pnpm --dir packages/ui exec vitest run ${PATH}`} /><K.CommandLine wrap command={`pnpm --dir packages/ui exec vitest run ${PATH}`} /></div> },
   { name: "ShellWindow", node: <K.ShellWindow items={["pnpm install", `cat ${PATH}`]} /> },
   { name: "CodeBlock", node: <K.CodeBlock language="ts" code={'export const answer = 42; // the only one\nconst path = "' + PATH + '";'} /> },
@@ -287,6 +309,8 @@ export const CATALOG: Example[] = [
   { name: "AskDock", node: <div className="flex flex-col gap-4">{APPROVALS.slice(0, 3).map((request) => <K.AskDock key={request.id} request={request} hotkeys={false} onDecide={nothing} />)}</div> },
   { name: "AgentStepDelegated", node: <div className="flex w-full min-w-0 flex-col gap-2"><K.AgentStepDelegated provider="codex" model="alpha-3" goal={LONG} status="running" /><K.AgentStepDelegated provider="claude" model="alpha-3" goal="Check the patch" status="completed" summary="It is **fine**." decisionCount={1} artifactCount={2} defaultOpen /><K.AgentStepDelegated provider="claude" model="alpha-3" goal="Push" status="failed" error="The remote said no." /><K.AgentStepDelegated provider="claude" model="alpha-3" goal="Fix the failing test" status="refused" refusedBy="person" summary="I could not edit `app.ts`." defaultOpen /><K.AgentStepDelegated provider="claude" model="alpha-3" goal="Look for other callers" status="stopped" /></div> },
   { name: "HandoffRule", node: <div className="flex flex-col gap-4"><K.HandoffRule packet={HANDOFF} targetModelLabel="Alpha 3" /><K.HandoffRule packet={HANDOFF} defaultOpen /></div> },
+  { name: "HandoffDialog", overlay: true, node: <K.HandoffDialog open from="ollama" providers={PROVIDERS} brief={BRIEF} tokens={1_210} setAside={2} redacted gets="the conversation so far, 2 active decisions and 1 file" onSubmit={nothing} onOpenSettings={nothing} /> },
+  { name: "HandoffDialog, nobody ready", overlay: true, node: <K.HandoffDialog open from="claude" providers={[PROVIDERS[3]!]} onSubmit={nothing} onOpenSettings={nothing} /> },
   { name: "CheckpointBar", node: <K.CheckpointBar branch="feature/a-branch-with-a-long-name" statusLabel="3 files changed" hasChanges extraActions={<K.Button variant="ghost" size="dense" iconOnly sign="again" aria-label="Refresh" title="Refresh" />} items={[{ id: "a", label: "Before the refactor", sublabel: "2 minutes ago" }, { id: "b", label: "Start" }]} onRevert={nothing} onDiffOpenChange={nothing} onCommit={nothing} onPush={nothing} onCreatePr={nothing} /> },
   { name: "PresetCard", node: <K.PresetGrid><K.PresetCard title="Files" description="Reads and writes files in one folder." statusLabel="Connected" statusTone="ok" meta="Official" commandPreview="npx server-files ." tags={["local"]} defaultOpen onPrimaryAction={nothing}><K.Field label="Folder"><K.Input defaultValue="~/code" /></K.Field></K.PresetCard><K.PresetCard title={LONG} description="Nothing to set." onPrimaryAction={nothing} /></K.PresetGrid> },
   { name: "FlightCheck", node: <K.FlightCheck title="Before you start" items={[{ id: "a", label: "Git", status: "ok", version: "2.50" }, { id: "b", label: "A signed-in provider", status: "missing", detail: "None is connected yet.", command: "claude login" }, { id: "c", label: "Sandbox", status: "warn", detail: LONG, actionLabel: "Set up", onAction: nothing }]} headerAction={<K.Button size="dense" variant="outline">Check again</K.Button>} /> },
@@ -323,6 +347,16 @@ export const CATALOG: Example[] = [
           />
         )}
       </Hold>
+    ),
+  },
+  {
+    name: "Composer, with names",
+    node: (
+      <div className="flex flex-col gap-4">
+        <K.Composer councils defaultValue="@claude @codex @grok is the cache worth it" delegatePresets={NAMED} onSubmit={nothing} />
+        <K.Composer councils defaultValue="@claude @grok is the cache worth it" delegatePresets={NAMED} onSubmit={nothing} />
+        <K.Composer defaultValue="@codex check the patch" delegatePresets={NAMED} onSubmit={nothing} />
+      </div>
     ),
   },
   { name: "ModelPicker", overlay: true, node: <K.ModelPicker defaultOpen side="bottom" providers={PROVIDERS} value={ROUTE} onValueChange={nothing} onRefresh={nothing} onOpenSettings={nothing} onOpenHandoff={nothing} /> },
@@ -384,7 +418,15 @@ export const CATALOG: Example[] = [
   { name: "SpendPanel", node: <div className="flex flex-col gap-4"><K.SpendPanel groups={spend.groups} capUsd={spend.capUsd} period="April" onSelectRow={nothing} /><K.SpendPanel period="May" groups={[{ id: "a", label: "Provider", rows: [] }]} /></div> },
   { name: "SpendByDay", node: <K.SpendByDay days={spend.days} /> },
   { name: "ActivityTrace", node: <K.ActivityTrace activity={SWARM.tasks[0]!.activity} activityMs={1_000} provider="claude" end="live" /> },
+  { name: "Page", node: <div className="h-60 border border-border"><K.Page><K.PageHeader title="Work" description="Your threads and the folders they work in." /><K.Card><p className="m-0 px-3 py-3">{LONG}</p></K.Card><p className="m-0 h-60 text-sm text-muted-foreground">It goes on under this.</p></K.Page></div> },
+  { name: "StartScreen", node: (
+    <div className="flex flex-col gap-4">
+      <K.PageScroll className="h-72 border border-border"><K.StartScreen title="What should we do in bookshop?" onPick={nothing} prompts={[{ id: "a", sign: "send", text: "Review my 2 uncommitted changes" }, { id: "b", sign: "talk", text: "@codex give my changes a second look, and say which of them could break what people have already saved" }, { id: "c", text: "Run the tests and explain any failures" }]} /></K.PageScroll>
+      <K.PageScroll className="h-60 border border-border"><K.StartScreen title="Choose a folder to work in" description="Then ask any model to work on it, and pass the job on when you like."><div><K.Button size="lg" sign="folder">Add a folder</K.Button></div></K.StartScreen></K.PageScroll>
+    </div>
+  ) },
   { name: "PageHeader", node: <K.PageHeader title="Settings" description="Keys and settings are kept on this computer." actions={<K.Button variant="outline">Export</K.Button>} /> },
+  { name: "MemoryBank", node: <Hold<string | null> initial={null}>{(id, set) => <K.MemoryBank items={MEMORIES} selectedId={id} onSelect={set} />}</Hold> },
   { name: "MemoryNote", node: <ul className="m-0 w-full p-0"><K.MemoryNote memory={{ ...MEMORIES[0]!, sourceThreadId: "t1" }} onApprove={nothing} onBlock={nothing} onRemove={nothing} onRelease={nothing} onOpenSource={nothing} /></ul> },
   { name: "MemoryConflict", node: <K.MemoryConflict conflict={CONFLICT} onResolve={nothing} /> },
   { name: "MessageAttachments", node: <K.MessageAttachments items={[{ id: "1", label: LONG, mimeType: "text/plain" }, { id: "2", label: "notes.txt" }]} onOpen={nothing} /> },
@@ -399,6 +441,8 @@ export const CATALOG: Example[] = [
         <K.Swarm snapshot={SWARM_DONE} maxWorkers={4} onMaxWorkersChange={nothing} onStart={nothing} defaultOpenId="3" />
         <K.Swarm snapshot={{ ...SWARM, phase: "planning", tasks: [], tokens: 0, costUsd: 0, updatedAt: SWARM.startedAt }} maxWorkers={4} onStop={nothing} now={Date.parse(SWARM.startedAt) + 3_000} />
         <K.Swarm snapshot={null} maxWorkers={4} onMaxWorkersChange={nothing} onStart={nothing} />
+        <K.Swarm snapshot={COUNCIL} maxWorkers={4} defaultFolded={false} defaultOpenId="claude" />
+        <K.Swarm snapshot={{ ...COUNCIL, phase: "stopped", tasks: COUNCIL.tasks.map((task, i) => (i === 1 ? { ...task, state: "stopped", summary: undefined, reply: undefined } : task)) }} maxWorkers={4} defaultFolded onGoOn={nothing} />
       </div>
     ),
   },

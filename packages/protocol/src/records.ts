@@ -45,6 +45,8 @@ export type ThreadEventType =
   | "swarm_started"
   | "swarm_completed"
   | "swarm_failed"
+  /** The job was not split, and `text` says so. The thread's own agent answers it. */
+  | "swarm_skipped"
   | "memory_updated"
   | "memory_quarantined"
   | "memory_conflict"

@@ -211,7 +211,7 @@ describe("memory an agent writes", () => {
     const answers: Record<string, unknown>[] = [];
     const asked: ApprovalRequest[] = [];
     const t = setup(async (req, cb) => {
-      const ctx = { ...cb, threadId: t.thread.id, projectPath: t.dir, branch: "main", provider: "venice" as const, permissionMode: "full_auto" as const, callbacks: { onPermissionRequest: async (request: ApprovalRequest) => (asked.push(request), { approved: request.detail.includes("Portuguese") }) } };
+      const ctx = { ...cb, threadId: t.thread.id, projectPath: t.dir, branch: "main", provider: "venice" as const, permissionMode: "scoped_auto" as const, callbacks: { onPermissionRequest: async (request: ApprovalRequest) => (asked.push(request), { approved: request.detail.includes("Portuguese") }) } };
       const save = async (key: string, value: string) =>
         answers.push(JSON.parse((await executeLocalTool(ctx, key, "remember_preference", { scope: "project", kind: "preference", key, value })).output));
       if (req.prompt.includes("thanks")) {
@@ -228,7 +228,7 @@ describe("memory an agent writes", () => {
     await t.send("Draw a logo");
     await t.send("Which commit messages, and which tests?");
     expect(answers).toMatchObject([{ ok: true, reason: expect.stringContaining("every turn") }, { ok: true, reason: expect.stringMatching(/suggestion/i) }, { ok: false, denied: true }]);
-    // Asked in every mode, once for each, with the whole sentence and words of its own for the answers.
+    // Asked in Ask first and in Auto, once for each, with the whole sentence and words of its own for the answers.
     expect(asked.map((r) => [r.title, JSON.parse(r.detail).rule, r.options.map((o) => o.label)])).toEqual([
       ["Make this a rule?", "Remember: write commit messages in Portuguese", ["Save the rule", "Don't save"]],
       ["Make this a rule?", "Now the footer", ["Save the rule", "Don't save"]],
@@ -239,6 +239,17 @@ describe("memory an agent writes", () => {
     expect(next).toContain("write commit messages in Portuguese");
     expect(next).not.toContain("tests first");
     expect(last).toBe(next);
+  });
+
+  it("stays a suggestion in Full access, where nobody is asked about it", async () => {
+    let answer: Record<string, unknown> = {};
+    const t = setup(async (_req, cb) => {
+      const ctx = { ...cb, threadId: t.thread.id, projectPath: t.dir, branch: "main", provider: "venice" as const, permissionMode: "full_auto" as const, callbacks: { onPermissionRequest: async () => expect.fail("asked") } };
+      answer = JSON.parse((await executeLocalTool(ctx, "1", "remember_preference", { scope: "project", kind: "preference", key: "commits", value: "Write commit messages in Portuguese" })).output);
+      return {};
+    });
+    await t.send("Remember: write commit messages in Portuguese");
+    expect(answer).toMatchObject({ ok: true, reason: expect.stringMatching(/suggestion/i) });
   });
 
   it("does not come from what tools print", async () => {

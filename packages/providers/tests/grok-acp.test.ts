@@ -168,7 +168,10 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
 
   async function turn(calls: (project: string) => Call[], files: Record<string, string>, own?: string[]) {
     const home = makeTmpDir("dranz-grok-fake-"), project = makeTmpDir("dranz-grok-project-");
-    for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(project, name), text);
+    for (const [name, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(project, name)), { recursive: true });
+      fs.writeFileSync(path.join(project, name), text);
+    }
     fs.writeFileSync(path.join(home, "calls.json"), JSON.stringify(calls(project)));
     fs.writeFileSync(path.join(home, "grok.mjs"), GROK, { mode: 0o755 });
     const asked: string[] = [], tools: string[] = [], shown: string[] = [];
@@ -193,6 +196,12 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     // As a person reads it, without the name of our hook.
     expect(asked).toEqual(["Edit a.txt", "Run touch b", "Fetch example.com", "Something new"]);
     expect(heard.args.slice(0, 2)).toEqual(["--permission-mode", "default"]);
+  });
+
+  it("asks before a search that meets a key, however deep it lies, and not because a project has many files", async () => {
+    const search = (): Call[] => [{ name: "grep", kind: "search", title: "a search", input: { pattern: "x", path: null, glob: null } }];
+    expect((await turn(search, { "1/2/3/4/5/6/7/8/9/10/server.pem": "KEY" })).asked).toEqual(["a search"]);
+    expect((await turn(search, Object.fromEntries(Array.from({ length: 1600 }, (_, i) => [`src/${i}.ts`, ""])))).asked).toEqual([]);
   });
 
   it("does not ask before it only looks, and asks when what it looks at can hold keys", async () => {

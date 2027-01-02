@@ -6,7 +6,8 @@ import { isMac } from "./shortcut.js";
 /** In pixels. Under the smallest width there is no room for a name, so the rail folds to its icons. */
 export const RAIL_WIDTH = { folded: 56, min: 176, normal: 208, max: 360 } as const;
 
-const ROOMY = "(min-width: 1024px)";
+/** Tailwind's own `lg`. In rem, as the classes are: with larger text in the browser both turn at another width. */
+const ROOMY = "(min-width: 64rem)";
 const clamp = (width: number) => Math.round(Math.min(RAIL_WIDTH.max, Math.max(RAIL_WIDTH.min, width)));
 
 export interface RailOptions {

@@ -23,14 +23,16 @@ describe("inspectCheckout", () => {
     git("mv", "old name.txt", "new name.txt");
     fs.rmSync(path.join(repo, "gelöscht.txt"));
     write("changed.txt", "x");
-    write("with \"quotes\".txt", "x");
+    // Windows allows no `"` in a name.
+    const quotes = process.platform === "win32" ? "with 'quotes'.txt" : 'with "quotes".txt';
+    write(quotes, "x");
 
     const { dirtyFiles } = await inspectCheckout(repo, 0);
     expect(dirtyFiles.toSorted((a, b) => a.path.localeCompare(b.path))).toEqual([
       { status: "M", path: "changed.txt" },
       { status: "D", path: "gelöscht.txt" },
       { status: "R", path: "new name.txt" },
-      { status: "??", path: 'with "quotes".txt' },
+      { status: "??", path: quotes },
     ].toSorted((a, b) => a.path.localeCompare(b.path)));
   });
 

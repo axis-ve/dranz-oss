@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import type { LitTone } from "../lib/faces-data.js";
 import { cn } from "../lib/cn.js";
+import { REST_FILL, TONE_FILL } from "../lib/surfaces.js";
 import { Truncate } from "./Text.js";
 
 export interface MeterProps extends Omit<ComponentProps<"div">, "children"> {
@@ -17,8 +18,6 @@ export interface MeterProps extends Omit<ComponentProps<"div">, "children"> {
   /** Smaller words, to stand in a row with small figures such as the companion's. */
   dense?: boolean;
 }
-
-const LIT_CLASS = { none: "bg-foreground", wait: "bg-wait", ok: "bg-ok", stop: "bg-stop" } as const;
 
 /** A bar of square cells for how much of something is used: spend, context, space. */
 export function Meter({ label, valueText, ratio, cells = 24, tone, dense = false, className, ...rest }: MeterProps) {
@@ -45,7 +44,7 @@ export function Meter({ label, valueText, ratio, cells = 24, tone, dense = false
             key={i}
             className={cn(
               "h-2 min-w-0 flex-1 rounded-(--round)",
-              i < lit ? LIT_CLASS[tone ?? "none"] : "bg-foreground/12",
+              i < lit ? TONE_FILL[tone ?? "none"] : REST_FILL,
             )}
           />
         ))}

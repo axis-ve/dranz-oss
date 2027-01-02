@@ -16,12 +16,14 @@ import {
   localHttpCapabilities,
   runHttpAdapterTurn,
 } from "../openai-loop.js";
-import { DEFAULT_STREAM_IDLE_TIMEOUT_MS } from "../watchdog.js";
+import { DEFAULT_STREAM_IDLE_TIMEOUT_MS, orStopped } from "../watchdog.js";
 
 /** Options for `OllamaAdapter`. */
 export interface OllamaAdapterOptions {
   endpoint?: string;
   idleTimeoutMs?: number;
+  /** Tries again after a rate limit, a server error or a lost connection. Defaults to 2. */
+  maxRetries?: number;
 }
 
 interface RawOllamaModel {
@@ -85,11 +87,13 @@ export class OllamaAdapter implements ProviderAdapter {
   readonly endpoint: string;
 
   private readonly idleTimeoutMs: number;
+  private readonly maxRetries?: number;
   private readonly models: LiveModelList;
 
   constructor(opts: OllamaAdapterOptions = {}) {
     this.endpoint = (opts.endpoint ?? "http://127.0.0.1:11434").replace(/\/+$/, "");
     this.idleTimeoutMs = opts.idleTimeoutMs ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS;
+    this.maxRetries = opts.maxRetries;
     this.capabilities = localHttpCapabilities(this.endpoint);
     this.models = new LiveModelList(() => readOllamaModels(this.endpoint));
   }
@@ -103,7 +107,8 @@ export class OllamaAdapter implements ProviderAdapter {
     callbacks: ProviderTurnCallbacks = {},
   ): Promise<ProviderTurnResult> {
     if (req.privacyTier === "strict_local") assertLoopbackUrl(this.endpoint, this.id);
-    const remoteHost = await this.remoteHost(req.pin.model, req.privacyTier);
+    const aborted = () => new ProviderError(`${this.label} turn aborted`, { code: "aborted", provider: this.id, retryable: false });
+    const remoteHost = await orStopped(this.remoteHost(req.pin.model, req.privacyTier), req.signal, aborted);
     if (remoteHost && (req.privacyTier === "strict_local" || req.privacyTier === "venice_plus_local")) {
       throw new ProviderError(`"${req.pin.model}" runs on ${remoteHost}, and this thread's privacy setting does not allow it.`, {
         code: "model_unavailable",
@@ -125,6 +130,7 @@ export class OllamaAdapter implements ProviderAdapter {
       remoteHost,
       effortMapper: ollamaReasoningEffort,
       idleTimeoutMs: this.idleTimeoutMs,
+      maxRetries: this.maxRetries,
       req,
       callbacks,
     });

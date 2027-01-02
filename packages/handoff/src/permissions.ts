@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 import {
   isProviderAllowed,
@@ -11,8 +12,9 @@ import {
   type ProviderPrivacyContext,
   type ToolKind,
 } from "@dranz-oss/protocol";
+import type { CommandCheck } from "./command-check.js";
 import { commandOf, inspectAction, runsMore, type ClassifyActionInput } from "./classify.js";
-import { agentOwnDirsForProject } from "./path-scope.js";
+import { agentOwnDirsForProject, isInside, physicalPath, projectFolder } from "./path-scope.js";
 import { findMatchingDenyPath, loadRepoPolicy, matchesCommandPattern, matchesPathPattern } from "./policy-file.js";
 
 const MODES: PermissionMode[] = ["ask", "scoped_auto", "full_auto"];
@@ -70,11 +72,44 @@ export interface EvaluatePermissionInput extends ClassifyActionInput {
   wallEnforced?: boolean;
 }
 
+const WIPES_DISK =
+  /\b(?:mkfs(?:\.\w+)?|newfs_\w+|wipefs|diskutil\s+(?:erase|partition|apfs\s+delete)\w*|dd\b[^|;&]*\bof=\/dev\/(?!null)|(?:cp|tee|shred)\b[^|;&]*\s\/dev\/r?(?:disk|sd|hd|vd|nvme)|format(?:\.com)?\s+[a-z]:)|>\s*\/dev\/r?(?:disk|sd|hd|vd|nvme)/i;
+
+/** What no mode does without a question: nobody means to lose the whole project, its history, their home folder or a disk. */
+function wipesEverything(shell: CommandCheck | undefined, removes: string[], command: string, projectPath: string): boolean {
+  const project = projectFolder(projectPath);
+  const home = physicalPath(os.homedir());
+  const keeps = (place: string): boolean => {
+    const gone = path.resolve(project, place.replace(/[\\/]+\*+$/, "/"));
+    return /^[a-z]:[\\/]*\**$/i.test(place) || gone === path.join(project, ".git") || [home, project].some((kept) => isInside(kept, gone));
+  };
+  if (WIPES_DISK.test(command) || removes.some(keeps)) return true;
+  // `D=~; rm -rf $D` and `rm -rf "$PWD"`: the words say it once the names are filled in.
+  const commands = shell?.commands ?? [];
+  const known = new Map([["HOME", home], ["PWD", project]]);
+  for (const [word, ...more] of commands) {
+    const set = more.length === 0 ? /^([A-Za-z_]\w*)=([^$`]*)$/.exec(word ?? "") ?? /^([A-Za-z_]\w*)=\$\{?(?:HOME|PWD)\}?$/.exec(word ?? "") : null;
+    if (set) known.set(set[1]!, set[2] ?? (word!.includes("PWD") ? project : home));
+  }
+  const fill = (word: string) => word.replace(/\$\{?([A-Za-z_]\w*)\}?/g, (all, name: string) => known.get(name) ?? all).replace(/^~(?=\/|$)/, home);
+  return commands.some(([bin, ...args]) => {
+    const rest = args.map(fill);
+    if (bin === "rm") return rest.some((a) => !a.startsWith("-") && !a.includes("$") && keeps(a));
+    if (bin === "xargs") return rest.some((a) => /(?:^|\/)rm$/.test(a)) && commands.some((words) => words.join(" ") === "git ls-files");
+    if (bin !== "find") return false;
+    const from = rest.findIndex((a) => a.startsWith("-"));
+    const tests = rest.slice(from);
+    const all = tests.every((a, k) => !a.startsWith("-") || /^-(?:delete|exec|execdir|depth|f|r|rf|fr|print|xdev)$/.test(a) || (a === "-type" && tests[k + 1] === "f"));
+    return all && (tests.includes("-delete") || tests.some((a, k) => /^-exec(?:dir)?$/.test(a) && /(?:^|\/)rm$/.test(tests[k + 1] ?? ""))) && (from > 0 ? rest.slice(0, from) : ["."]).some(keeps);
+  });
+}
+
 /** Decides whether an action may run: privacy -> repo deny -> built-in safety asks -> repo approval/allow -> grants -> wall/mode defaults. */
 export function evaluatePermission(input: EvaluatePermissionInput): PolicyEvaluation {
   const repoPolicy =
     input.repoPolicy === undefined ? loadRepoPolicy(input.projectPath, input.policyApprovals) : input.repoPolicy;
   const mode = effectiveMode(input.mode, repoPolicy);
+  const full = mode === "full_auto";
   const walled = Boolean(input.wallEnforced);
   const allowedAgentDirs =
     input.allowedAgentDirs ??
@@ -104,10 +139,14 @@ export function evaluatePermission(input: EvaluatePermissionInput): PolicyEvalua
     ...(cmd ? [] : [input.command ?? ""]),
     ...(shell?.commands ?? []).map((words) => words.join(" ")),
   ];
-  const matches = (pattern: string) => subjects.some((s) => matchesCommandPattern(s, pattern, "contains"));
+  // `C=push; git $C` and `D=private; cat $D/a` hold the words of a rule, and only running them shows the rest.
+  const words = new Set(cmd.split(/[\s'"`(){};&|<>=$/]+/));
+  const names = (pattern: string) => pattern.split(/[\s*?/]+/).filter(Boolean).every((word) => words.has(word));
+  const blind = full && !walled && Boolean(action.complexSyntax);
+  const matches = (pattern: string) => subjects.some((s) => matchesCommandPattern(s, pattern, "contains")) || Boolean(shell?.hidden && names(pattern));
 
   if (repoPolicy) {
-    const deniedPath = findMatchingDenyPath(repoPolicy, {
+    const deniedPath = (blind && repoPolicy.denyPaths.find(names)) || findMatchingDenyPath(repoPolicy, {
       targets,
       commands: shell?.commands ?? [],
       rawCommand: cmd,
@@ -134,7 +173,10 @@ export function evaluatePermission(input: EvaluatePermissionInput): PolicyEvalua
   }
 
   const isWalledShell = walled && Boolean(cmd) && mode !== "ask";
-  if (cls.destructive) {
+  if (mode !== "ask" && wipesEverything(shell, shell?.removes ?? (cls.destructive ? action.paths : []), cmd, input.projectPath)) {
+    return answer("ask", { risk: "critical", destructive: true, matchedRule: "built_in:wipe", reason: "Would delete the whole project, your home folder or a disk." });
+  }
+  if (cls.destructive && !full && !(isWalledShell && shell && !shell.losesWork)) {
     return answer("ask", {
       risk: "critical",
       outsideCheckout: cls.outsideCheckout,
@@ -142,14 +184,15 @@ export function evaluatePermission(input: EvaluatePermissionInput): PolicyEvalua
       matchedRule: "built_in:destructive",
     });
   }
-  if (cls.publishes) {
+  if (cls.publishes && !full) {
     return answer("ask", {
       outsideCheckout: cls.outsideCheckout,
       destructive: false,
       matchedRule: "built_in:publish",
     });
   }
-  if (cls.outsideCheckout) {
+  // In the sandbox it can't write there, and can't read what is private. What it needs beyond that, the agent has to ask for.
+  if (cls.outsideCheckout && !full && !isWalledShell) {
     return answer("ask", {
       risk: "high",
       outsideCheckout: true,
@@ -157,7 +200,7 @@ export function evaluatePermission(input: EvaluatePermissionInput): PolicyEvalua
       matchedRule: "built_in:outside",
     });
   }
-  if (cls.sensitivePath) {
+  if (cls.sensitivePath && !full) {
     return answer("ask", {
       risk: "high",
       outsideCheckout: false,
@@ -165,14 +208,14 @@ export function evaluatePermission(input: EvaluatePermissionInput): PolicyEvalua
       matchedRule: "built_in:credentials",
     });
   }
-  if (cls.leaks) {
+  if (cls.leaks && !full) {
     return answer("ask", {
       outsideCheckout: false,
       destructive: false,
       matchedRule: "built_in:secrets",
     });
   }
-  if (cls.changesRules || action.controlFile) {
+  if ((cls.changesRules || action.controlFile) && !full) {
     return answer("ask", {
       risk: "high",
       outsideCheckout: false,
@@ -180,7 +223,7 @@ export function evaluatePermission(input: EvaluatePermissionInput): PolicyEvalua
       matchedRule: "built_in:rules",
     });
   }
-  if (!isWalledShell && action.complexSyntax) {
+  if (!isWalledShell && !full && action.complexSyntax) {
     return answer("ask", {
       risk: "high",
       outsideCheckout: true,
@@ -207,6 +250,7 @@ export function evaluatePermission(input: EvaluatePermissionInput): PolicyEvalua
     const needsApproval = repoPolicy.requireApprovalPatterns.find(
       (pattern) =>
         (!isPathOnly(pattern) && matches(pattern)) ||
+        (blind && names(pattern)) ||
         (Boolean(cmd) && execBins.some((bin) => matchesCommandPattern(bin, pattern, "exact"))) ||
         (!onlyReads && writePaths.some((target) => matchesPathPattern(target, pattern, input.projectPath))),
     );
@@ -217,7 +261,7 @@ export function evaluatePermission(input: EvaluatePermissionInput): PolicyEvalua
         reason: `The project's rules ask for approval of "${needsApproval}".`,
       });
     }
-    if (action.asksInFullAuto) {
+    if (action.asksInFullAuto && !full) {
       return answer("ask", {
         risk: "high",
         matchedRule: "built_in:publish",
@@ -237,7 +281,7 @@ export function evaluatePermission(input: EvaluatePermissionInput): PolicyEvalua
         reason: "The project's rules allow this command.",
       });
     }
-  } else if (action.asksInFullAuto) {
+  } else if (action.asksInFullAuto && !full) {
     return answer("ask", {
       risk: "high",
       matchedRule: "built_in:publish",
@@ -262,20 +306,23 @@ export function evaluatePermission(input: EvaluatePermissionInput): PolicyEvalua
       reason: "You allowed this on this branch.",
     });
   }
+  const online = cls.toolKind === "network" || action.asksInFullAuto;
+  if (full && !(online && input.privacyTier === "strict_local")) return answer("allow", { matchedRule: "mode:allow", reason: "Full access runs everything without a question." });
   if (action.unknownTool) return answer("ask", { matchedRule: "built_in:unknown_tool" });
 
-  // Inside an active OS wall in Scoped/Full, project commands run freely; without a wall, non-read commands always ask.
+  // In a sandbox commands run freely in Auto. Without one, what does more than read asks.
   if (isWalledShell) {
     return answer("allow", {
       matchedRule: "mode:allow",
-      reason: mode === "full_auto" ? "Runs inside the sandbox wall with internet open." : "Runs inside the OS sandbox wall.",
+      reason: "Runs inside the OS sandbox wall.",
     });
   }
   const free =
     cls.toolKind === "read" ||
     cls.toolKind === "search" ||
-    (!cmd && (mode === "scoped_auto" || mode === "full_auto") && ["edit", "delegate", "handoff"].includes(cls.toolKind)) ||
-    (!cmd && mode === "full_auto");
+    (!cmd && mode === "scoped_auto" && ["edit", "delegate", "handoff"].includes(cls.toolKind)) ||
+    // Looking something up on the web, and not a tool server, which can do anything.
+    (!cmd && mode === "scoped_auto" && input.privacyTier !== "strict_local" && /^(?:web_?(?:fetch|search)|google_web_search|fetch)$/i.test(input.toolName.trim()));
   if (free && !action.controlFile) return answer("allow", { matchedRule: "mode:allow" });
 
   const reason = cmd && mode !== "ask" && !walled ? "Runs a command with no OS sandbox active." : cls.reason;
@@ -299,11 +346,21 @@ export function describeMayRules(mode: PermissionMode, privacyTier: PrivacyTier,
       : privacyTier === "venice_plus_local"
         ? { label: "Claude, Codex and Antigravity", rule: "Blocked", free: false }
         : { label: "Hand work to another provider", rule: "Allowed", free: true };
-  const auto = mode === "scoped_auto" || mode === "full_auto";
+  const auto = mode === "scoped_auto";
   const scopedWebsitesRule =
     process.platform === "linux"
-      ? "Blocked in bwrap (offline until Full)"
+      ? "Blocked in bwrap (offline until Full access)"
       : "Asks per website";
+  if (mode === "full_auto") {
+    return [
+      { label: "Reading, editing and commands, also outside this folder", rule: "Runs without asking", free: true },
+      { label: "Websites and internet", rule: privacyTier === "strict_local" ? "Blocked (Local only)" : "Open", free: privacyTier !== "strict_local" },
+      { label: "Delete, discard, force-push, publish", rule: "Runs without asking", free: true },
+      { label: "Deleting the whole project, your home folder or a disk", rule: "Always asks", free: false },
+      { label: "What the project's rules block", rule: "Blocked", free: false },
+      provider,
+    ];
+  }
   return [
     { label: "Read files in this folder", rule: "Runs without asking", free: true },
     { label: "Edit files in this folder", rule: auto ? "Runs without asking" : "Asks first", free: auto },
@@ -313,11 +370,12 @@ export function describeMayRules(mode: PermissionMode, privacyTier: PrivacyTier,
       free: wallAvailable && auto,
     },
     {
-      label: "Websites and internet",
-      rule: privacyTier === "strict_local" ? "Blocked (Local only)" : mode === "full_auto" ? "Open" : scopedWebsitesRule,
-      free: privacyTier !== "strict_local" && mode === "full_auto",
+      label: "Websites that a command reaches",
+      rule: privacyTier === "strict_local" ? "Blocked (Local only)" : scopedWebsitesRule,
+      free: false,
     },
-    { label: "Leaving the project folder", rule: "Blocked by wall; asks first", free: false },
+    { label: "Web search and opening a page", rule: auto && privacyTier !== "strict_local" ? "Runs without asking" : "Asks first", free: auto && privacyTier !== "strict_local" },
+    { label: "Leaving the project folder", rule: auto ? "Blocked by wall; asks when it has to" : "Blocked by wall; asks first", free: false },
     { label: "Saved sign-ins & protected Git/config files", rule: "Blocked by wall", free: false },
     { label: "Delete, discard, force-push, publish", rule: "Always asks", free: false },
     provider,
