@@ -42,7 +42,12 @@ async function open(name: string) {
   );
   // Windows holds the folder for a moment after the server in it has ended.
   cleanups.push(() =>
-    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }),
+    fs.rmSync(folder, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 200,
+    }),
   );
   execFileSync("git", ["init", "-q", "-b", "main"], { cwd: folder });
   const root = path.join(EXAMPLES, name);
